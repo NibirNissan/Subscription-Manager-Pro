@@ -277,15 +277,15 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-            <p className="text-muted-foreground mt-1">Overview of your subscriptions across all products.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
+            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Overview of your subscriptions across all products.</p>
           </div>
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
-              <Button className="gap-2 shadow-md">
+              <Button className="gap-2 shadow-md w-full sm:w-auto">
                 <Plus size={16} /> Add Subscription
               </Button>
             </DialogTrigger>
@@ -296,40 +296,40 @@ export default function Dashboard() {
           </Dialog>
         </div>
 
-        <div className="relative max-w-md">
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
           <Input placeholder="Search by phone number..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
           {searchQuery && matchingNumbers.size === 0 && <p className="text-xs text-muted-foreground mt-1">No matching profiles found.</p>}
           {matchingNumbers.size > 0 && <p className="text-xs text-emerald-600 mt-1">Found — highlighted below.</p>}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm font-medium text-muted-foreground">Total Active</p>
-              <h3 className="text-3xl font-bold mt-1 text-foreground">{summary?.totalActive ?? 0}</h3>
+            <CardContent className="p-4 sm:p-6">
+              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Total Active</p>
+              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-foreground">{summary?.totalActive ?? 0}</h3>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm font-medium text-muted-foreground">Needs Renewal</p>
+            <CardContent className="p-4 sm:p-6">
+              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Needs Renewal</p>
               <div className="flex items-center gap-2 mt-1">
-                <h3 className="text-3xl font-bold text-destructive">{summary?.totalExpired ?? 0}</h3>
-                {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-destructive" size={20} />}
+                <h3 className="text-2xl sm:text-3xl font-bold text-destructive">{summary?.totalExpired ?? 0}</h3>
+                {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-destructive" size={18} />}
               </div>
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-6">
-              <p className="text-sm font-medium text-muted-foreground">Expiring in 3 Days</p>
-              <h3 className="text-3xl font-bold mt-1 text-warning-foreground">{summary?.expiringIn3Days ?? 0}</h3>
+            <CardContent className="p-4 sm:p-6">
+              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Expiring in 3 Days</p>
+              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-warning-foreground">{summary?.expiringIn3Days ?? 0}</h3>
             </CardContent>
           </Card>
           {user.role === "admin" && (
             <Card className="bg-primary text-primary-foreground border-none">
-              <CardContent className="p-6">
-                <p className="text-sm font-medium text-primary-foreground/80">Monthly Revenue</p>
-                <h3 className="text-3xl font-bold mt-1">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
+              <CardContent className="p-4 sm:p-6">
+                <p className="text-xs sm:text-sm font-medium text-primary-foreground/80">Monthly Revenue</p>
+                <h3 className="text-2xl sm:text-3xl font-bold mt-1">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
               </CardContent>
             </Card>
           )}
@@ -433,11 +433,11 @@ export default function Dashboard() {
 
         {showShared && filteredShared.length > 0 && (
           <div className="space-y-4">
-            {activeTab === "All" && <h2 className="text-lg font-bold text-foreground">Shared Accounts</h2>}
+            {activeTab === "All" && <h2 className="text-base sm:text-lg font-bold text-foreground">Shared Accounts</h2>}
             {activeTab !== "All" && (
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-bold text-foreground">{activeTab} Accounts</h2>
-                <Button variant="outline" size="sm" className="gap-2" onClick={() => {
+              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab} Accounts</h2>
+                <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => {
                   const allProfilesForProduct = filteredShared.flatMap((a: any) => a.profiles);
                   handleExportProductCSV(activeTab, allProfilesForProduct);
                 }}>
@@ -445,17 +445,17 @@ export default function Dashboard() {
                 </Button>
               </div>
             )}
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
               {filteredShared.map((account: any) => {
                 const isHighlighted = highlightedGmails.has(account.gmail);
                 return (
                   <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
-                    <CardHeader className={`border-b border-border py-3 px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
+                    <CardHeader className={`border-b border-border py-3 px-3 sm:px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
                       <div className="flex justify-between items-center">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <Badge variant="secondary" className="text-xs shrink-0">{account.product}</Badge>
-                            <CardTitle className="text-sm font-bold text-foreground truncate" title={account.gmail}>
+                            <CardTitle className="text-xs sm:text-sm font-bold text-foreground truncate" title={account.gmail}>
                               {account.gmail}
                             </CardTitle>
                           </div>
@@ -483,9 +483,9 @@ export default function Dashboard() {
 
         {showGeneral && generalSubs.length > 0 && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual Subscriptions"}</h2>
-              <Button variant="outline" size="sm" className="gap-2" onClick={() => handleExportProductCSV("General-Tools", generalSubs)}>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual"}</h2>
+              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("General-Tools", generalSubs)}>
                 <Download size={14} /> Export CSV
               </Button>
             </div>

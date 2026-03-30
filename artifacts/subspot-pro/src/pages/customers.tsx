@@ -98,40 +98,41 @@ export default function Customers() {
 
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto space-y-6">
-        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>
-            <p className="text-muted-foreground mt-1">Every customer who has ever subscribed — with purchase history.</p>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>
+            <p className="text-muted-foreground mt-1 text-sm sm:text-base">All customers with purchase history.</p>
           </div>
-          <div className="flex gap-2">
-            <Button variant="outline" className="gap-2" onClick={handleExportCSV} disabled={!filteredCustomers.length}>
+          <div className="flex gap-2 w-full sm:w-auto">
+            <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleExportCSV} disabled={!filteredCustomers.length}>
               <Download size={16} /> Export CSV
             </Button>
-            <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm" disabled={!filteredCustomers.length}>
-              <Copy size={16} /> Copy All Numbers
+            <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm flex-1 sm:flex-none" disabled={!filteredCustomers.length}>
+              <Copy size={16} /> Copy All
             </Button>
           </div>
         </div>
 
-        <div className="relative max-w-md">
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
           <Input placeholder="Search by name, phone, or product..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
 
         <Card>
           <CardContent className="p-0">
+            <div className="overflow-x-auto">
             <Table>
               <TableHeader className="bg-muted/30">
                 <TableRow>
-                  <TableHead className="pl-6">Name</TableHead>
-                  <TableHead>WhatsApp</TableHead>
-                  <TableHead>Purchases</TableHead>
-                  <TableHead>Last Product</TableHead>
-                  <TableHead>First Seen</TableHead>
-                  <TableHead>Last Active</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right pr-6">Actions</TableHead>
+                  <TableHead className="pl-4 sm:pl-6 whitespace-nowrap">Name</TableHead>
+                  <TableHead className="whitespace-nowrap">WhatsApp</TableHead>
+                  <TableHead className="whitespace-nowrap hidden sm:table-cell">Purchases</TableHead>
+                  <TableHead className="whitespace-nowrap hidden md:table-cell">Last Product</TableHead>
+                  <TableHead className="whitespace-nowrap hidden lg:table-cell">First Seen</TableHead>
+                  <TableHead className="whitespace-nowrap hidden md:table-cell">Last Active</TableHead>
+                  <TableHead className="whitespace-nowrap">Status</TableHead>
+                  <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -142,26 +143,26 @@ export default function Customers() {
                 ) : (
                   filteredCustomers.map((customer: any) => (
                     <TableRow key={customer.id}>
-                      <TableCell className="pl-6 font-medium text-foreground">{customer.name}</TableCell>
-                      <TableCell className="font-mono text-sm text-muted-foreground">{customer.whatsappNumber}</TableCell>
-                      <TableCell>
+                      <TableCell className="pl-4 sm:pl-6 font-medium text-foreground text-sm">{customer.name}</TableCell>
+                      <TableCell className="font-mono text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{customer.whatsappNumber}</TableCell>
+                      <TableCell className="hidden sm:table-cell">
                         <Badge variant="secondary" className="font-mono">{customer.purchaseCount}x</Badge>
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="hidden md:table-cell">
                         {customer.lastProduct ? (
                           <Badge variant="outline" className="text-xs">{customer.lastProduct}</Badge>
                         ) : <span className="text-muted-foreground text-sm">—</span>}
                       </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">{format(new Date(customer.firstSeen), "MMM d, yyyy")}</TableCell>
-                      <TableCell className="text-muted-foreground text-sm">{format(new Date(customer.lastSeen), "MMM d, yyyy")}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden lg:table-cell">{format(new Date(customer.firstSeen), "MMM d, yyyy")}</TableCell>
+                      <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden md:table-cell">{format(new Date(customer.lastSeen), "MMM d, yyyy")}</TableCell>
                       <TableCell>{getStatusBadge(customer.status)}</TableCell>
-                      <TableCell className="text-right pr-6">
+                      <TableCell className="text-right pr-4 sm:pr-6">
                         <div className="flex items-center justify-end gap-1">
                           <Button variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}>
-                            <MessageCircle size={16} />
+                            <MessageCircle size={14} />
                           </Button>
                           <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(customer.id)}>
-                            <Trash2 size={16} />
+                            <Trash2 size={14} />
                           </Button>
                         </div>
                       </TableCell>
@@ -170,6 +171,7 @@ export default function Customers() {
                 )}
               </TableBody>
             </Table>
+            </div>
           </CardContent>
         </Card>
       </div>
