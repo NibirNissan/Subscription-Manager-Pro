@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "The Subspot Pro"
+version = "1.0.0"
+id = "artifacts/subspot-pro"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 19740
+
+[services.development]
+run = "pnpm --filter @workspace/subspot-pro run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/subspot-pro", "run", "build" ]
+publicDir = "artifacts/subspot-pro/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "19740"
+BASE_PATH = "/"

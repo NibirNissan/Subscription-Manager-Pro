@@ -1,0 +1,53 @@
+import { Router, type IRouter } from "express";
+import { db, subscriptionsTable, financeRecordsTable } from "@workspace/db";
+import { requireAuth } from "../middlewares/requireAuth";
+
+const router: IRouter = Router();
+
+function calcDaysLeft(startDate: Date): number {
+  const expiryDate = new Date(startDate);
+  expiryDate.setDate(expiryDate.getDate() + 30);
+  const now = new Date();
+  return Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+}
+
+router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> => {
+  const subs = await db.select().from(subscriptionsTable);
+
+  let totalActive = 0;
+  let totalExpired = 0;
+  let expiringIn3Days = 0;
+  const gmailSet = new Set<string>();
+
+  for (const sub of subs) {
+    const daysLeft = calcDaysLeft(new Date(sub.startDate));
+    gmailSet.add(sub.gmail);
+    if (daysLeft <= 0) {
+      totalExpired++;
+    } else {
+      totalActive++;
+      if (daysLeft <= 3) expiringIn3Days++;
+    }
+  }
+
+  const now = new Date();
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const financeRecords = await db.select().from(financeRecordsTable);
+
+  let monthlyRevenue = 0;
+  for (const record of financeRecords) {
+    if (new Date(record.date) >= startOfMonth) {
+      monthlyRevenue += record.price;
+    }
+  }
+
+  res.json({
+    totalActive,
+    totalExpired,
+    expiringIn3Days,
+    totalFamilyAccounts: gmailSet.size,
+    monthlyRevenue,
+  });
+});
+
+export default router;

@@ -1,22 +1,30 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: The Subspot Pro API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: subscriptions
+    description: Subscription management
+  - name: finance
+    description: Finance and sales records
+  - name: customers
+    description: Master customer list
+  - name: dashboard
+    description: Dashboard summaries
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +32,210 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/login:
+    post:
+      operationId: login
+      tags: [auth]
+      summary: Login with username and password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LoginResponse"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/logout:
+    post:
+      operationId: logout
+      tags: [auth]
+      summary: Logout current user
+      responses:
+        "200":
+          description: Logged out
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /auth/me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: Get current logged in user
+      responses:
+        "200":
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /subscriptions:
+    get:
+      operationId: getSubscriptions
+      tags: [subscriptions]
+      summary: Get all subscriptions grouped by Gmail
+      responses:
+        "200":
+          description: List of family accounts with profiles
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/FamilyAccount"
+    post:
+      operationId: createSubscription
+      tags: [subscriptions]
+      summary: Add a new subscription profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSubscriptionRequest"
+      responses:
+        "201":
+          description: Subscription created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /subscriptions/{id}:
+    put:
+      operationId: updateSubscription
+      tags: [subscriptions]
+      summary: Update a subscription
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSubscriptionRequest"
+      responses:
+        "200":
+          description: Updated subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+    delete:
+      operationId: deleteSubscription
+      tags: [subscriptions]
+      summary: Delete a subscription
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
+  /subscriptions/{id}/renew:
+    post:
+      operationId: renewSubscription
+      tags: [subscriptions]
+      summary: Renew a subscription (resets 30-day expiry and logs a finance record)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenewRequest"
+      responses:
+        "200":
+          description: Renewed subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+
+  /finance:
+    get:
+      operationId: getFinanceRecords
+      tags: [finance]
+      summary: Get all finance/sales records
+      responses:
+        "200":
+          description: Finance records
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/FinanceRecordsResponse"
+
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard summary stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /customers:
+    get:
+      operationId: getCustomers
+      tags: [customers]
+      summary: Get master customer list
+      responses:
+        "200":
+          description: All customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +246,240 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    MessageResponse:
+      type: object
+      properties:
+        message:
+          type: string
+      required:
+        - message
+
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+      required:
+        - username
+        - password
+
+    LoginResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        message:
+          type: string
+      required:
+        - user
+        - message
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+        username:
+          type: string
+        role:
+          type: string
+          enum: [admin, employee]
+        displayName:
+          type: string
+      required:
+        - id
+        - username
+        - role
+        - displayName
+
+    Subscription:
+      type: object
+      properties:
+        id:
+          type: integer
+        gmail:
+          type: string
+        profileName:
+          type: string
+        customerName:
+          type: string
+        whatsappNumber:
+          type: string
+        startDate:
+          type: string
+        expiryDate:
+          type: string
+        daysLeft:
+          type: integer
+        isExpired:
+          type: boolean
+        price:
+          type: number
+      required:
+        - id
+        - gmail
+        - profileName
+        - customerName
+        - whatsappNumber
+        - startDate
+        - expiryDate
+        - daysLeft
+        - isExpired
+        - price
+
+    FamilyAccount:
+      type: object
+      properties:
+        gmail:
+          type: string
+        profiles:
+          type: array
+          items:
+            $ref: "#/components/schemas/Subscription"
+        totalSlots:
+          type: integer
+        usedSlots:
+          type: integer
+      required:
+        - gmail
+        - profiles
+        - totalSlots
+        - usedSlots
+
+    CreateSubscriptionRequest:
+      type: object
+      properties:
+        gmail:
+          type: string
+        profileName:
+          type: string
+        customerName:
+          type: string
+        whatsappNumber:
+          type: string
+        startDate:
+          type: string
+        price:
+          type: number
+      required:
+        - gmail
+        - profileName
+        - customerName
+        - whatsappNumber
+        - startDate
+        - price
+
+    UpdateSubscriptionRequest:
+      type: object
+      properties:
+        profileName:
+          type: string
+        customerName:
+          type: string
+        whatsappNumber:
+          type: string
+        startDate:
+          type: string
+        price:
+          type: number
+
+    RenewRequest:
+      type: object
+      properties:
+        price:
+          type: number
+      required:
+        - price
+
+    FinanceRecord:
+      type: object
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+        customerName:
+          type: string
+        gmail:
+          type: string
+        profileName:
+          type: string
+        price:
+          type: number
+        type:
+          type: string
+          enum: [new, renewal]
+      required:
+        - id
+        - date
+        - customerName
+        - gmail
+        - profileName
+        - price
+        - type
+
+    FinanceRecordsResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinanceRecord"
+        monthlyRevenue:
+          type: number
+        totalRevenue:
+          type: number
+      required:
+        - records
+        - monthlyRevenue
+        - totalRevenue
+
+    DashboardSummary:
+      type: object
+      properties:
+        totalActive:
+          type: integer
+        totalExpired:
+          type: integer
+        expiringIn3Days:
+          type: integer
+        totalFamilyAccounts:
+          type: integer
+        monthlyRevenue:
+          type: number
+      required:
+        - totalActive
+        - totalExpired
+        - expiringIn3Days
+        - totalFamilyAccounts
+        - monthlyRevenue
+
+    Customer:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        whatsappNumber:
+          type: string
+        firstSeen:
+          type: string
+        isActive:
+          type: boolean
+      required:
+        - id
+        - name
+        - whatsappNumber
+        - firstSeen
+        - isActive
