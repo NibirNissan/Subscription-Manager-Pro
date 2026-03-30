@@ -43,8 +43,10 @@ export interface LoginResponse {
 
 export interface Subscription {
   id: number;
+  product: string;
   gmail: string;
   profileName: string;
+  deviceName: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;
@@ -55,16 +57,24 @@ export interface Subscription {
   durationMonths: number;
 }
 
-export interface FamilyAccount {
+export interface SharedAccount {
+  product: string;
   gmail: string;
   profiles: Subscription[];
   totalSlots: number;
   usedSlots: number;
 }
 
+export interface SubscriptionsResponse {
+  sharedAccounts: SharedAccount[];
+  generalSubscriptions: Subscription[];
+}
+
 export interface CreateSubscriptionRequest {
-  gmail: string;
-  profileName: string;
+  product?: string;
+  gmail?: string;
+  profileName?: string;
+  deviceName?: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;
@@ -73,7 +83,10 @@ export interface CreateSubscriptionRequest {
 }
 
 export interface UpdateSubscriptionRequest {
+  product?: string;
+  gmail?: string;
   profileName?: string;
+  deviceName?: string;
   customerName?: string;
   whatsappNumber?: string;
   startDate?: string;
@@ -84,6 +97,15 @@ export interface UpdateSubscriptionRequest {
 export interface RenewRequest {
   price: number;
   durationMonths?: number;
+}
+
+export interface AddDaysRequest {
+  days: number;
+}
+
+export interface ShiftRequest {
+  newGmail: string;
+  newProfileName?: string;
 }
 
 export interface Expense {
@@ -115,6 +137,7 @@ export interface FinanceRecord {
   customerName: string;
   gmail: string;
   profileName: string;
+  product: string;
   price: number;
   type: FinanceRecordType;
 }
@@ -130,12 +153,20 @@ export interface FinanceRecordsResponse {
   totalNetProfit: number;
 }
 
+export type DashboardSummaryProductCounts = {
+  [key: string]: {
+    active?: number;
+    expired?: number;
+  };
+};
+
 export interface DashboardSummary {
   totalActive: number;
   totalExpired: number;
   expiringIn3Days: number;
   totalFamilyAccounts: number;
   monthlyRevenue: number;
+  productCounts?: DashboardSummaryProductCounts;
 }
 
 export type CustomerStatus =
@@ -155,4 +186,6 @@ export interface Customer {
   lastSeen: string;
   status: CustomerStatus;
   isActive: boolean;
+  purchaseCount: number;
+  lastProduct: string;
 }

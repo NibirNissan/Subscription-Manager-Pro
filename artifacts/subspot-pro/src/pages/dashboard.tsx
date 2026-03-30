@@ -1,4 +1,4 @@
-import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
+import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -22,6 +22,8 @@ import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { useState } from "react";
 
+const PRODUCT_TABS = ["All", "Netflix", "Prime Video", "General Tools"];
+
 export default function Dashboard() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
@@ -29,69 +31,94 @@ export default function Dashboard() {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingSub, setEditingSub] = useState<any | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [activeTab, setActiveTab] = useState("All");
   const [renewDialogSub, setRenewDialogSub] = useState<any | null>(null);
   const [renewPrice, setRenewPrice] = useState("");
   const [renewMonths, setRenewMonths] = useState("1");
+  const [addDaysSub, setAddDaysSub] = useState<any | null>(null);
+  const [extraDays, setExtraDays] = useState("");
+  const [shiftSub, setShiftSub] = useState<any | null>(null);
+  const [shiftGmail, setShiftGmail] = useState("");
+  const [shiftProfile, setShiftProfile] = useState("");
 
   const { data: summary } = useGetDashboardSummary({
-    query: {
-      queryKey: getGetDashboardSummaryQueryKey(),
-    }
+    query: { queryKey: getGetDashboardSummaryQueryKey() }
   });
 
-  const { data: accounts, isLoading: isLoadingAccounts } = useGetSubscriptions({
-    query: {
-      queryKey: getGetSubscriptionsQueryKey(),
-    }
+  const { data: subsData, isLoading: isLoadingAccounts } = useGetSubscriptions({
+    query: { queryKey: getGetSubscriptionsQueryKey() }
   });
 
   const renewMutation = useRenewSubscription();
   const deleteMutation = useDeleteSubscription();
+  const addDaysMutation = useAddExtraDays();
+  const shiftMutation = useShiftSubscription();
+
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+  };
 
   const handleRenewSubmit = async () => {
     if (!renewDialogSub) return;
     const price = parseFloat(renewPrice);
-    if (isNaN(price) || price < 0) {
-      toast({ title: "Invalid price", variant: "destructive" });
-      return;
-    }
-
+    if (isNaN(price) || price < 0) { toast({ title: "Invalid price", variant: "destructive" }); return; }
     try {
-      await renewMutation.mutateAsync({
-        id: renewDialogSub.id,
-        data: { price, durationMonths: parseInt(renewMonths) }
-      });
+      await renewMutation.mutateAsync({ id: renewDialogSub.id, data: { price, durationMonths: parseInt(renewMonths) } });
       toast({ title: "Successfully renewed subscription" });
-      queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+      invalidateAll();
       setRenewDialogSub(null);
-      setRenewPrice("");
-      setRenewMonths("1");
     } catch (error: any) {
       toast({ title: "Failed to renew", description: error?.data?.error, variant: "destructive" });
     }
   };
 
+  const handleAddDaysSubmit = async () => {
+    if (!addDaysSub) return;
+    const days = parseInt(extraDays);
+    if (isNaN(days) || days <= 0) { toast({ title: "Enter a valid number of days", variant: "destructive" }); return; }
+    try {
+      await addDaysMutation.mutateAsync({ id: addDaysSub.id, data: { days } });
+      toast({ title: `Added ${days} extra days` });
+      invalidateAll();
+      setAddDaysSub(null);
+      setExtraDays("");
+    } catch (error: any) {
+      toast({ title: "Failed to add days", description: error?.data?.error, variant: "destructive" });
+    }
+  };
+
+  const handleShiftSubmit = async () => {
+    if (!shiftSub || !shiftGmail) { toast({ title: "Enter target Gmail", variant: "destructive" }); return; }
+    try {
+      await shiftMutation.mutateAsync({ id: shiftSub.id, data: { newGmail: shiftGmail, newProfileName: shiftProfile || undefined } });
+      toast({ title: "Account shifted successfully" });
+      invalidateAll();
+      setShiftSub(null);
+      setShiftGmail("");
+      setShiftProfile("");
+    } catch (error: any) {
+      toast({ title: "Failed to shift", description: error?.data?.error, variant: "destructive" });
+    }
+  };
+
   const handleDelete = async (id: number) => {
     if (!window.confirm("Are you sure you want to delete this subscription?")) return;
-
     try {
       await deleteMutation.mutateAsync({ id });
-      toast({ title: "Successfully deleted subscription" });
-      queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+      toast({ title: "Deleted subscription" });
+      invalidateAll();
     } catch (error: any) {
       toast({ title: "Failed to delete", description: error?.data?.error, variant: "destructive" });
     }
   };
 
   const getDaysLeftBadge = (days: number) => {
-    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs">Expired</Badge>;
-    if (days <= 7) return <Badge variant="outline" className="bg-warning text-warning-foreground border-warning font-mono text-xs">{days} days left</Badge>;
-    return <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-200 font-mono text-xs">{days} days left</Badge>;
+    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs">Expired {Math.abs(days)}d ago</Badge>;
+    if (days <= 7) return <Badge variant="outline" className="bg-warning text-warning-foreground border-warning font-mono text-xs">{days}d left</Badge>;
+    return <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-200 font-mono text-xs">{days}d left</Badge>;
   };
 
   const handleWhatsApp = (sub: any) => {
@@ -99,42 +126,119 @@ export default function Dashboard() {
     window.open(`https://wa.me/${sub.whatsappNumber}?text=${text}`, "_blank");
   };
 
+  const sharedAccounts = (subsData as any)?.sharedAccounts || [];
+  const generalSubs = (subsData as any)?.generalSubscriptions || [];
+
   const normalizedSearch = searchQuery.replace(/\s+/g, "").toLowerCase();
   const matchingNumbers = new Set<string>();
   if (normalizedSearch) {
-    accounts?.forEach((acc: any) => {
-      acc.profiles.forEach((p: any) => {
-        const num = p.whatsappNumber.replace(/\s+/g, "").toLowerCase();
-        if (num.includes(normalizedSearch)) {
-          matchingNumbers.add(p.whatsappNumber);
-        }
-      });
+    const allProfiles = [
+      ...sharedAccounts.flatMap((a: any) => a.profiles),
+      ...generalSubs,
+    ];
+    allProfiles.forEach((p: any) => {
+      const num = p.whatsappNumber.replace(/\s+/g, "").toLowerCase();
+      if (num.includes(normalizedSearch)) matchingNumbers.add(p.whatsappNumber);
     });
   }
 
   const highlightedGmails = new Set<string>();
   if (matchingNumbers.size > 0) {
-    accounts?.forEach((acc: any) => {
+    sharedAccounts.forEach((acc: any) => {
       acc.profiles.forEach((p: any) => {
-        if (matchingNumbers.has(p.whatsappNumber)) {
-          highlightedGmails.add(acc.gmail);
-        }
+        if (matchingNumbers.has(p.whatsappNumber)) highlightedGmails.add(acc.gmail);
       });
     });
   }
 
-  const expiredProfiles = accounts?.flatMap((acc: any) => acc.profiles.filter((p: any) => p.daysLeft <= 0)) || [];
+  const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles), ...generalSubs];
+  const expiredProfiles = allProfiles.filter((p: any) => p.daysLeft <= 0);
+
+  const filteredShared = activeTab === "All"
+    ? sharedAccounts
+    : activeTab === "General Tools"
+      ? []
+      : sharedAccounts.filter((a: any) => a.product === activeTab);
+
+  const filteredGeneral = activeTab === "All" || activeTab === "General Tools"
+    ? generalSubs
+    : [];
+
+  const showGeneral = activeTab === "All" || activeTab === "General Tools";
+  const showShared = activeTab !== "General Tools";
 
   if (!user) return null;
 
+  const renderProfileRow = (sub: any, showProduct = false) => {
+    const isProfileHighlighted = matchingNumbers.has(sub.whatsappNumber);
+    return (
+      <div key={sub.id} className={`p-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''} ${isProfileHighlighted ? 'bg-primary/5 ring-1 ring-inset ring-primary/30' : ''}`}>
+        <div className="flex flex-col sm:flex-row justify-between gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 flex-1 min-w-0">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
+              <p className="font-semibold text-sm text-foreground truncate">{sub.customerName}</p>
+              <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+            </div>
+            {showProduct && (
+              <div className="min-w-0">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Product</p>
+                <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
+              </div>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">{sub.gmail ? 'Profile' : 'Info'}</p>
+              {sub.profileName && <p className="text-sm font-medium truncate">{sub.profileName}</p>}
+              {sub.deviceName && <p className="text-xs text-muted-foreground truncate">{sub.deviceName}</p>}
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
+              <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft)}</div>
+            </div>
+            <div>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Exp.</p>
+              <p className="text-xs font-medium text-muted-foreground">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+              <p className="text-xs text-muted-foreground">৳{sub.price}</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
+              <MessageCircle size={16} />
+            </Button>
+            {user.role === "admin" && (
+              <>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setEditingSub(sub)} title="Edit">
+                  <Pencil size={16} />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-600 hover:text-violet-700 hover:bg-violet-50" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
+                  <Clock size={16} />
+                </Button>
+                {(sub.product === "Netflix" || sub.product === "Prime Video") && (
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
+                    <ArrowRightLeft size={16} />
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
+                  <RefreshCw size={16} />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(sub.id)} title="Delete">
+                  <Trash2 size={16} />
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto space-y-8">
-
+      <div className="p-8 max-w-7xl mx-auto space-y-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-            <p className="text-muted-foreground mt-1">Overview of your active and expiring subscriptions.</p>
+            <p className="text-muted-foreground mt-1">Overview of your subscriptions across all products.</p>
           </div>
           <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
             <DialogTrigger asChild>
@@ -142,7 +246,7 @@ export default function Dashboard() {
                 <Plus size={16} /> Add Subscription
               </Button>
             </DialogTrigger>
-            <DialogContent>
+            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle>Add New Subscription</DialogTitle>
               </DialogHeader>
@@ -153,18 +257,9 @@ export default function Dashboard() {
 
         <div className="relative max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-          <Input
-            placeholder="Search by phone number..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-9"
-          />
-          {searchQuery && matchingNumbers.size === 0 && (
-            <p className="text-xs text-muted-foreground mt-1">No matching profiles found.</p>
-          )}
-          {matchingNumbers.size > 0 && (
-            <p className="text-xs text-emerald-600 mt-1">Found in {highlightedGmails.size} account(s) — highlighted below.</p>
-          )}
+          <Input placeholder="Search by phone number..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
+          {searchQuery && matchingNumbers.size === 0 && <p className="text-xs text-muted-foreground mt-1">No matching profiles found.</p>}
+          {matchingNumbers.size > 0 && <p className="text-xs text-emerald-600 mt-1">Found — highlighted below.</p>}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -193,145 +288,66 @@ export default function Dashboard() {
             <Card className="bg-primary text-primary-foreground border-none">
               <CardContent className="p-6">
                 <p className="text-sm font-medium text-primary-foreground/80">Monthly Revenue</p>
-                <h3 className="text-3xl font-bold mt-1">${summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
+                <h3 className="text-3xl font-bold mt-1">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
               </CardContent>
             </Card>
           )}
         </div>
 
         {expiredProfiles.length > 0 && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <h2 className="text-xl font-bold text-destructive flex items-center gap-2">
-              <AlertCircle size={20} /> Needs Renewal
+              <AlertCircle size={20} /> Needs Renewal ({expiredProfiles.length})
             </h2>
-            <div className="grid grid-cols-1 gap-4">
-              {expiredProfiles.map((sub: any) => (
-                <Card key={`expired-${sub.id}`} className="bg-destructive/5 border-destructive/20 overflow-hidden">
-                  <div className="p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div className="grid grid-cols-2 md:grid-cols-5 gap-4 flex-1">
-                      <div>
-                        <p className="text-xs text-muted-foreground font-medium mb-1">Customer</p>
-                        <p className="font-semibold text-foreground">{sub.customerName}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground font-medium mb-1">Account & Profile</p>
-                        <p className="font-medium text-sm text-foreground">{sub.gmail}</p>
-                        <p className="text-xs text-muted-foreground">{sub.profileName}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground font-medium mb-1">Expiry</p>
-                        <p className="text-sm font-medium">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs text-muted-foreground font-medium mb-1">Status</p>
-                        {getDaysLeftBadge(sub.daysLeft)}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Button variant="outline" size="sm" className="gap-2" onClick={() => handleWhatsApp(sub)}>
-                        <MessageCircle size={14} className="text-emerald-500" /> Remind
-                      </Button>
-                      {user.role === "admin" && (
-                        <>
-                          <Button variant="default" size="sm" className="gap-2" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
-                            <RefreshCw size={14} /> Renew
-                          </Button>
-                          <Button variant="ghost" size="sm" className="text-destructive hover:bg-destructive/10" onClick={() => handleDelete(sub.id)}>
-                            <Trash2 size={14} />
-                          </Button>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              ))}
-            </div>
+            <Card className="overflow-hidden">
+              <div className="divide-y divide-border">
+                {expiredProfiles.map((sub: any) => renderProfileRow(sub, true))}
+              </div>
+            </Card>
           </div>
         )}
 
-        <div className="space-y-4">
-          <h2 className="text-xl font-bold text-foreground">Active Accounts</h2>
+        <div className="flex gap-2 border-b border-border pb-0">
+          {PRODUCT_TABS.map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
 
-          {isLoadingAccounts ? (
-            <div className="text-center py-12 text-muted-foreground">Loading accounts...</div>
-          ) : accounts?.length === 0 ? (
-            <Card>
-              <CardContent className="p-12 text-center text-muted-foreground">
-                <p>No family accounts found.</p>
-                <Button variant="link" onClick={() => setIsAddOpen(true)} className="mt-2 text-primary">
-                  Add your first subscription
-                </Button>
-              </CardContent>
-            </Card>
-          ) : (
+        {showShared && filteredShared.length > 0 && (
+          <div className="space-y-4">
+            {activeTab === "All" && <h2 className="text-lg font-bold text-foreground">Shared Accounts</h2>}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              {accounts?.map((account: any) => {
+              {filteredShared.map((account: any) => {
                 const isHighlighted = highlightedGmails.has(account.gmail);
                 return (
-                  <Card key={account.gmail} className={`overflow-hidden flex flex-col transition-all ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
-                    <CardHeader className={`border-b border-border py-4 px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
+                  <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
+                    <CardHeader className={`border-b border-border py-3 px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
                       <div className="flex justify-between items-center">
-                        <CardTitle className="text-lg font-bold text-foreground truncate" title={account.gmail}>
-                          {account.gmail}
-                        </CardTitle>
-                        <Badge variant={account.usedSlots >= 5 ? "secondary" : "outline"} className="ml-2 font-mono">
-                          {account.usedSlots}/{account.totalSlots} slots
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <Badge variant="secondary" className="text-xs shrink-0">{account.product}</Badge>
+                            <CardTitle className="text-sm font-bold text-foreground truncate" title={account.gmail}>
+                              {account.gmail}
+                            </CardTitle>
+                          </div>
+                        </div>
+                        <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="ml-2 font-mono shrink-0">
+                          {account.usedSlots}/{account.totalSlots}
                         </Badge>
                       </div>
                     </CardHeader>
                     <CardContent className="p-0 flex-1">
                       {account.profiles.length === 0 ? (
-                        <div className="p-6 text-center text-sm text-muted-foreground">
-                          No profiles added yet.
-                        </div>
+                        <div className="p-6 text-center text-sm text-muted-foreground">No profiles yet.</div>
                       ) : (
                         <div className="divide-y divide-border">
-                          {account.profiles.map((sub: any) => {
-                            const isProfileHighlighted = matchingNumbers.has(sub.whatsappNumber);
-                            return (
-                              <div key={sub.id} className={`p-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''} ${isProfileHighlighted ? 'bg-primary/5 ring-1 ring-inset ring-primary/30' : ''}`}>
-                                <div className="flex flex-col sm:flex-row justify-between gap-4">
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1">
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
-                                      <p className="font-semibold text-sm text-foreground">{sub.customerName}</p>
-                                      <p className="text-xs text-muted-foreground">{sub.whatsappNumber}</p>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Profile</p>
-                                      <p className="text-sm font-medium">{sub.profileName}</p>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Status</p>
-                                      <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft)}</div>
-                                    </div>
-                                    <div>
-                                      <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Exp.</p>
-                                      <p className="text-xs font-medium text-muted-foreground">{format(new Date(sub.expiryDate), "MMM d")}</p>
-                                    </div>
-                                  </div>
-                                  <div className="flex items-center gap-1 shrink-0">
-                                    <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => handleWhatsApp(sub)} title="Message on WhatsApp">
-                                      <MessageCircle size={16} />
-                                    </Button>
-                                    {user.role === "admin" && (
-                                      <>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setEditingSub(sub)} title="Edit Subscription">
-                                          <Pencil size={16} />
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew Subscription">
-                                          <RefreshCw size={16} />
-                                        </Button>
-                                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(sub.id)} title="Delete Subscription">
-                                          <Trash2 size={16} />
-                                        </Button>
-                                      </>
-                                    )}
-                                  </div>
-                                </div>
-                              </div>
-                            );
-                          })}
+                          {account.profiles.map((sub: any) => renderProfileRow(sub))}
                         </div>
                       )}
                     </CardContent>
@@ -339,44 +355,66 @@ export default function Dashboard() {
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        )}
 
+        {showGeneral && generalSubs.length > 0 && (
+          <div className="space-y-4">
+            {activeTab === "All" && <h2 className="text-lg font-bold text-foreground">General Tools / Individual Subscriptions</h2>}
+            <Card className="overflow-hidden">
+              <div className="divide-y divide-border">
+                {(activeTab === "General Tools"
+                  ? generalSubs
+                  : generalSubs
+                ).filter((sub: any) => {
+                  if (!normalizedSearch) return true;
+                  return matchingNumbers.has(sub.whatsappNumber);
+                }).length === 0 && normalizedSearch ? (
+                  <div className="p-6 text-center text-sm text-muted-foreground">No matches in general tools.</div>
+                ) : (
+                  generalSubs.map((sub: any) => renderProfileRow(sub, true))
+                )}
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {!isLoadingAccounts && sharedAccounts.length === 0 && generalSubs.length === 0 && (
+          <Card>
+            <CardContent className="p-12 text-center text-muted-foreground">
+              <p>No subscriptions found.</p>
+              <Button variant="link" onClick={() => setIsAddOpen(true)} className="mt-2 text-primary">
+                Add your first subscription
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <Dialog open={!!editingSub} onOpenChange={(open) => { if (!open) setEditingSub(null); }}>
         <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Edit Subscription</DialogTitle>
-          </DialogHeader>
-          {editingSub && (
-            <EditSubscriptionForm
-              subscription={editingSub}
-              onSuccess={() => setEditingSub(null)}
-            />
-          )}
+          <DialogHeader><DialogTitle>Edit Subscription</DialogTitle></DialogHeader>
+          {editingSub && <EditSubscriptionForm subscription={editingSub} onSuccess={() => setEditingSub(null)} />}
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!renewDialogSub} onOpenChange={(open) => { if (!open) setRenewDialogSub(null); }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>Renew Subscription</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Renew Subscription</DialogTitle></DialogHeader>
           {renewDialogSub && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Renewing for <span className="font-semibold text-foreground">{renewDialogSub.customerName}</span>
-                {renewDialogSub.daysLeft > 0 && (
+                {renewDialogSub.daysLeft > 0 ? (
                   <span className="block mt-1">Currently has <span className="font-semibold text-emerald-600">{renewDialogSub.daysLeft} days</span> remaining — new time will be added on top.</span>
+                ) : (
+                  <span className="block mt-1">Expired <span className="font-semibold text-destructive">{Math.abs(renewDialogSub.daysLeft)} days ago</span> — renewal starts from original expiry date.</span>
                 )}
               </p>
               <div className="space-y-2">
                 <Label>Duration</Label>
                 <Select value={renewMonths} onValueChange={setRenewMonths}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
                       <SelectItem key={m} value={String(m)}>{m} {m === 1 ? 'month' : 'months'} ({m * 30} days)</SelectItem>
@@ -385,17 +423,60 @@ export default function Dashboard() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Renewal Price</Label>
-                <Input
-                  type="number"
-                  step="0.01"
-                  placeholder="Enter price"
-                  value={renewPrice}
-                  onChange={(e) => setRenewPrice(e.target.value)}
-                />
+                <Label>Renewal Price (৳)</Label>
+                <Input type="number" step="0.01" placeholder="Enter price" value={renewPrice} onChange={(e) => setRenewPrice(e.target.value)} />
               </div>
               <Button onClick={handleRenewSubmit} className="w-full" disabled={renewMutation.isPending || !renewPrice}>
                 {renewMutation.isPending ? "Renewing..." : "Confirm Renewal"}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!addDaysSub} onOpenChange={(open) => { if (!open) setAddDaysSub(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Add Extra Days</DialogTitle></DialogHeader>
+          {addDaysSub && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Adding free extra time for <span className="font-semibold text-foreground">{addDaysSub.customerName}</span>
+                <span className="block mt-1">Current status: {addDaysSub.daysLeft > 0 ? `${addDaysSub.daysLeft} days left` : `Expired ${Math.abs(addDaysSub.daysLeft)} days ago`}</span>
+              </p>
+              <div className="space-y-2">
+                <Label>Extra Days</Label>
+                <Input type="number" placeholder="e.g. 3" value={extraDays} onChange={(e) => setExtraDays(e.target.value)} />
+              </div>
+              <Button onClick={handleAddDaysSubmit} className="w-full" disabled={addDaysMutation.isPending || !extraDays}>
+                {addDaysMutation.isPending ? "Adding..." : "Add Extra Days"}
+              </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!shiftSub} onOpenChange={(open) => { if (!open) setShiftSub(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Shift Account</DialogTitle></DialogHeader>
+          {shiftSub && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                Moving <span className="font-semibold text-foreground">{shiftSub.customerName}</span> ({shiftSub.daysLeft > 0 ? `${shiftSub.daysLeft} days left` : 'expired'}) to a new Gmail account.
+              </p>
+              <div className="space-y-2">
+                <Label>Current Gmail</Label>
+                <Input value={shiftSub.gmail} disabled className="bg-muted" />
+              </div>
+              <div className="space-y-2">
+                <Label>New Gmail Account</Label>
+                <Input placeholder="newaccount@gmail.com" value={shiftGmail} onChange={(e) => setShiftGmail(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label>New Profile Name (optional)</Label>
+                <Input placeholder="e.g. Profile 3" value={shiftProfile} onChange={(e) => setShiftProfile(e.target.value)} />
+              </div>
+              <Button onClick={handleShiftSubmit} className="w-full" disabled={shiftMutation.isPending || !shiftGmail}>
+                {shiftMutation.isPending ? "Shifting..." : "Shift Account"}
               </Button>
             </div>
           )}

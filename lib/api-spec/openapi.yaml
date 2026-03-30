@@ -94,16 +94,14 @@ paths:
     get:
       operationId: getSubscriptions
       tags: [subscriptions]
-      summary: Get all subscriptions grouped by Gmail
+      summary: Get all subscriptions grouped by product
       responses:
         "200":
-          description: List of family accounts with profiles
+          description: Subscriptions grouped by product type
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/FamilyAccount"
+                $ref: "#/components/schemas/SubscriptionsResponse"
     post:
       operationId: createSubscription
       tags: [subscriptions]
@@ -174,7 +172,7 @@ paths:
     post:
       operationId: renewSubscription
       tags: [subscriptions]
-      summary: Renew a subscription (adds days to remaining time)
+      summary: Renew a subscription (adds days from original expiry)
       parameters:
         - name: id
           in: path
@@ -190,6 +188,56 @@ paths:
       responses:
         "200":
           description: Renewed subscription
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+
+  /subscriptions/{id}/add-days:
+    post:
+      operationId: addExtraDays
+      tags: [subscriptions]
+      summary: Add extra free days to a subscription
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddDaysRequest"
+      responses:
+        "200":
+          description: Updated subscription with extra days
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+
+  /subscriptions/{id}/shift:
+    post:
+      operationId: shiftSubscription
+      tags: [subscriptions]
+      summary: Move a subscription to a different Gmail account
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ShiftRequest"
+      responses:
+        "200":
+          description: Subscription shifted
           content:
             application/json:
               schema:
@@ -280,6 +328,25 @@ paths:
                 items:
                   $ref: "#/components/schemas/Customer"
 
+  /customers/{id}:
+    delete:
+      operationId: deleteCustomer
+      tags: [customers]
+      summary: Delete a customer from master list
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -351,9 +418,13 @@ components:
       properties:
         id:
           type: integer
+        product:
+          type: string
         gmail:
           type: string
         profileName:
+          type: string
+        deviceName:
           type: string
         customerName:
           type: string
@@ -373,8 +444,10 @@ components:
           type: integer
       required:
         - id
+        - product
         - gmail
         - profileName
+        - deviceName
         - customerName
         - whatsappNumber
         - startDate
@@ -384,9 +457,11 @@ components:
         - price
         - durationMonths
 
-    FamilyAccount:
+    SharedAccount:
       type: object
       properties:
+        product:
+          type: string
         gmail:
           type: string
         profiles:
@@ -398,17 +473,37 @@ components:
         usedSlots:
           type: integer
       required:
+        - product
         - gmail
         - profiles
         - totalSlots
         - usedSlots
 
+    SubscriptionsResponse:
+      type: object
+      properties:
+        sharedAccounts:
+          type: array
+          items:
+            $ref: "#/components/schemas/SharedAccount"
+        generalSubscriptions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Subscription"
+      required:
+        - sharedAccounts
+        - generalSubscriptions
+
     CreateSubscriptionRequest:
       type: object
       properties:
+        product:
+          type: string
         gmail:
           type: string
         profileName:
+          type: string
+        deviceName:
           type: string
         customerName:
           type: string
@@ -421,8 +516,6 @@ components:
         durationMonths:
           type: integer
       required:
-        - gmail
-        - profileName
         - customerName
         - whatsappNumber
         - startDate
@@ -431,7 +524,13 @@ components:
     UpdateSubscriptionRequest:
       type: object
       properties:
+        product:
+          type: string
+        gmail:
+          type: string
         profileName:
+          type: string
+        deviceName:
           type: string
         customerName:
           type: string
@@ -453,6 +552,24 @@ components:
           type: integer
       required:
         - price
+
+    AddDaysRequest:
+      type: object
+      properties:
+        days:
+          type: integer
+      required:
+        - days
+
+    ShiftRequest:
+      type: object
+      properties:
+        newGmail:
+          type: string
+        newProfileName:
+          type: string
+      required:
+        - newGmail
 
     Expense:
       type: object
@@ -535,6 +652,8 @@ components:
           type: string
         profileName:
           type: string
+        product:
+          type: string
         price:
           type: number
         type:
@@ -546,6 +665,7 @@ components:
         - customerName
         - gmail
         - profileName
+        - product
         - price
         - type
 
@@ -562,6 +682,15 @@ components:
           type: integer
         monthlyRevenue:
           type: number
+        productCounts:
+          type: object
+          additionalProperties:
+            type: object
+            properties:
+              active:
+                type: integer
+              expired:
+                type: integer
       required:
         - totalActive
         - totalExpired
@@ -587,6 +716,10 @@ components:
           enum: [active, expired, cancelled]
         isActive:
           type: boolean
+        purchaseCount:
+          type: integer
+        lastProduct:
+          type: string
       required:
         - id
         - name
@@ -595,3 +728,5 @@ components:
         - lastSeen
         - status
         - isActive
+        - purchaseCount
+        - lastProduct

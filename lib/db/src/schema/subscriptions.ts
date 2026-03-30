@@ -4,8 +4,10 @@ import { z } from "zod/v4";
 
 export const subscriptionsTable = pgTable("subscriptions", {
   id: serial("id").primaryKey(),
-  gmail: text("gmail").notNull(),
-  profileName: text("profile_name").notNull(),
+  product: text("product").notNull().default("Netflix"),
+  gmail: text("gmail").notNull().default(""),
+  profileName: text("profile_name").notNull().default(""),
+  deviceName: text("device_name").notNull().default(""),
   customerName: text("customer_name").notNull(),
   whatsappNumber: text("whatsapp_number").notNull(),
   startDate: timestamp("start_date", { withTimezone: true }).notNull(),

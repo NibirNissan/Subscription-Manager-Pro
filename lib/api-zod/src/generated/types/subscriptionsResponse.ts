@@ -5,11 +5,10 @@
  * The Subspot Pro API
  * OpenAPI spec version: 0.1.0
  */
+import type { SharedAccount } from "./sharedAccount";
 import type { Subscription } from "./subscription";
 
-export interface FamilyAccount {
-  gmail: string;
-  profiles: Subscription[];
-  totalSlots: number;
-  usedSlots: number;
+export interface SubscriptionsResponse {
+  sharedAccounts: SharedAccount[];
+  generalSubscriptions: Subscription[];
 }

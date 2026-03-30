@@ -11,11 +11,7 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const customers = await db
-    .select()
-    .from(customersTable)
-    .orderBy(customersTable.firstSeen);
-
+  const customers = await db.select().from(customersTable).orderBy(customersTable.lastSeen);
   const subs = await db.select().from(subscriptionsTable);
 
   const subsByNumber: Record<string, any[]> = {};
@@ -28,15 +24,9 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     const customerSubs = subsByNumber[c.whatsappNumber] || [];
     let computedStatus = "expired";
     for (const sub of customerSubs) {
-      const daysLeft = calcDaysLeft(new Date(sub.expiryDate));
-      if (daysLeft > 0) {
-        computedStatus = "active";
-        break;
-      }
+      if (calcDaysLeft(new Date(sub.expiryDate)) > 0) { computedStatus = "active"; break; }
     }
-    if (customerSubs.length === 0 && !c.isActive) {
-      computedStatus = "cancelled";
-    }
+    if (customerSubs.length === 0 && !c.isActive) computedStatus = "cancelled";
 
     return {
       id: c.id,
@@ -46,10 +36,22 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
       lastSeen: c.lastSeen?.toISOString() || c.firstSeen.toISOString(),
       status: computedStatus,
       isActive: computedStatus === "active",
+      purchaseCount: c.purchaseCount || 1,
+      lastProduct: c.lastProduct || "",
     };
   });
 
+  result.reverse();
   res.json(result);
+});
+
+router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  if (isNaN(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
+  const [customer] = await db.delete(customersTable).where(eq(customersTable.id, id)).returning();
+  if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
+  res.json({ message: "Customer deleted successfully" });
 });
 
 export default router;

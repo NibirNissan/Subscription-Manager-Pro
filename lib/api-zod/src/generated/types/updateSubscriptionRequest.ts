@@ -7,7 +7,10 @@
  */
 
 export interface UpdateSubscriptionRequest {
+  product?: string;
+  gmail?: string;
   profileName?: string;
+  deviceName?: string;
   customerName?: string;
   whatsappNumber?: string;
   startDate?: string;

@@ -13,6 +13,7 @@ export interface FinanceRecord {
   customerName: string;
   gmail: string;
   profileName: string;
+  product: string;
   price: number;
   type: FinanceRecordType;
 }

@@ -8,8 +8,10 @@
 
 export interface Subscription {
   id: number;
+  product: string;
   gmail: string;
   profileName: string;
+  deviceName: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;

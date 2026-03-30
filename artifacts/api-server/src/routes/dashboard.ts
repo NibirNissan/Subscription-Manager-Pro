@@ -16,14 +16,19 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   let totalExpired = 0;
   let expiringIn3Days = 0;
   const gmailSet = new Set<string>();
+  const productCounts: Record<string, { active: number; expired: number }> = {};
 
   for (const sub of subs) {
     const daysLeft = calcDaysLeft(new Date(sub.expiryDate));
-    gmailSet.add(sub.gmail);
+    if (sub.gmail) gmailSet.add(sub.gmail);
+    const product = sub.product || "Netflix";
+    if (!productCounts[product]) productCounts[product] = { active: 0, expired: 0 };
     if (daysLeft <= 0) {
       totalExpired++;
+      productCounts[product].expired++;
     } else {
       totalActive++;
+      productCounts[product].active++;
       if (daysLeft <= 3) expiringIn3Days++;
     }
   }
@@ -45,6 +50,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
     monthlyRevenue,
+    productCounts,
   });
 });
 

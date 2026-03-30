@@ -1,7 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { useCreateSubscription, useGetSubscriptions, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
+import { useCreateSubscription, useGetSubscriptions, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetCustomersQueryKey, getGetFinanceRecordsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -23,9 +23,28 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 
+const PRODUCT_OPTIONS = [
+  "Netflix",
+  "Prime Video",
+  "Canva Pro",
+  "ChatGPT",
+  "YouTube Premium",
+  "Spotify",
+  "Microsoft 365",
+  "VPN",
+  "Other",
+];
+
+const SHARED_PRODUCTS: Record<string, number> = {
+  "Netflix": 5,
+  "Prime Video": 6,
+};
+
 const formSchema = z.object({
-  gmail: z.string().email("Invalid email address"),
-  profileName: z.string().min(1, "Profile name is required"),
+  product: z.string().min(1, "Product is required"),
+  gmail: z.string().optional(),
+  profileName: z.string().optional(),
+  deviceName: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().min(1, "WhatsApp number is required"),
   startDate: z.string().min(1, "Start date is required"),
@@ -42,14 +61,16 @@ interface AddSubscriptionFormProps {
 export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const { data: familyAccounts } = useGetSubscriptions();
+  const { data: subsData } = useGetSubscriptions();
   const createMutation = useCreateSubscription();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
+      product: "Netflix",
       gmail: "",
       profileName: "",
+      deviceName: "",
       customerName: "",
       whatsappNumber: "",
       startDate: format(new Date(), "yyyy-MM-dd"),
@@ -58,41 +79,50 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
     },
   });
 
+  const selectedProduct = form.watch("product");
+  const isShared = selectedProduct in SHARED_PRODUCTS;
+  const maxSlots = SHARED_PRODUCTS[selectedProduct] || 1;
+
   const onSubmit = async (data: FormValues) => {
-    if (familyAccounts) {
-      const account = familyAccounts.find(a => (a as any).gmail.toLowerCase() === data.gmail.toLowerCase());
-      if (account && (account as any).usedSlots >= 5) {
-        form.setError("gmail", {
-          type: "manual",
-          message: "This Gmail account already has 5 profiles.",
-        });
+    if (isShared) {
+      if (!data.gmail) {
+        form.setError("gmail", { type: "manual", message: "Gmail is required for shared products" });
         return;
+      }
+      if (subsData) {
+        const account = (subsData as any).sharedAccounts?.find(
+          (a: any) => a.gmail.toLowerCase() === data.gmail!.toLowerCase() && a.product === data.product
+        );
+        if (account && account.usedSlots >= maxSlots) {
+          form.setError("gmail", { type: "manual", message: `This Gmail already has ${maxSlots} profiles (max for ${data.product})` });
+          return;
+        }
       }
     }
 
     try {
       await createMutation.mutateAsync({
         data: {
-          ...data,
+          product: data.product,
+          gmail: isShared ? data.gmail : "",
+          profileName: isShared ? (data.profileName || "") : "",
+          deviceName: data.deviceName || "",
+          customerName: data.customerName,
+          whatsappNumber: data.whatsappNumber,
+          startDate: data.startDate,
+          price: data.price,
+          durationMonths: data.durationMonths,
         }
       });
-      toast({
-        title: "Success",
-        description: "Subscription added successfully.",
-      });
+      toast({ title: "Success", description: "Subscription added successfully." });
       queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
       form.reset();
-      if (onSuccess) {
-        onSuccess();
-      }
+      onSuccess?.();
     } catch (error: any) {
-      toast({
-        title: "Error",
-        description: error?.data?.error || "Failed to create subscription.",
-        variant: "destructive",
-      });
+      toast({ title: "Error", description: error?.data?.error || "Failed to create subscription.", variant: "destructive" });
     }
   };
 
@@ -101,31 +131,59 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         <FormField
           control={form.control}
-          name="gmail"
+          name="product"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Gmail Account</FormLabel>
-              <FormControl>
-                <Input placeholder="family@gmail.com" {...field} />
-              </FormControl>
+              <FormLabel>Product</FormLabel>
+              <Select onValueChange={field.onChange} defaultValue={field.value}>
+                <FormControl>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select product" />
+                  </SelectTrigger>
+                </FormControl>
+                <SelectContent>
+                  {PRODUCT_OPTIONS.map(p => (
+                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <FormMessage />
             </FormItem>
           )}
         />
+
+        {isShared && (
+          <>
+            <FormField
+              control={form.control}
+              name="gmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Gmail Account</FormLabel>
+                  <FormControl>
+                    <Input placeholder="family@gmail.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="profileName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Profile Slot (1-{maxSlots})</FormLabel>
+                  <FormControl>
+                    <Input placeholder={`Profile 1`} {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </>
+        )}
+
         <div className="grid grid-cols-2 gap-4">
-          <FormField
-            control={form.control}
-            name="profileName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Profile Name</FormLabel>
-                <FormControl>
-                  <Input placeholder="Profile 1" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
           <FormField
             control={form.control}
             name="customerName"
@@ -139,20 +197,35 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               </FormItem>
             )}
           />
+          <FormField
+            control={form.control}
+            name="whatsappNumber"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>WhatsApp Number</FormLabel>
+                <FormControl>
+                  <Input placeholder="+8801XXXXXXXXX" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
         </div>
+
         <FormField
           control={form.control}
-          name="whatsappNumber"
+          name="deviceName"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>WhatsApp Number</FormLabel>
+              <FormLabel>Device Name</FormLabel>
               <FormControl>
-                <Input placeholder="+1234567890" {...field} />
+                <Input placeholder="e.g. Samsung A54, iPhone 15" {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
+
         <div className="grid grid-cols-3 gap-4">
           <FormField
             control={form.control}
@@ -194,7 +267,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             name="price"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Price</FormLabel>
+                <FormLabel>Price (৳)</FormLabel>
                 <FormControl>
                   <Input type="number" step="0.01" {...field} />
                 </FormControl>

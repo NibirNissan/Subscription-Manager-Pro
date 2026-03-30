@@ -2,7 +2,7 @@
 
 ## Overview
 
-A full-stack subscription business management web app for managing family account subscriptions with role-based access control.
+A full-stack subscription business management web app for managing family account subscriptions with role-based access control. Supports multiple products (Netflix, Prime Video, Canva, etc.) with product-based categorization. All currency in ৳ BDT.
 
 ## Stack
 
@@ -23,15 +23,15 @@ A full-stack subscription business management web app for managing family accoun
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
+├── artifacts/
 │   ├── api-server/         # Express API server
 │   └── subspot-pro/        # React+Vite frontend (served at /)
-├── lib/                    # Shared libraries
+├── lib/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
 │   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts
+├── scripts/
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 ├── tsconfig.json
@@ -40,27 +40,47 @@ artifacts-monorepo/
 
 ## Application Features
 
-1. **Login & Roles**: Admin (full access) and Employee (dashboard + add customers only)
-2. **5-Profile Dashboard**: Family accounts grouped by Gmail, 5 slots per Gmail
-3. **Search Bar**: Search by phone number on dashboard, highlights matching Gmail account/profile
-4. **Edit Subscriptions**: Edit button per profile to correct customer details or profile names
-5. **Flexible Duration**: Subscription duration selectable from 1-12 months (expiry = startDate + months*30 days)
-6. **Accrued Renewal**: Renewal adds new time on top of remaining days (not a reset)
-7. **Finance/Sell Sheet**: Admin-only page with revenue tracking, expense tracking, and net profit calculation
-8. **Expense Tracking**: Manually add costs/expenses (ad cost, account buying, tools, etc.)
-9. **Net Profit**: Summary cards showing Gross Revenue - Total Expenses = Net Profit
-10. **Marketing Archive**: Master Customer List capturing Active, Expired, and Cancelled customers
-11. **De-duplication**: Same phone number won't create duplicate customers; status and lastSeen are updated instead
-12. **Quick WhatsApp**: Pre-filled WhatsApp message button per profile
-13. **Days Left Counter**: Supports any duration (30, 60, 90+ days)
+### Products & Categorization
+- **Shared Account Products**: Netflix (5 profiles/Gmail), Prime Video (6 profiles/Gmail) — grouped by Gmail with slot counters
+- **General Tools**: Canva Pro, ChatGPT, YouTube Premium, Spotify, Microsoft 365, VPN, Other — displayed as individual subscription cards
+- **Product tabs on Dashboard**: All, Netflix, Prime Video, General Tools
+
+### Dashboard
+1. **Device Name**: Captured and displayed for every subscription
+2. **Search by phone**: Highlights matching profiles and Gmail accounts
+3. **Edit Subscription**: Edit profile name, customer name, WhatsApp, device name, price
+4. **Flexible Duration**: 1-12 months (expiry = startDate + months × 30 days)
+5. **Late Payment Renewal**: Renewal adds days from original expiry date, not from payment date (supports negative days)
+6. **Add Extra Days**: Free time compensation for account issues
+7. **Shift Account**: Move a user's profile and remaining days to a different Gmail (shared products only)
+8. **Days Left Counter**: Shows "Expired Xd ago" for negative days
+
+### Finance Page
+9. **Currency**: All amounts in ৳ BDT
+10. **Expense Tracking**: Manual expense entry (Ad Cost, Account Buying, Tools, Other)
+11. **Net Profit**: Monthly and All-Time (Revenue − Expenses)
+12. **Search & Filter**: Search by customer name/Gmail, filter by date range (This Month, Last Month), filter by product
+13. **Pagination**: 20 records per page
+14. **CSV Export**: Download all finance records as CSV
+
+### Master Customer List
+15. **Purchase Count**: Tracks total purchases per phone number (e.g. "3x")
+16. **Last Product**: Shows which product the customer last purchased
+17. **Delete**: Admin can delete customers from the list
+18. **CSV Export**: Download customer list as CSV
+19. **De-duplication**: Same phone number updates existing customer record
+
+### Auth & Roles
+20. **Admin**: Full access to all pages
+21. **Employee**: Dashboard + add subscriptions only
 
 ## Database Schema
 
 - `users` — Login accounts with role (admin/employee)
-- `subscriptions` — Subscription profiles (grouped by gmail), includes expiryDate and durationMonths
-- `finance_records` — Sales log for every new subscription and renewal
+- `subscriptions` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths
+- `finance_records` — Sales log with product field for every transaction
 - `expenses` — Cost/expense tracking (ad costs, account buying, tools, etc.)
-- `customers` — Permanent customer archive with status (active/expired/cancelled), firstSeen, lastSeen
+- `customers` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
 
 ## Default Login Credentials
 
@@ -70,15 +90,18 @@ artifacts-monorepo/
 ## API Routes
 
 - `POST /api/auth/login` — Login (returns Bearer token)
-- `POST /api/auth/logout` — Logout (invalidates token)
+- `POST /api/auth/logout` — Logout
 - `GET /api/auth/me` — Current user
-- `GET /api/subscriptions` — All family accounts (grouped by Gmail)
-- `POST /api/subscriptions` — Add new subscription (with durationMonths)
-- `PUT /api/subscriptions/:id` — Update subscription details
+- `GET /api/subscriptions` — Returns { sharedAccounts, generalSubscriptions }
+- `POST /api/subscriptions` — Add subscription (with product, deviceName)
+- `PUT /api/subscriptions/:id` — Update subscription
 - `DELETE /api/subscriptions/:id` — Delete subscription
-- `POST /api/subscriptions/:id/renew` — Renew (accrued: adds to remaining days)
-- `GET /api/finance` — Finance records + expenses + net profit (admin only)
+- `POST /api/subscriptions/:id/renew` — Renew (accrued: adds from original expiry)
+- `POST /api/subscriptions/:id/add-days` — Add free extra days (admin only)
+- `POST /api/subscriptions/:id/shift` — Move to different Gmail (admin only)
+- `GET /api/finance` — Revenue, expenses, net profit (admin only)
 - `POST /api/finance/expenses` — Add expense (admin only)
 - `DELETE /api/finance/expenses/:id` — Delete expense (admin only)
-- `GET /api/customers` — Master customer list with computed status (admin only)
-- `GET /api/dashboard/summary` — Stats for dashboard
+- `GET /api/customers` — Customer list with purchaseCount, lastProduct (admin only)
+- `DELETE /api/customers/:id` — Delete customer (admin only)
+- `GET /api/dashboard/summary` — Stats with productCounts breakdown

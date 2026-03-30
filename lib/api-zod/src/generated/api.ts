@@ -50,15 +50,41 @@ export const GetMeResponse = zod.object({
 });
 
 /**
- * @summary Get all subscriptions grouped by Gmail
+ * @summary Get all subscriptions grouped by product
  */
-export const GetSubscriptionsResponseItem = zod.object({
-  gmail: zod.string(),
-  profiles: zod.array(
+export const GetSubscriptionsResponse = zod.object({
+  sharedAccounts: zod.array(
+    zod.object({
+      product: zod.string(),
+      gmail: zod.string(),
+      profiles: zod.array(
+        zod.object({
+          id: zod.number(),
+          product: zod.string(),
+          gmail: zod.string(),
+          profileName: zod.string(),
+          deviceName: zod.string(),
+          customerName: zod.string(),
+          whatsappNumber: zod.string(),
+          startDate: zod.string(),
+          expiryDate: zod.string(),
+          daysLeft: zod.number(),
+          isExpired: zod.boolean(),
+          price: zod.number(),
+          durationMonths: zod.number(),
+        }),
+      ),
+      totalSlots: zod.number(),
+      usedSlots: zod.number(),
+    }),
+  ),
+  generalSubscriptions: zod.array(
     zod.object({
       id: zod.number(),
+      product: zod.string(),
       gmail: zod.string(),
       profileName: zod.string(),
+      deviceName: zod.string(),
       customerName: zod.string(),
       whatsappNumber: zod.string(),
       startDate: zod.string(),
@@ -69,17 +95,16 @@ export const GetSubscriptionsResponseItem = zod.object({
       durationMonths: zod.number(),
     }),
   ),
-  totalSlots: zod.number(),
-  usedSlots: zod.number(),
 });
-export const GetSubscriptionsResponse = zod.array(GetSubscriptionsResponseItem);
 
 /**
  * @summary Add a new subscription profile
  */
 export const CreateSubscriptionBody = zod.object({
-  gmail: zod.string(),
-  profileName: zod.string(),
+  product: zod.string().optional(),
+  gmail: zod.string().optional(),
+  profileName: zod.string().optional(),
+  deviceName: zod.string().optional(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -95,7 +120,10 @@ export const UpdateSubscriptionParams = zod.object({
 });
 
 export const UpdateSubscriptionBody = zod.object({
+  product: zod.string().optional(),
+  gmail: zod.string().optional(),
   profileName: zod.string().optional(),
+  deviceName: zod.string().optional(),
   customerName: zod.string().optional(),
   whatsappNumber: zod.string().optional(),
   startDate: zod.string().optional(),
@@ -105,8 +133,10 @@ export const UpdateSubscriptionBody = zod.object({
 
 export const UpdateSubscriptionResponse = zod.object({
   id: zod.number(),
+  product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
+  deviceName: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -129,7 +159,7 @@ export const DeleteSubscriptionResponse = zod.object({
 });
 
 /**
- * @summary Renew a subscription (adds days to remaining time)
+ * @summary Renew a subscription (adds days from original expiry)
  */
 export const RenewSubscriptionParams = zod.object({
   id: zod.coerce.number(),
@@ -142,8 +172,65 @@ export const RenewSubscriptionBody = zod.object({
 
 export const RenewSubscriptionResponse = zod.object({
   id: zod.number(),
+  product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
+  deviceName: zod.string(),
+  customerName: zod.string(),
+  whatsappNumber: zod.string(),
+  startDate: zod.string(),
+  expiryDate: zod.string(),
+  daysLeft: zod.number(),
+  isExpired: zod.boolean(),
+  price: zod.number(),
+  durationMonths: zod.number(),
+});
+
+/**
+ * @summary Add extra free days to a subscription
+ */
+export const AddExtraDaysParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const AddExtraDaysBody = zod.object({
+  days: zod.number(),
+});
+
+export const AddExtraDaysResponse = zod.object({
+  id: zod.number(),
+  product: zod.string(),
+  gmail: zod.string(),
+  profileName: zod.string(),
+  deviceName: zod.string(),
+  customerName: zod.string(),
+  whatsappNumber: zod.string(),
+  startDate: zod.string(),
+  expiryDate: zod.string(),
+  daysLeft: zod.number(),
+  isExpired: zod.boolean(),
+  price: zod.number(),
+  durationMonths: zod.number(),
+});
+
+/**
+ * @summary Move a subscription to a different Gmail account
+ */
+export const ShiftSubscriptionParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const ShiftSubscriptionBody = zod.object({
+  newGmail: zod.string(),
+  newProfileName: zod.string().optional(),
+});
+
+export const ShiftSubscriptionResponse = zod.object({
+  id: zod.number(),
+  product: zod.string(),
+  gmail: zod.string(),
+  profileName: zod.string(),
+  deviceName: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -165,6 +252,7 @@ export const GetFinanceRecordsResponse = zod.object({
       customerName: zod.string(),
       gmail: zod.string(),
       profileName: zod.string(),
+      product: zod.string(),
       price: zod.number(),
       type: zod.enum(["new", "renewal"]),
     }),
@@ -216,6 +304,15 @@ export const GetDashboardSummaryResponse = zod.object({
   expiringIn3Days: zod.number(),
   totalFamilyAccounts: zod.number(),
   monthlyRevenue: zod.number(),
+  productCounts: zod
+    .record(
+      zod.string(),
+      zod.object({
+        active: zod.number().optional(),
+        expired: zod.number().optional(),
+      }),
+    )
+    .optional(),
 });
 
 /**
@@ -229,5 +326,18 @@ export const GetCustomersResponseItem = zod.object({
   lastSeen: zod.string(),
   status: zod.enum(["active", "expired", "cancelled"]),
   isActive: zod.boolean(),
+  purchaseCount: zod.number(),
+  lastProduct: zod.string(),
 });
 export const GetCustomersResponse = zod.array(GetCustomersResponseItem);
+
+/**
+ * @summary Delete a customer from master list
+ */
+export const DeleteCustomerParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteCustomerResponse = zod.object({
+  message: zod.string(),
+});

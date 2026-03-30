@@ -15,4 +15,6 @@ export interface Customer {
   lastSeen: string;
   status: CustomerStatus;
   isActive: boolean;
+  purchaseCount: number;
+  lastProduct: string;
 }

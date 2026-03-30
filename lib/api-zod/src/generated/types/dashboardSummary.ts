@@ -5,6 +5,7 @@
  * The Subspot Pro API
  * OpenAPI spec version: 0.1.0
  */
+import type { DashboardSummaryProductCounts } from "./dashboardSummaryProductCounts";
 
 export interface DashboardSummary {
   totalActive: number;
@@ -12,4 +13,5 @@ export interface DashboardSummary {
   expiringIn3Days: number;
   totalFamilyAccounts: number;
   monthlyRevenue: number;
+  productCounts?: DashboardSummaryProductCounts;
 }

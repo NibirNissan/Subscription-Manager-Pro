@@ -2,32 +2,41 @@ import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, u
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
-import { format } from "date-fns";
+import { format, startOfMonth, subMonths } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2 } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+
+const RECORDS_PER_PAGE = 20;
+
+function exportCSV(records: any[], filename: string) {
+  if (!records.length) return;
+  const headers = Object.keys(records[0]);
+  const csv = [headers.join(","), ...records.map(r => headers.map(h => {
+    const val = String(r[h] ?? "");
+    return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
+  }).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Finance() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -39,18 +48,17 @@ export default function Finance() {
   const [expenseAmount, setExpenseAmount] = useState("");
   const [expenseCategory, setExpenseCategory] = useState("other");
   const [expenseDate, setExpenseDate] = useState(format(new Date(), "yyyy-MM-dd"));
+  const [searchQuery, setSearchQuery] = useState("");
+  const [dateFilter, setDateFilter] = useState("all");
+  const [productFilter, setProductFilter] = useState("all");
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") {
-      setLocation("/");
-    }
+    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
   }, [user, isAuthLoading, setLocation]);
 
   const { data, isLoading } = useGetFinanceRecords({
-    query: {
-      enabled: !!user && user.role === "admin",
-      queryKey: getGetFinanceRecordsQueryKey(),
-    }
+    query: { enabled: !!user && user.role === "admin", queryKey: getGetFinanceRecordsQueryKey() }
   });
 
   const createExpenseMutation = useCreateExpense();
@@ -59,26 +67,13 @@ export default function Finance() {
   const handleAddExpense = async () => {
     const amount = parseFloat(expenseAmount);
     if (!expenseDesc || isNaN(amount) || amount <= 0) {
-      toast({ title: "Please enter a valid description and amount", variant: "destructive" });
-      return;
+      toast({ title: "Please enter a valid description and amount", variant: "destructive" }); return;
     }
-
     try {
-      await createExpenseMutation.mutateAsync({
-        data: {
-          description: expenseDesc,
-          category: expenseCategory,
-          amount,
-          date: expenseDate,
-        }
-      });
+      await createExpenseMutation.mutateAsync({ data: { description: expenseDesc, category: expenseCategory, amount, date: expenseDate } });
       toast({ title: "Expense added" });
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
-      setIsExpenseOpen(false);
-      setExpenseDesc("");
-      setExpenseAmount("");
-      setExpenseCategory("other");
-      setExpenseDate(format(new Date(), "yyyy-MM-dd"));
+      setIsExpenseOpen(false); setExpenseDesc(""); setExpenseAmount(""); setExpenseCategory("other"); setExpenseDate(format(new Date(), "yyyy-MM-dd"));
     } catch (error: any) {
       toast({ title: "Failed to add expense", description: error?.data?.error, variant: "destructive" });
     }
@@ -90,69 +85,111 @@ export default function Finance() {
       await deleteExpenseMutation.mutateAsync({ id });
       toast({ title: "Expense deleted" });
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
-    } catch {
-      toast({ title: "Failed to delete expense", variant: "destructive" });
-    }
+    } catch { toast({ title: "Failed to delete expense", variant: "destructive" }); }
+  };
+
+  const products = useMemo(() => {
+    if (!data?.records) return [];
+    const set = new Set(data.records.map((r: any) => r.product || "Netflix"));
+    return Array.from(set).sort();
+  }, [data?.records]);
+
+  const filteredRecords = useMemo(() => {
+    if (!data?.records) return [];
+    const now = new Date();
+    const thisMonthStart = startOfMonth(now);
+    const lastMonthStart = startOfMonth(subMonths(now, 1));
+    const lastMonthEnd = thisMonthStart;
+
+    return data.records.filter((r: any) => {
+      const rDate = new Date(r.date);
+      if (dateFilter === "this_month" && rDate < thisMonthStart) return false;
+      if (dateFilter === "last_month" && (rDate < lastMonthStart || rDate >= lastMonthEnd)) return false;
+      if (productFilter !== "all" && (r.product || "Netflix") !== productFilter) return false;
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        return r.customerName.toLowerCase().includes(q) || (r.gmail || "").toLowerCase().includes(q) || (r.product || "").toLowerCase().includes(q);
+      }
+      return true;
+    });
+  }, [data?.records, searchQuery, dateFilter, productFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredRecords.length / RECORDS_PER_PAGE));
+  const paginatedRecords = filteredRecords.slice((page - 1) * RECORDS_PER_PAGE, page * RECORDS_PER_PAGE);
+
+  useEffect(() => { setPage(1); }, [searchQuery, dateFilter, productFilter]);
+
+  const handleExportCSV = () => {
+    const rows = filteredRecords.map((r: any) => ({
+      Date: format(new Date(r.date), "yyyy-MM-dd"),
+      Customer: r.customerName,
+      Gmail: r.gmail,
+      Product: r.product || "Netflix",
+      Profile: r.profileName,
+      Type: r.type,
+      "Amount (BDT)": r.price,
+    }));
+    exportCSV(rows, `finance-records-${format(new Date(), "yyyy-MM-dd")}.csv`);
+    toast({ title: "CSV exported" });
   };
 
   if (isAuthLoading || (user && user.role !== "admin")) return null;
 
-  const netProfit = (data?.monthlyNetProfit ?? 0);
-  const totalNetProfit = (data?.totalNetProfit ?? 0);
+  const netProfit = data?.monthlyNetProfit ?? 0;
+  const totalNetProfit = data?.totalNetProfit ?? 0;
 
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto space-y-8">
-        <div className="flex items-center justify-between">
+      <div className="p-8 max-w-7xl mx-auto space-y-6">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Finance</h1>
-            <p className="text-muted-foreground mt-1">Revenue, expenses, and profit tracking.</p>
+            <p className="text-muted-foreground mt-1">Revenue, expenses, and profit tracking in ৳ BDT.</p>
           </div>
-          <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
-            <DialogTrigger asChild>
-              <Button variant="outline" className="gap-2">
-                <Plus size={16} /> Add Expense
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-sm">
-              <DialogHeader>
-                <DialogTitle>Add Expense</DialogTitle>
-              </DialogHeader>
-              <div className="space-y-4">
-                <div className="space-y-2">
-                  <Label>Description</Label>
-                  <Input placeholder="e.g. Ad campaign cost" value={expenseDesc} onChange={(e) => setExpenseDesc(e.target.value)} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Category</Label>
-                  <Select value={expenseCategory} onValueChange={setExpenseCategory}>
-                    <SelectTrigger>
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="ad_cost">Ad Cost</SelectItem>
-                      <SelectItem value="account_buying">Account Buying</SelectItem>
-                      <SelectItem value="tools">Tools & Software</SelectItem>
-                      <SelectItem value="other">Other</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="grid grid-cols-2 gap-4">
+          <div className="flex gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleExportCSV}>
+              <Download size={16} /> Export CSV
+            </Button>
+            <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
+              <DialogTrigger asChild>
+                <Button variant="outline" className="gap-2"><Plus size={16} /> Add Expense</Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-sm">
+                <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
+                <div className="space-y-4">
                   <div className="space-y-2">
-                    <Label>Amount</Label>
-                    <Input type="number" step="0.01" placeholder="0.00" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} />
+                    <Label>Description</Label>
+                    <Input placeholder="e.g. Ad campaign cost" value={expenseDesc} onChange={(e) => setExpenseDesc(e.target.value)} />
                   </div>
                   <div className="space-y-2">
-                    <Label>Date</Label>
-                    <Input type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} />
+                    <Label>Category</Label>
+                    <Select value={expenseCategory} onValueChange={setExpenseCategory}>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="ad_cost">Ad Cost</SelectItem>
+                        <SelectItem value="account_buying">Account Buying</SelectItem>
+                        <SelectItem value="tools">Tools & Software</SelectItem>
+                        <SelectItem value="other">Other</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </div>
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label>Amount (৳)</Label>
+                      <Input type="number" step="0.01" placeholder="0.00" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Date</Label>
+                      <Input type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} />
+                    </div>
+                  </div>
+                  <Button onClick={handleAddExpense} className="w-full" disabled={createExpenseMutation.isPending}>
+                    {createExpenseMutation.isPending ? "Adding..." : "Add Expense"}
+                  </Button>
                 </div>
-                <Button onClick={handleAddExpense} className="w-full" disabled={createExpenseMutation.isPending}>
-                  {createExpenseMutation.isPending ? "Adding..." : "Add Expense"}
-                </Button>
-              </div>
-            </DialogContent>
-          </Dialog>
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -162,7 +199,7 @@ export default function Finance() {
                 <TrendingUp size={16} className="text-primary-foreground/80" />
                 <p className="text-primary-foreground/80 font-medium text-sm">Monthly Revenue</p>
               </div>
-              <h2 className="text-3xl font-bold">${data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
+              <h2 className="text-3xl font-bold">৳{data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
             </CardContent>
           </Card>
           <Card>
@@ -171,7 +208,7 @@ export default function Finance() {
                 <TrendingDown size={16} className="text-destructive" />
                 <p className="text-muted-foreground font-medium text-sm">Monthly Expenses</p>
               </div>
-              <h2 className="text-3xl font-bold text-destructive">${data?.monthlyExpenses?.toFixed(2) || "0.00"}</h2>
+              <h2 className="text-3xl font-bold text-destructive">৳{data?.monthlyExpenses?.toFixed(2) || "0.00"}</h2>
             </CardContent>
           </Card>
           <Card className={`border-2 ${netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/50' : 'border-destructive/20 bg-destructive/5'}`}>
@@ -180,9 +217,7 @@ export default function Finance() {
                 <DollarSign size={16} className={netProfit >= 0 ? 'text-emerald-600' : 'text-destructive'} />
                 <p className="text-muted-foreground font-medium text-sm">Monthly Net Profit</p>
               </div>
-              <h2 className={`text-3xl font-bold ${netProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>
-                ${netProfit.toFixed(2)}
-              </h2>
+              <h2 className={`text-3xl font-bold ${netProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>৳{netProfit.toFixed(2)}</h2>
             </CardContent>
           </Card>
           <Card>
@@ -191,19 +226,38 @@ export default function Finance() {
                 <DollarSign size={16} className="text-muted-foreground" />
                 <p className="text-muted-foreground font-medium text-sm">All-Time Net Profit</p>
               </div>
-              <h2 className={`text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>
-                ${totalNetProfit.toFixed(2)}
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Rev: ${data?.totalRevenue?.toFixed(2) || "0.00"} - Exp: ${data?.totalExpenses?.toFixed(2) || "0.00"}
-              </p>
+              <h2 className={`text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>৳{totalNetProfit.toFixed(2)}</h2>
+              <p className="text-xs text-muted-foreground mt-1">Rev: ৳{data?.totalRevenue?.toFixed(2) || "0.00"} − Exp: ৳{data?.totalExpenses?.toFixed(2) || "0.00"}</p>
             </CardContent>
           </Card>
         </div>
 
         <Card>
           <CardHeader className="border-b border-border bg-muted/20">
-            <CardTitle>Transaction History</CardTitle>
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <CardTitle>Transaction History</CardTitle>
+              <div className="flex flex-wrap gap-2">
+                <div className="relative">
+                  <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" size={14} />
+                  <Input placeholder="Search name or Gmail..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-8 h-9 w-48" />
+                </div>
+                <Select value={dateFilter} onValueChange={setDateFilter}>
+                  <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Time</SelectItem>
+                    <SelectItem value="this_month">This Month</SelectItem>
+                    <SelectItem value="last_month">Last Month</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Select value={productFilter} onValueChange={setProductFilter}>
+                  <SelectTrigger className="h-9 w-36"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Products</SelectItem>
+                    {products.map(p => <SelectItem key={p} value={p}>{p}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             <Table>
@@ -211,6 +265,7 @@ export default function Finance() {
                 <TableRow>
                   <TableHead className="pl-6">Date</TableHead>
                   <TableHead>Customer</TableHead>
+                  <TableHead>Product</TableHead>
                   <TableHead>Account</TableHead>
                   <TableHead>Type</TableHead>
                   <TableHead className="text-right pr-6">Amount</TableHead>
@@ -218,47 +273,46 @@ export default function Finance() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                      Loading records...
-                    </TableCell>
-                  </TableRow>
-                ) : data?.records.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
-                      No finance records found.
-                    </TableCell>
-                  </TableRow>
+                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                ) : paginatedRecords.length === 0 ? (
+                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
                 ) : (
-                  data?.records.map((record) => (
+                  paginatedRecords.map((record: any) => (
                     <TableRow key={record.id}>
-                      <TableCell className="pl-6 font-medium text-muted-foreground">
-                        {format(new Date(record.date), "MMM d, yyyy")}
-                      </TableCell>
+                      <TableCell className="pl-6 font-medium text-muted-foreground">{format(new Date(record.date), "MMM d, yyyy")}</TableCell>
                       <TableCell>
                         <div className="font-medium">{record.customerName}</div>
-                        <div className="text-xs text-muted-foreground">{record.profileName}</div>
+                        {record.profileName && <div className="text-xs text-muted-foreground">{record.profileName}</div>}
                       </TableCell>
-                      <TableCell className="text-sm">{record.gmail}</TableCell>
+                      <TableCell><Badge variant="secondary" className="text-xs">{record.product || "Netflix"}</Badge></TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{record.gmail || "—"}</TableCell>
                       <TableCell>
                         {record.type === "new" ? (
-                          <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-emerald-200 gap-1 pr-2">
-                            <ArrowUpRight size={12} /> New
-                          </Badge>
+                          <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-emerald-200 gap-1 pr-2"><ArrowUpRight size={12} /> New</Badge>
                         ) : (
-                          <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 gap-1 pr-2">
-                            <RefreshCcw size={12} /> Renewal
-                          </Badge>
+                          <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 gap-1 pr-2"><RefreshCcw size={12} /> Renewal</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="text-right pr-6 font-bold text-foreground">
-                        ${record.price.toFixed(2)}
-                      </TableCell>
+                      <TableCell className="text-right pr-6 font-bold text-foreground">৳{record.price.toFixed(2)}</TableCell>
                     </TableRow>
                   ))
                 )}
               </TableBody>
             </Table>
+            {totalPages > 1 && (
+              <div className="flex items-center justify-between px-6 py-3 border-t border-border">
+                <p className="text-sm text-muted-foreground">{filteredRecords.length} records total</p>
+                <div className="flex items-center gap-2">
+                  <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(p => p - 1)}>
+                    <ChevronLeft size={16} />
+                  </Button>
+                  <span className="text-sm font-medium">Page {page} of {totalPages}</span>
+                  <Button variant="outline" size="sm" disabled={page >= totalPages} onClick={() => setPage(p => p + 1)}>
+                    <ChevronRight size={16} />
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 
@@ -279,18 +333,12 @@ export default function Finance() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {data?.expenses.map((expense) => (
+                  {data?.expenses.map((expense: any) => (
                     <TableRow key={expense.id}>
-                      <TableCell className="pl-6 font-medium text-muted-foreground">
-                        {format(new Date(expense.date), "MMM d, yyyy")}
-                      </TableCell>
+                      <TableCell className="pl-6 font-medium text-muted-foreground">{format(new Date(expense.date), "MMM d, yyyy")}</TableCell>
                       <TableCell className="font-medium">{expense.description}</TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className="capitalize">{expense.category.replace(/_/g, ' ')}</Badge>
-                      </TableCell>
-                      <TableCell className="text-right font-bold text-destructive">
-                        -${expense.amount.toFixed(2)}
-                      </TableCell>
+                      <TableCell><Badge variant="outline" className="capitalize">{expense.category.replace(/_/g, ' ')}</Badge></TableCell>
+                      <TableCell className="text-right font-bold text-destructive">−৳{expense.amount.toFixed(2)}</TableCell>
                       <TableCell className="text-right pr-6">
                         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
                           <Trash2 size={14} />

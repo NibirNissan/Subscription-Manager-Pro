@@ -1,61 +1,96 @@
-import { useGetCustomers, getGetCustomersQueryKey } from "@workspace/api-client-react";
+import { useGetCustomers, getGetCustomersQueryKey, useDeleteCustomer } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
-import { useEffect } from "react";
-import { Card, CardContent } from "@/components/ui/card";
+import { useEffect, useState } from "react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Copy, MessageCircle } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { Copy, MessageCircle, Download, Trash2, Search } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { useQueryClient } from "@tanstack/react-query";
+
+function exportCSV(records: any[], filename: string) {
+  if (!records.length) return;
+  const headers = Object.keys(records[0]);
+  const csv = [headers.join(","), ...records.map(r => headers.map(h => {
+    const val = String(r[h] ?? "");
+    return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
+  }).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Customers() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") {
-      setLocation("/");
-    }
+    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
   }, [user, isAuthLoading, setLocation]);
 
   const { data: customers, isLoading } = useGetCustomers({
-    query: {
-      enabled: !!user && user.role === "admin",
-      queryKey: getGetCustomersQueryKey(),
-    }
+    query: { enabled: !!user && user.role === "admin", queryKey: getGetCustomersQueryKey() }
   });
 
-  const handleCopyNumbers = () => {
-    if (!customers) return;
-    const numbers = customers.map((c: any) => c.whatsappNumber).join(", ");
-    navigator.clipboard.writeText(numbers);
-    toast({
-      title: "Copied!",
-      description: `Copied ${customers.length} WhatsApp numbers to clipboard.`,
-    });
+  const deleteMutation = useDeleteCustomer();
+
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Delete this customer from the master list?")) return;
+    try {
+      await deleteMutation.mutateAsync({ id });
+      toast({ title: "Customer deleted" });
+      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+    } catch (error: any) {
+      toast({ title: "Failed to delete", description: error?.data?.error, variant: "destructive" });
+    }
   };
+
+  const handleCopyNumbers = () => {
+    if (!filteredCustomers.length) return;
+    const numbers = filteredCustomers.map((c: any) => c.whatsappNumber).join(", ");
+    navigator.clipboard.writeText(numbers);
+    toast({ title: "Copied!", description: `Copied ${filteredCustomers.length} numbers to clipboard.` });
+  };
+
+  const handleExportCSV = () => {
+    if (!filteredCustomers.length) return;
+    const rows = filteredCustomers.map((c: any) => ({
+      Name: c.name,
+      "WhatsApp Number": c.whatsappNumber,
+      "First Seen": format(new Date(c.firstSeen), "yyyy-MM-dd"),
+      "Last Seen": format(new Date(c.lastSeen), "yyyy-MM-dd"),
+      Status: c.status,
+      "Purchase Count": c.purchaseCount,
+      "Last Product": c.lastProduct,
+    }));
+    exportCSV(rows, `customers-${format(new Date(), "yyyy-MM-dd")}.csv`);
+    toast({ title: "CSV exported" });
+  };
+
+  const filteredCustomers = (customers || []).filter((c: any) => {
+    if (!searchQuery) return true;
+    const q = searchQuery.toLowerCase();
+    return c.name.toLowerCase().includes(q) || c.whatsappNumber.includes(q) || (c.lastProduct || "").toLowerCase().includes(q);
+  });
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "active":
-        return <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>;
-      case "expired":
-        return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">Expired</Badge>;
-      case "cancelled":
-        return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">Cancelled</Badge>;
-      default:
-        return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">{status}</Badge>;
+      case "active": return <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>;
+      case "expired": return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">Expired</Badge>;
+      case "cancelled": return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">Cancelled</Badge>;
+      default: return <Badge variant="outline">{status}</Badge>;
     }
   };
 
@@ -63,15 +98,25 @@ export default function Customers() {
 
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+      <div className="p-8 max-w-7xl mx-auto space-y-6">
+        <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>
-            <p className="text-muted-foreground mt-1">Every customer who has ever subscribed (Active, Expired, or Cancelled).</p>
+            <p className="text-muted-foreground mt-1">Every customer who has ever subscribed — with purchase history.</p>
           </div>
-          <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm" disabled={!customers || customers.length === 0}>
-            <Copy size={16} /> Copy All Numbers
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" className="gap-2" onClick={handleExportCSV} disabled={!filteredCustomers.length}>
+              <Download size={16} /> Export CSV
+            </Button>
+            <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm" disabled={!filteredCustomers.length}>
+              <Copy size={16} /> Copy All Numbers
+            </Button>
+          </div>
+        </div>
+
+        <div className="relative max-w-md">
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
+          <Input placeholder="Search by name, phone, or product..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
 
         <Card>
@@ -80,53 +125,45 @@ export default function Customers() {
               <TableHeader className="bg-muted/30">
                 <TableRow>
                   <TableHead className="pl-6">Name</TableHead>
-                  <TableHead>WhatsApp Number</TableHead>
+                  <TableHead>WhatsApp</TableHead>
+                  <TableHead>Purchases</TableHead>
+                  <TableHead>Last Product</TableHead>
                   <TableHead>First Seen</TableHead>
-                  <TableHead>Last Seen</TableHead>
+                  <TableHead>Last Active</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right pr-6">Action</TableHead>
+                  <TableHead className="text-right pr-6">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      Loading customers...
-                    </TableCell>
-                  </TableRow>
-                ) : customers?.length === 0 ? (
-                  <TableRow>
-                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
-                      No customers found.
-                    </TableCell>
-                  </TableRow>
+                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                ) : filteredCustomers.length === 0 ? (
+                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No customers found.</TableCell></TableRow>
                 ) : (
-                  customers?.map((customer: any) => (
+                  filteredCustomers.map((customer: any) => (
                     <TableRow key={customer.id}>
-                      <TableCell className="pl-6 font-medium text-foreground">
-                        {customer.name}
-                      </TableCell>
-                      <TableCell className="font-mono text-sm text-muted-foreground">
-                        {customer.whatsappNumber}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {format(new Date(customer.firstSeen), "MMM d, yyyy")}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-sm">
-                        {format(new Date(customer.lastSeen), "MMM d, yyyy")}
+                      <TableCell className="pl-6 font-medium text-foreground">{customer.name}</TableCell>
+                      <TableCell className="font-mono text-sm text-muted-foreground">{customer.whatsappNumber}</TableCell>
+                      <TableCell>
+                        <Badge variant="secondary" className="font-mono">{customer.purchaseCount}x</Badge>
                       </TableCell>
                       <TableCell>
-                        {getStatusBadge(customer.status)}
+                        {customer.lastProduct ? (
+                          <Badge variant="outline" className="text-xs">{customer.lastProduct}</Badge>
+                        ) : <span className="text-muted-foreground text-sm">—</span>}
                       </TableCell>
+                      <TableCell className="text-muted-foreground text-sm">{format(new Date(customer.firstSeen), "MMM d, yyyy")}</TableCell>
+                      <TableCell className="text-muted-foreground text-sm">{format(new Date(customer.lastSeen), "MMM d, yyyy")}</TableCell>
+                      <TableCell>{getStatusBadge(customer.status)}</TableCell>
                       <TableCell className="text-right pr-6">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50"
-                          onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}
-                        >
-                          <MessageCircle size={16} className="mr-2" /> Message
-                        </Button>
+                        <div className="flex items-center justify-end gap-1">
+                          <Button variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}>
+                            <MessageCircle size={16} />
+                          </Button>
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(customer.id)}>
+                            <Trash2 size={16} />
+                          </Button>
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))
