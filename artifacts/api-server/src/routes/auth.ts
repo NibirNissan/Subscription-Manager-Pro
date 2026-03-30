@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { db, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import { createToken, deleteToken, getUserIdFromToken } from "../lib/tokens";
 
 const router: IRouter = Router();
 
@@ -17,7 +18,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  (req.session as any).userId = user.id;
+  const token = createToken(user.id);
 
   res.json({
     user: {
@@ -26,18 +27,27 @@ router.post("/auth/login", async (req, res): Promise<void> => {
       role: user.role,
       displayName: user.displayName,
     },
+    token,
     message: "Login successful",
   });
 });
 
 router.post("/auth/logout", async (req, res): Promise<void> => {
-  req.session.destroy(() => {
-    res.json({ message: "Logged out successfully" });
-  });
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith("Bearer ")) {
+    deleteToken(authHeader.slice(7));
+  }
+  res.json({ message: "Logged out successfully" });
 });
 
 router.get("/auth/me", async (req, res): Promise<void> => {
-  const userId = (req.session as any).userId;
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+
+  const userId = getUserIdFromToken(authHeader.slice(7));
   if (!userId) {
     res.status(401).json({ error: "Not authenticated" });
     return;

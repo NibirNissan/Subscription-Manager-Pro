@@ -1,14 +1,17 @@
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { AuthProvider } from "@/lib/auth";
+import { AuthProvider, getAuthToken } from "@/lib/auth";
 
 import Dashboard from "@/pages/dashboard";
 import Login from "@/pages/login";
 import Finance from "@/pages/finance";
 import Customers from "@/pages/customers";
 import NotFound from "@/pages/not-found";
+
+setAuthTokenGetter(() => getAuthToken());
 
 const queryClient = new QueryClient();
 

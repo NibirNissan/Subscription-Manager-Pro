@@ -10,7 +10,7 @@ A full-stack subscription business management web app for managing family accoun
 - **Node.js version**: 24
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
-- **API framework**: Express 5 with express-session
+- **API framework**: Express 5 with Bearer token auth (in-memory token store)
 - **Database**: PostgreSQL + Drizzle ORM
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)

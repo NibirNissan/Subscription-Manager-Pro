@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -15,6 +14,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { setAuthToken } from "@/lib/auth";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -38,12 +38,16 @@ export default function Login() {
 
   const onSubmit = async (data: LoginFormValues) => {
     try {
-      await loginMutation.mutateAsync({ data });
-      setLocation("/");
+      const result = await loginMutation.mutateAsync({ data });
+      const token = (result as any).token;
+      if (token) {
+        setAuthToken(token);
+      }
+      window.location.href = "/";
     } catch (error: any) {
       toast({
         title: "Login Failed",
-        description: error?.response?.data?.error || "Invalid username or password",
+        description: error?.data?.error || "Invalid username or password",
         variant: "destructive",
       });
     }
@@ -70,7 +74,7 @@ export default function Login() {
                   <FormItem>
                     <FormLabel>Username</FormLabel>
                     <FormControl>
-                      <Input placeholder="Enter username" {...field} />
+                      <Input placeholder="Enter username" data-testid="input-username" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -84,7 +88,7 @@ export default function Login() {
                   <FormItem>
                     <FormLabel>Password</FormLabel>
                     <FormControl>
-                      <Input type="password" placeholder="Enter password" {...field} />
+                      <Input type="password" placeholder="Enter password" data-testid="input-password" {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -95,6 +99,7 @@ export default function Login() {
                 type="submit"
                 className="w-full font-semibold text-primary-foreground shadow-md"
                 disabled={loginMutation.isPending}
+                data-testid="button-submit"
               >
                 {loginMutation.isPending ? "Signing in..." : "Sign In"}
               </Button>

@@ -1,6 +1,13 @@
-import { createContext, useContext, ReactNode, useEffect, useState } from "react";
-import { User, useGetMe } from "@workspace/api-client-react";
+import { createContext, useContext, ReactNode, useEffect } from "react";
+import { useGetMe } from "@workspace/api-client-react";
 import { useLocation } from "wouter";
+
+interface User {
+  id: number;
+  username: string;
+  role: string;
+  displayName: string;
+}
 
 interface AuthContextType {
   user: User | null;
@@ -12,22 +19,47 @@ const AuthContext = createContext<AuthContextType>({
   isLoading: true,
 });
 
+export function getAuthToken(): string | null {
+  return localStorage.getItem("auth_token");
+}
+
+export function setAuthToken(token: string): void {
+  localStorage.setItem("auth_token", token);
+}
+
+export function clearAuthToken(): void {
+  localStorage.removeItem("auth_token");
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [location, setLocation] = useLocation();
+  const token = getAuthToken();
   const { data: user, isLoading, error } = useGetMe({
     query: {
       retry: false,
+      enabled: !!token,
     },
   });
 
   useEffect(() => {
+    if (!token && location !== "/login") {
+      setLocation("/login");
+    }
+  }, [token, location, setLocation]);
+
+  useEffect(() => {
     if (!isLoading && error && location !== "/login") {
+      clearAuthToken();
       setLocation("/login");
     }
   }, [isLoading, error, location, setLocation]);
 
+  if (!token && location !== "/login") {
+    return null;
+  }
+
   return (
-    <AuthContext.Provider value={{ user: user || null, isLoading }}>
+    <AuthContext.Provider value={{ user: (user as User) || null, isLoading: !token ? false : isLoading }}>
       {children}
     </AuthContext.Provider>
   );

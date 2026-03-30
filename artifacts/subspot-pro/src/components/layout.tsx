@@ -1,6 +1,6 @@
 import { ReactNode } from "react";
 import { Link, useLocation } from "wouter";
-import { useAuth } from "@/lib/auth";
+import { useAuth, clearAuthToken } from "@/lib/auth";
 import { LayoutDashboard, Users, CircleDollarSign, LogOut } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -15,7 +15,8 @@ export function Layout({ children }: LayoutProps) {
   const logout = useLogout();
 
   const handleLogout = async () => {
-    await logout.mutateAsync(undefined);
+    try { await logout.mutateAsync(undefined); } catch {}
+    clearAuthToken();
     window.location.href = "/login";
   };
 
