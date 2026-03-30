@@ -83,6 +83,7 @@ artifacts-monorepo/
 - `finance_records` — Sales log with product field for every transaction
 - `expenses` — Cost/expense tracking (ad costs, account buying, tools, etc.)
 - `customers` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
+- `sessions` — Database-backed auth token storage (persists across server restarts/autoscale)
 
 ## Default Login Credentials
 

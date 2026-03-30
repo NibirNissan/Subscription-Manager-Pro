@@ -10,7 +10,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     return;
   }
 
-  const userId = getUserIdFromToken(authHeader.slice(7));
+  const userId = await getUserIdFromToken(authHeader.slice(7));
   if (!userId) {
     res.status(401).json({ error: "Not authenticated" });
     return;

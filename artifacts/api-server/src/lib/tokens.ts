@@ -1,17 +1,18 @@
 import crypto from "crypto";
+import { db, sessionsTable } from "@workspace/db";
+import { eq } from "drizzle-orm";
 
-const tokenStore = new Map<string, number>();
-
-export function createToken(userId: number): string {
+export async function createToken(userId: number): Promise<string> {
   const token = crypto.randomBytes(32).toString("hex");
-  tokenStore.set(token, userId);
+  await db.insert(sessionsTable).values({ token, userId });
   return token;
 }
 
-export function getUserIdFromToken(token: string): number | null {
-  return tokenStore.get(token) ?? null;
+export async function getUserIdFromToken(token: string): Promise<number | null> {
+  const [session] = await db.select().from(sessionsTable).where(eq(sessionsTable.token, token));
+  return session?.userId ?? null;
 }
 
-export function deleteToken(token: string): void {
-  tokenStore.delete(token);
+export async function deleteToken(token: string): Promise<void> {
+  await db.delete(sessionsTable).where(eq(sessionsTable.token, token));
 }

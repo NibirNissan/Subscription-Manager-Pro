@@ -18,7 +18,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const token = createToken(user.id);
+  const token = await createToken(user.id);
 
   res.json({
     user: {
@@ -35,7 +35,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
 router.post("/auth/logout", async (req, res): Promise<void> => {
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith("Bearer ")) {
-    deleteToken(authHeader.slice(7));
+    await deleteToken(authHeader.slice(7));
   }
   res.json({ message: "Logged out successfully" });
 });
@@ -47,7 +47,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = getUserIdFromToken(authHeader.slice(7));
+  const userId = await getUserIdFromToken(authHeader.slice(7));
   if (!userId) {
     res.status(401).json({ error: "Not authenticated" });
     return;
