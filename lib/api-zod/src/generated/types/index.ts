@@ -6,10 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from "./createExpenseRequest";
 export * from "./createSubscriptionRequest";
 export * from "./customer";
+export * from "./customerStatus";
 export * from "./dashboardSummary";
 export * from "./errorResponse";
+export * from "./expense";
 export * from "./familyAccount";
 export * from "./financeRecord";
 export * from "./financeRecordsResponse";

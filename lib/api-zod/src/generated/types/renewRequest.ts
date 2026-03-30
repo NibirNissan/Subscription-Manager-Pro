@@ -8,4 +8,5 @@
 
 export interface RenewRequest {
   price: number;
+  durationMonths?: number;
 }

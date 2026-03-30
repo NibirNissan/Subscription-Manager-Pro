@@ -17,4 +17,5 @@ export interface Subscription {
   daysLeft: number;
   isExpired: boolean;
   price: number;
+  durationMonths: number;
 }

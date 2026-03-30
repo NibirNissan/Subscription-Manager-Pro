@@ -52,6 +52,7 @@ export interface Subscription {
   daysLeft: number;
   isExpired: boolean;
   price: number;
+  durationMonths: number;
 }
 
 export interface FamilyAccount {
@@ -68,6 +69,7 @@ export interface CreateSubscriptionRequest {
   whatsappNumber: string;
   startDate: string;
   price: number;
+  durationMonths?: number;
 }
 
 export interface UpdateSubscriptionRequest {
@@ -76,10 +78,27 @@ export interface UpdateSubscriptionRequest {
   whatsappNumber?: string;
   startDate?: string;
   price?: number;
+  durationMonths?: number;
 }
 
 export interface RenewRequest {
   price: number;
+  durationMonths?: number;
+}
+
+export interface Expense {
+  id: number;
+  description: string;
+  category: string;
+  amount: number;
+  date: string;
+}
+
+export interface CreateExpenseRequest {
+  description: string;
+  category?: string;
+  amount: number;
+  date?: string;
 }
 
 export type FinanceRecordType =
@@ -102,8 +121,13 @@ export interface FinanceRecord {
 
 export interface FinanceRecordsResponse {
   records: FinanceRecord[];
+  expenses: Expense[];
   monthlyRevenue: number;
   totalRevenue: number;
+  monthlyExpenses: number;
+  totalExpenses: number;
+  monthlyNetProfit: number;
+  totalNetProfit: number;
 }
 
 export interface DashboardSummary {
@@ -114,10 +138,21 @@ export interface DashboardSummary {
   monthlyRevenue: number;
 }
 
+export type CustomerStatus =
+  (typeof CustomerStatus)[keyof typeof CustomerStatus];
+
+export const CustomerStatus = {
+  active: "active",
+  expired: "expired",
+  cancelled: "cancelled",
+} as const;
+
 export interface Customer {
   id: number;
   name: string;
   whatsappNumber: string;
   firstSeen: string;
+  lastSeen: string;
+  status: CustomerStatus;
   isActive: boolean;
 }

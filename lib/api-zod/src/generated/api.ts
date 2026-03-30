@@ -66,6 +66,7 @@ export const GetSubscriptionsResponseItem = zod.object({
       daysLeft: zod.number(),
       isExpired: zod.boolean(),
       price: zod.number(),
+      durationMonths: zod.number(),
     }),
   ),
   totalSlots: zod.number(),
@@ -83,6 +84,7 @@ export const CreateSubscriptionBody = zod.object({
   whatsappNumber: zod.string(),
   startDate: zod.string(),
   price: zod.number(),
+  durationMonths: zod.number().optional(),
 });
 
 /**
@@ -98,6 +100,7 @@ export const UpdateSubscriptionBody = zod.object({
   whatsappNumber: zod.string().optional(),
   startDate: zod.string().optional(),
   price: zod.number().optional(),
+  durationMonths: zod.number().optional(),
 });
 
 export const UpdateSubscriptionResponse = zod.object({
@@ -111,6 +114,7 @@ export const UpdateSubscriptionResponse = zod.object({
   daysLeft: zod.number(),
   isExpired: zod.boolean(),
   price: zod.number(),
+  durationMonths: zod.number(),
 });
 
 /**
@@ -125,7 +129,7 @@ export const DeleteSubscriptionResponse = zod.object({
 });
 
 /**
- * @summary Renew a subscription (resets 30-day expiry and logs a finance record)
+ * @summary Renew a subscription (adds days to remaining time)
  */
 export const RenewSubscriptionParams = zod.object({
   id: zod.coerce.number(),
@@ -133,6 +137,7 @@ export const RenewSubscriptionParams = zod.object({
 
 export const RenewSubscriptionBody = zod.object({
   price: zod.number(),
+  durationMonths: zod.number().optional(),
 });
 
 export const RenewSubscriptionResponse = zod.object({
@@ -146,10 +151,11 @@ export const RenewSubscriptionResponse = zod.object({
   daysLeft: zod.number(),
   isExpired: zod.boolean(),
   price: zod.number(),
+  durationMonths: zod.number(),
 });
 
 /**
- * @summary Get all finance/sales records
+ * @summary Get all finance/sales records with expenses
  */
 export const GetFinanceRecordsResponse = zod.object({
   records: zod.array(
@@ -163,8 +169,42 @@ export const GetFinanceRecordsResponse = zod.object({
       type: zod.enum(["new", "renewal"]),
     }),
   ),
+  expenses: zod.array(
+    zod.object({
+      id: zod.number(),
+      description: zod.string(),
+      category: zod.string(),
+      amount: zod.number(),
+      date: zod.string(),
+    }),
+  ),
   monthlyRevenue: zod.number(),
   totalRevenue: zod.number(),
+  monthlyExpenses: zod.number(),
+  totalExpenses: zod.number(),
+  monthlyNetProfit: zod.number(),
+  totalNetProfit: zod.number(),
+});
+
+/**
+ * @summary Add a new expense
+ */
+export const CreateExpenseBody = zod.object({
+  description: zod.string(),
+  category: zod.string().optional(),
+  amount: zod.number(),
+  date: zod.string().optional(),
+});
+
+/**
+ * @summary Delete an expense
+ */
+export const DeleteExpenseParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteExpenseResponse = zod.object({
+  message: zod.string(),
 });
 
 /**
@@ -186,6 +226,8 @@ export const GetCustomersResponseItem = zod.object({
   name: zod.string(),
   whatsappNumber: zod.string(),
   firstSeen: zod.string(),
+  lastSeen: zod.string(),
+  status: zod.enum(["active", "expired", "cancelled"]),
   isActive: zod.boolean(),
 });
 export const GetCustomersResponse = zod.array(GetCustomersResponseItem);

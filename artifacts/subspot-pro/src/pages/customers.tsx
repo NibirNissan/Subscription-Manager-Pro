@@ -3,7 +3,7 @@ import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useEffect } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -38,12 +38,25 @@ export default function Customers() {
 
   const handleCopyNumbers = () => {
     if (!customers) return;
-    const numbers = customers.map(c => c.whatsappNumber).join(", ");
+    const numbers = customers.map((c: any) => c.whatsappNumber).join(", ");
     navigator.clipboard.writeText(numbers);
     toast({
       title: "Copied!",
       description: `Copied ${customers.length} WhatsApp numbers to clipboard.`,
     });
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "active":
+        return <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>;
+      case "expired":
+        return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">Expired</Badge>;
+      case "cancelled":
+        return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">Cancelled</Badge>;
+      default:
+        return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">{status}</Badge>;
+    }
   };
 
   if (isAuthLoading || (user && user.role !== "admin")) return null;
@@ -54,7 +67,7 @@ export default function Customers() {
         <div className="flex items-center justify-between mb-8">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>
-            <p className="text-muted-foreground mt-1">Every customer who has ever subscribed.</p>
+            <p className="text-muted-foreground mt-1">Every customer who has ever subscribed (Active, Expired, or Cancelled).</p>
           </div>
           <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm" disabled={!customers || customers.length === 0}>
             <Copy size={16} /> Copy All Numbers
@@ -69,6 +82,7 @@ export default function Customers() {
                   <TableHead className="pl-6">Name</TableHead>
                   <TableHead>WhatsApp Number</TableHead>
                   <TableHead>First Seen</TableHead>
+                  <TableHead>Last Seen</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right pr-6">Action</TableHead>
                 </TableRow>
@@ -76,18 +90,18 @@ export default function Customers() {
               <TableBody>
                 {isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       Loading customers...
                     </TableCell>
                   </TableRow>
                 ) : customers?.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={5} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       No customers found.
                     </TableCell>
                   </TableRow>
                 ) : (
-                  customers?.map((customer) => (
+                  customers?.map((customer: any) => (
                     <TableRow key={customer.id}>
                       <TableCell className="pl-6 font-medium text-foreground">
                         {customer.name}
@@ -98,12 +112,11 @@ export default function Customers() {
                       <TableCell className="text-muted-foreground text-sm">
                         {format(new Date(customer.firstSeen), "MMM d, yyyy")}
                       </TableCell>
+                      <TableCell className="text-muted-foreground text-sm">
+                        {format(new Date(customer.lastSeen), "MMM d, yyyy")}
+                      </TableCell>
                       <TableCell>
-                        {customer.isActive ? (
-                          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>
-                        ) : (
-                          <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">Inactive</Badge>
-                        )}
+                        {getStatusBadge(customer.status)}
                       </TableCell>
                       <TableCell className="text-right pr-6">
                         <Button

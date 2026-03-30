@@ -5,10 +5,16 @@
  * The Subspot Pro API
  * OpenAPI spec version: 0.1.0
  */
+import type { Expense } from "./expense";
 import type { FinanceRecord } from "./financeRecord";
 
 export interface FinanceRecordsResponse {
   records: FinanceRecord[];
+  expenses: Expense[];
   monthlyRevenue: number;
   totalRevenue: number;
+  monthlyExpenses: number;
+  totalExpenses: number;
+  monthlyNetProfit: number;
+  totalNetProfit: number;
 }

@@ -7,6 +7,8 @@ export const customersTable = pgTable("customers", {
   name: text("name").notNull(),
   whatsappNumber: text("whatsapp_number").notNull(),
   firstSeen: timestamp("first_seen", { withTimezone: true }).notNull().defaultNow(),
+  lastSeen: timestamp("last_seen", { withTimezone: true }).notNull().defaultNow(),
+  status: text("status").notNull().default("active"),
   isActive: boolean("is_active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

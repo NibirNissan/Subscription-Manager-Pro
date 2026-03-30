@@ -174,7 +174,7 @@ paths:
     post:
       operationId: renewSubscription
       tags: [subscriptions]
-      summary: Renew a subscription (resets 30-day expiry and logs a finance record)
+      summary: Renew a subscription (adds days to remaining time)
       parameters:
         - name: id
           in: path
@@ -199,14 +199,58 @@ paths:
     get:
       operationId: getFinanceRecords
       tags: [finance]
-      summary: Get all finance/sales records
+      summary: Get all finance/sales records with expenses
       responses:
         "200":
-          description: Finance records
+          description: Finance records and expenses
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/FinanceRecordsResponse"
+
+  /finance/expenses:
+    post:
+      operationId: createExpense
+      tags: [finance]
+      summary: Add a new expense
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExpenseRequest"
+      responses:
+        "201":
+          description: Expense created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Expense"
+        "400":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /finance/expenses/{id}:
+    delete:
+      operationId: deleteExpense
+      tags: [finance]
+      summary: Delete an expense
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessageResponse"
 
   /dashboard/summary:
     get:
@@ -325,6 +369,8 @@ components:
           type: boolean
         price:
           type: number
+        durationMonths:
+          type: integer
       required:
         - id
         - gmail
@@ -336,6 +382,7 @@ components:
         - daysLeft
         - isExpired
         - price
+        - durationMonths
 
     FamilyAccount:
       type: object
@@ -371,6 +418,8 @@ components:
           type: string
         price:
           type: number
+        durationMonths:
+          type: integer
       required:
         - gmail
         - profileName
@@ -392,14 +441,86 @@ components:
           type: string
         price:
           type: number
+        durationMonths:
+          type: integer
 
     RenewRequest:
       type: object
       properties:
         price:
           type: number
+        durationMonths:
+          type: integer
       required:
         - price
+
+    Expense:
+      type: object
+      properties:
+        id:
+          type: integer
+        description:
+          type: string
+        category:
+          type: string
+        amount:
+          type: number
+        date:
+          type: string
+      required:
+        - id
+        - description
+        - category
+        - amount
+        - date
+
+    CreateExpenseRequest:
+      type: object
+      properties:
+        description:
+          type: string
+        category:
+          type: string
+        amount:
+          type: number
+        date:
+          type: string
+      required:
+        - description
+        - amount
+
+    FinanceRecordsResponse:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/FinanceRecord"
+        expenses:
+          type: array
+          items:
+            $ref: "#/components/schemas/Expense"
+        monthlyRevenue:
+          type: number
+        totalRevenue:
+          type: number
+        monthlyExpenses:
+          type: number
+        totalExpenses:
+          type: number
+        monthlyNetProfit:
+          type: number
+        totalNetProfit:
+          type: number
+      required:
+        - records
+        - expenses
+        - monthlyRevenue
+        - totalRevenue
+        - monthlyExpenses
+        - totalExpenses
+        - monthlyNetProfit
+        - totalNetProfit
 
     FinanceRecord:
       type: object
@@ -427,22 +548,6 @@ components:
         - profileName
         - price
         - type
-
-    FinanceRecordsResponse:
-      type: object
-      properties:
-        records:
-          type: array
-          items:
-            $ref: "#/components/schemas/FinanceRecord"
-        monthlyRevenue:
-          type: number
-        totalRevenue:
-          type: number
-      required:
-        - records
-        - monthlyRevenue
-        - totalRevenue
 
     DashboardSummary:
       type: object
@@ -475,6 +580,11 @@ components:
           type: string
         firstSeen:
           type: string
+        lastSeen:
+          type: string
+        status:
+          type: string
+          enum: [active, expired, cancelled]
         isActive:
           type: boolean
       required:
@@ -482,4 +592,6 @@ components:
         - name
         - whatsappNumber
         - firstSeen
+        - lastSeen
+        - status
         - isActive

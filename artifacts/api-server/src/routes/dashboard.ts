@@ -4,9 +4,7 @@ import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-function calcDaysLeft(startDate: Date): number {
-  const expiryDate = new Date(startDate);
-  expiryDate.setDate(expiryDate.getDate() + 30);
+function calcDaysLeft(expiryDate: Date): number {
   const now = new Date();
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
@@ -20,7 +18,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const gmailSet = new Set<string>();
 
   for (const sub of subs) {
-    const daysLeft = calcDaysLeft(new Date(sub.startDate));
+    const daysLeft = calcDaysLeft(new Date(sub.expiryDate));
     gmailSet.add(sub.gmail);
     if (daysLeft <= 0) {
       totalExpired++;

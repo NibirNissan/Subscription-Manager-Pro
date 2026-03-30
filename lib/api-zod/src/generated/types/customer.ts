@@ -5,11 +5,14 @@
  * The Subspot Pro API
  * OpenAPI spec version: 0.1.0
  */
+import type { CustomerStatus } from "./customerStatus";
 
 export interface Customer {
   id: number;
   name: string;
   whatsappNumber: string;
   firstSeen: string;
+  lastSeen: string;
+  status: CustomerStatus;
   isActive: boolean;
 }

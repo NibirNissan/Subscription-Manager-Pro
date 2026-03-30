@@ -12,4 +12,5 @@ export interface UpdateSubscriptionRequest {
   whatsappNumber?: string;
   startDate?: string;
   price?: number;
+  durationMonths?: number;
 }

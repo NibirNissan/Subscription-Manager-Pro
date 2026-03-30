@@ -1,8 +1,8 @@
-import { useGetFinanceRecords, getGetFinanceRecordsQueryKey } from "@workspace/api-client-react";
+import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -14,11 +14,31 @@ import {
 } from "@/components/ui/table";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
-import { ArrowUpRight, RefreshCcw } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 
 export default function Finance() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const [, setLocation] = useLocation();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [isExpenseOpen, setIsExpenseOpen] = useState(false);
+  const [expenseDesc, setExpenseDesc] = useState("");
+  const [expenseAmount, setExpenseAmount] = useState("");
+  const [expenseCategory, setExpenseCategory] = useState("other");
+  const [expenseDate, setExpenseDate] = useState(format(new Date(), "yyyy-MM-dd"));
 
   useEffect(() => {
     if (!isAuthLoading && user && user.role !== "admin") {
@@ -33,29 +53,150 @@ export default function Finance() {
     }
   });
 
+  const createExpenseMutation = useCreateExpense();
+  const deleteExpenseMutation = useDeleteExpense();
+
+  const handleAddExpense = async () => {
+    const amount = parseFloat(expenseAmount);
+    if (!expenseDesc || isNaN(amount) || amount <= 0) {
+      toast({ title: "Please enter a valid description and amount", variant: "destructive" });
+      return;
+    }
+
+    try {
+      await createExpenseMutation.mutateAsync({
+        data: {
+          description: expenseDesc,
+          category: expenseCategory,
+          amount,
+          date: expenseDate,
+        }
+      });
+      toast({ title: "Expense added" });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+      setIsExpenseOpen(false);
+      setExpenseDesc("");
+      setExpenseAmount("");
+      setExpenseCategory("other");
+      setExpenseDate(format(new Date(), "yyyy-MM-dd"));
+    } catch (error: any) {
+      toast({ title: "Failed to add expense", description: error?.data?.error, variant: "destructive" });
+    }
+  };
+
+  const handleDeleteExpense = async (id: number) => {
+    if (!window.confirm("Delete this expense?")) return;
+    try {
+      await deleteExpenseMutation.mutateAsync({ id });
+      toast({ title: "Expense deleted" });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch {
+      toast({ title: "Failed to delete expense", variant: "destructive" });
+    }
+  };
+
   if (isAuthLoading || (user && user.role !== "admin")) return null;
+
+  const netProfit = (data?.monthlyNetProfit ?? 0);
+  const totalNetProfit = (data?.totalNetProfit ?? 0);
 
   return (
     <Layout>
-      <div className="p-8 max-w-7xl mx-auto">
-        <div className="flex items-center justify-between mb-8">
+      <div className="p-8 max-w-7xl mx-auto space-y-8">
+        <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Finance</h1>
-            <p className="text-muted-foreground mt-1">Monthly sell sheet and revenue tracking.</p>
+            <p className="text-muted-foreground mt-1">Revenue, expenses, and profit tracking.</p>
           </div>
+          <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
+            <DialogTrigger asChild>
+              <Button variant="outline" className="gap-2">
+                <Plus size={16} /> Add Expense
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="max-w-sm">
+              <DialogHeader>
+                <DialogTitle>Add Expense</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <Label>Description</Label>
+                  <Input placeholder="e.g. Ad campaign cost" value={expenseDesc} onChange={(e) => setExpenseDesc(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <Label>Category</Label>
+                  <Select value={expenseCategory} onValueChange={setExpenseCategory}>
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ad_cost">Ad Cost</SelectItem>
+                      <SelectItem value="account_buying">Account Buying</SelectItem>
+                      <SelectItem value="tools">Tools & Software</SelectItem>
+                      <SelectItem value="other">Other</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label>Amount</Label>
+                    <Input type="number" step="0.01" placeholder="0.00" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Date</Label>
+                    <Input type="date" value={expenseDate} onChange={(e) => setExpenseDate(e.target.value)} />
+                  </div>
+                </div>
+                <Button onClick={handleAddExpense} className="w-full" disabled={createExpenseMutation.isPending}>
+                  {createExpenseMutation.isPending ? "Adding..." : "Add Expense"}
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card className="bg-primary text-primary-foreground border-none shadow-lg shadow-primary/20">
             <CardContent className="p-6">
-              <p className="text-primary-foreground/80 font-medium mb-1">Monthly Revenue</p>
-              <h2 className="text-5xl font-bold">${data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
+              <div className="flex items-center gap-2 mb-1">
+                <TrendingUp size={16} className="text-primary-foreground/80" />
+                <p className="text-primary-foreground/80 font-medium text-sm">Monthly Revenue</p>
+              </div>
+              <h2 className="text-3xl font-bold">${data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
             </CardContent>
           </Card>
-          <Card className="bg-card">
+          <Card>
             <CardContent className="p-6">
-              <p className="text-muted-foreground font-medium mb-1">Total All-Time Revenue</p>
-              <h2 className="text-4xl font-bold text-foreground">${data?.totalRevenue?.toFixed(2) || "0.00"}</h2>
+              <div className="flex items-center gap-2 mb-1">
+                <TrendingDown size={16} className="text-destructive" />
+                <p className="text-muted-foreground font-medium text-sm">Monthly Expenses</p>
+              </div>
+              <h2 className="text-3xl font-bold text-destructive">${data?.monthlyExpenses?.toFixed(2) || "0.00"}</h2>
+            </CardContent>
+          </Card>
+          <Card className={`border-2 ${netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/50' : 'border-destructive/20 bg-destructive/5'}`}>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-2 mb-1">
+                <DollarSign size={16} className={netProfit >= 0 ? 'text-emerald-600' : 'text-destructive'} />
+                <p className="text-muted-foreground font-medium text-sm">Monthly Net Profit</p>
+              </div>
+              <h2 className={`text-3xl font-bold ${netProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>
+                ${netProfit.toFixed(2)}
+              </h2>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center gap-2 mb-1">
+                <DollarSign size={16} className="text-muted-foreground" />
+                <p className="text-muted-foreground font-medium text-sm">All-Time Net Profit</p>
+              </div>
+              <h2 className={`text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>
+                ${totalNetProfit.toFixed(2)}
+              </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                Rev: ${data?.totalRevenue?.toFixed(2) || "0.00"} - Exp: ${data?.totalExpenses?.toFixed(2) || "0.00"}
+              </p>
             </CardContent>
           </Card>
         </div>
@@ -120,6 +261,48 @@ export default function Finance() {
             </Table>
           </CardContent>
         </Card>
+
+        {(data?.expenses?.length ?? 0) > 0 && (
+          <Card>
+            <CardHeader className="border-b border-border bg-muted/20">
+              <CardTitle>Expenses</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="pl-6">Date</TableHead>
+                    <TableHead>Description</TableHead>
+                    <TableHead>Category</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
+                    <TableHead className="text-right pr-6">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data?.expenses.map((expense) => (
+                    <TableRow key={expense.id}>
+                      <TableCell className="pl-6 font-medium text-muted-foreground">
+                        {format(new Date(expense.date), "MMM d, yyyy")}
+                      </TableCell>
+                      <TableCell className="font-medium">{expense.description}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className="capitalize">{expense.category.replace(/_/g, ' ')}</Badge>
+                      </TableCell>
+                      <TableCell className="text-right font-bold text-destructive">
+                        -${expense.amount.toFixed(2)}
+                      </TableCell>
+                      <TableCell className="text-right pr-6">
+                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        )}
       </div>
     </Layout>
   );
