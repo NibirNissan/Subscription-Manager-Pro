@@ -13,16 +13,30 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 
-const PRODUCT_TABS = ["All", "Netflix", "Prime Video", "General Tools"];
+const PRODUCT_TABS = ["All", "Netflix", "Prime Video", "General Tools", "Today's Reminders"];
+
+function exportCSV(records: any[], filename: string) {
+  if (!records.length) return;
+  const headers = Object.keys(records[0]);
+  const csv = [headers.join(","), ...records.map(r => headers.map(h => {
+    const val = String(r[h] ?? "");
+    return val.includes(",") || val.includes('"') ? `"${val.replace(/"/g, '""')}"` : val;
+  }).join(","))].join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+}
 
 export default function Dashboard() {
   const { user } = useAuth();
@@ -126,17 +140,27 @@ export default function Dashboard() {
     window.open(`https://wa.me/${sub.whatsappNumber}?text=${text}`, "_blank");
   };
 
+  const handleReminderWhatsApp = (sub: any) => {
+    const daysLeft = sub.daysLeft;
+    let msg: string;
+    if (daysLeft <= 0) {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription has expired ${Math.abs(daysLeft)} day(s) ago. Please renew to avoid interruption. Thanks, The Subspot.`;
+    } else if (daysLeft === 0) {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires today. Please renew to avoid interruption. Thanks, The Subspot.`;
+    } else {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires in ${daysLeft} day(s). Please renew to avoid interruption. Thanks, The Subspot.`;
+    }
+    window.open(`https://wa.me/${sub.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
+  };
+
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];
   const generalSubs = (subsData as any)?.generalSubscriptions || [];
 
   const normalizedSearch = searchQuery.replace(/\s+/g, "").toLowerCase();
   const matchingNumbers = new Set<string>();
   if (normalizedSearch) {
-    const allProfiles = [
-      ...sharedAccounts.flatMap((a: any) => a.profiles),
-      ...generalSubs,
-    ];
-    allProfiles.forEach((p: any) => {
+    const allP = [...sharedAccounts.flatMap((a: any) => a.profiles), ...generalSubs];
+    allP.forEach((p: any) => {
       const num = p.whatsappNumber.replace(/\s+/g, "").toLowerCase();
       if (num.includes(normalizedSearch)) matchingNumbers.add(p.whatsappNumber);
     });
@@ -154,18 +178,37 @@ export default function Dashboard() {
   const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles), ...generalSubs];
   const expiredProfiles = allProfiles.filter((p: any) => p.daysLeft <= 0);
 
+  const todayReminders = useMemo(() => {
+    return allProfiles.filter((p: any) => p.daysLeft <= 3);
+  }, [allProfiles]);
+
   const filteredShared = activeTab === "All"
     ? sharedAccounts
-    : activeTab === "General Tools"
+    : activeTab === "General Tools" || activeTab === "Today's Reminders"
       ? []
       : sharedAccounts.filter((a: any) => a.product === activeTab);
 
-  const filteredGeneral = activeTab === "All" || activeTab === "General Tools"
-    ? generalSubs
-    : [];
-
   const showGeneral = activeTab === "All" || activeTab === "General Tools";
-  const showShared = activeTab !== "General Tools";
+  const showShared = activeTab !== "General Tools" && activeTab !== "Today's Reminders";
+  const showReminders = activeTab === "Today's Reminders";
+
+  const handleExportProductCSV = (productName: string, subs: any[]) => {
+    if (!subs.length) return;
+    const rows = subs.map((s: any) => ({
+      Product: s.product,
+      Customer: s.customerName,
+      WhatsApp: s.whatsappNumber,
+      Gmail: s.gmail || "",
+      Profile: s.profileName || "",
+      Device: s.deviceName || "",
+      "Start Date": format(new Date(s.startDate), "yyyy-MM-dd"),
+      "Expiry Date": format(new Date(s.expiryDate), "yyyy-MM-dd"),
+      "Days Left": s.daysLeft,
+      "Price (BDT)": s.price,
+    }));
+    exportCSV(rows, `${productName.replace(/\s+/g, "-").toLowerCase()}-${format(new Date(), "yyyy-MM-dd")}.csv`);
+    toast({ title: `Exported ${productName} data` });
+  };
 
   if (!user) return null;
 
@@ -247,9 +290,7 @@ export default function Dashboard() {
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader>
-                <DialogTitle>Add New Subscription</DialogTitle>
-              </DialogHeader>
+              <DialogHeader><DialogTitle>Add New Subscription</DialogTitle></DialogHeader>
               <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
             </DialogContent>
           </Dialog>
@@ -294,7 +335,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        {expiredProfiles.length > 0 && (
+        {activeTab !== "Today's Reminders" && expiredProfiles.length > 0 && (
           <div className="space-y-3">
             <h2 className="text-xl font-bold text-destructive flex items-center gap-2">
               <AlertCircle size={20} /> Needs Renewal ({expiredProfiles.length})
@@ -307,21 +348,103 @@ export default function Dashboard() {
           </div>
         )}
 
-        <div className="flex gap-2 border-b border-border pb-0">
+        <div className="flex gap-1 border-b border-border pb-0 overflow-x-auto">
           {PRODUCT_TABS.map(tab => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
             >
+              {tab === "Today's Reminders" && <Bell size={14} />}
               {tab}
+              {tab === "Today's Reminders" && todayReminders.length > 0 && (
+                <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 ml-1">{todayReminders.length}</Badge>
+              )}
             </button>
           ))}
         </div>
 
+        {showReminders && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <Bell size={18} className="text-amber-500" />
+                Today's Reminders
+                <Badge variant="outline" className="ml-1 font-mono">{todayReminders.length}</Badge>
+              </h2>
+            </div>
+            {todayReminders.length === 0 ? (
+              <Card>
+                <CardContent className="p-8 text-center text-muted-foreground">
+                  No reminders for today — all subscriptions are safe!
+                </CardContent>
+              </Card>
+            ) : (
+              <Card className="overflow-hidden">
+                <div className="divide-y divide-border">
+                  {todayReminders.map((sub: any) => (
+                    <div key={`reminder-${sub.id}`} className={`p-4 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : 'bg-amber-50/50'}`}>
+                      <div className="flex flex-col sm:flex-row justify-between gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 flex-1 min-w-0">
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
+                            <p className="font-semibold text-sm text-foreground truncate">{sub.customerName}</p>
+                            <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Product</p>
+                            <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
+                            {getDaysLeftBadge(sub.daysLeft)}
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry</p>
+                            <p className="text-xs font-medium text-muted-foreground">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Device</p>
+                            <p className="text-xs text-muted-foreground">{sub.deviceName || "—"}</p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <Button
+                            size="sm"
+                            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                            onClick={() => handleReminderWhatsApp(sub)}
+                          >
+                            <MessageCircle size={14} /> Send Reminder
+                          </Button>
+                          {user.role === "admin" && (
+                            <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
+                              <RefreshCw size={14} /> Renew
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
+          </div>
+        )}
+
         {showShared && filteredShared.length > 0 && (
           <div className="space-y-4">
             {activeTab === "All" && <h2 className="text-lg font-bold text-foreground">Shared Accounts</h2>}
+            {activeTab !== "All" && (
+              <div className="flex items-center justify-between">
+                <h2 className="text-lg font-bold text-foreground">{activeTab} Accounts</h2>
+                <Button variant="outline" size="sm" className="gap-2" onClick={() => {
+                  const allProfilesForProduct = filteredShared.flatMap((a: any) => a.profiles);
+                  handleExportProductCSV(activeTab, allProfilesForProduct);
+                }}>
+                  <Download size={14} /> Export {activeTab} CSV
+                </Button>
+              </div>
+            )}
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
               {filteredShared.map((account: any) => {
                 const isHighlighted = highlightedGmails.has(account.gmail);
@@ -360,20 +483,15 @@ export default function Dashboard() {
 
         {showGeneral && generalSubs.length > 0 && (
           <div className="space-y-4">
-            {activeTab === "All" && <h2 className="text-lg font-bold text-foreground">General Tools / Individual Subscriptions</h2>}
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual Subscriptions"}</h2>
+              <Button variant="outline" size="sm" className="gap-2" onClick={() => handleExportProductCSV("General-Tools", generalSubs)}>
+                <Download size={14} /> Export CSV
+              </Button>
+            </div>
             <Card className="overflow-hidden">
               <div className="divide-y divide-border">
-                {(activeTab === "General Tools"
-                  ? generalSubs
-                  : generalSubs
-                ).filter((sub: any) => {
-                  if (!normalizedSearch) return true;
-                  return matchingNumbers.has(sub.whatsappNumber);
-                }).length === 0 && normalizedSearch ? (
-                  <div className="p-6 text-center text-sm text-muted-foreground">No matches in general tools.</div>
-                ) : (
-                  generalSubs.map((sub: any) => renderProfileRow(sub, true))
-                )}
+                {generalSubs.map((sub: any) => renderProfileRow(sub, true))}
               </div>
             </Card>
           </div>
@@ -383,9 +501,7 @@ export default function Dashboard() {
           <Card>
             <CardContent className="p-12 text-center text-muted-foreground">
               <p>No subscriptions found.</p>
-              <Button variant="link" onClick={() => setIsAddOpen(true)} className="mt-2 text-primary">
-                Add your first subscription
-              </Button>
+              <Button variant="link" onClick={() => setIsAddOpen(true)} className="mt-2 text-primary">Add your first subscription</Button>
             </CardContent>
           </Card>
         )}

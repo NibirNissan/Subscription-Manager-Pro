@@ -272,6 +272,18 @@ export const GetFinanceRecordsResponse = zod.object({
   totalExpenses: zod.number(),
   monthlyNetProfit: zod.number(),
   totalNetProfit: zod.number(),
+  monthlyRevenueChart: zod.array(
+    zod.object({
+      month: zod.string(),
+      revenue: zod.number(),
+    }),
+  ),
+  productRevenueChart: zod.array(
+    zod.object({
+      product: zod.string(),
+      revenue: zod.number(),
+    }),
+  ),
 });
 
 /**

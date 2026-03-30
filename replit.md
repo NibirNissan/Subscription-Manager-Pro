@@ -43,7 +43,8 @@ artifacts-monorepo/
 ### Products & Categorization
 - **Shared Account Products**: Netflix (5 profiles/Gmail), Prime Video (6 profiles/Gmail) — grouped by Gmail with slot counters
 - **General Tools**: Canva Pro, ChatGPT, YouTube Premium, Spotify, Microsoft 365, VPN, Other — displayed as individual subscription cards
-- **Product tabs on Dashboard**: All, Netflix, Prime Video, General Tools
+- **Product tabs on Dashboard**: All, Netflix, Prime Video, General Tools, Today's Reminders
+- **Product-wise CSV Export**: Separate export buttons per product tab section
 
 ### Dashboard
 1. **Device Name**: Captured and displayed for every subscription
@@ -62,6 +63,7 @@ artifacts-monorepo/
 12. **Search & Filter**: Search by customer name/Gmail, filter by date range (This Month, Last Month), filter by product
 13. **Pagination**: 20 records per page
 14. **CSV Export**: Download all finance records as CSV
+15. **Revenue Charts**: Bar chart (last 6 months revenue) and Pie chart (revenue by product) using Recharts
 
 ### Master Customer List
 15. **Purchase Count**: Tracks total purchases per phone number (e.g. "3x")

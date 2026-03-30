@@ -5,6 +5,16 @@ import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
+function getMonthKey(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+}
+
+function getMonthLabel(key: string): string {
+  const [y, m] = key.split("-");
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  return `${months[parseInt(m) - 1]} ${y}`;
+}
+
 router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const records = await db.select().from(financeRecordsTable).orderBy(financeRecordsTable.date);
   const expenses = await db.select().from(expensesTable).orderBy(expensesTable.date);
@@ -17,16 +27,35 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
   let monthlyExpenses = 0;
   let totalExpenses = 0;
 
+  const revenueByMonth: Record<string, number> = {};
+  const revenueByProduct: Record<string, number> = {};
+
+  const last6Months: string[] = [];
+  for (let i = 5; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    last6Months.push(getMonthKey(d));
+  }
+  for (const mk of last6Months) {
+    revenueByMonth[mk] = 0;
+  }
+
   const formatted = records.map((r) => {
     totalRevenue += r.price;
     if (new Date(r.date) >= startOfMonth) monthlyRevenue += r.price;
+
+    const mk = getMonthKey(new Date(r.date));
+    if (mk in revenueByMonth) revenueByMonth[mk] += r.price;
+
+    const product = r.product || "Netflix";
+    revenueByProduct[product] = (revenueByProduct[product] || 0) + r.price;
+
     return {
       id: r.id,
       date: r.date.toISOString(),
       customerName: r.customerName,
       gmail: r.gmail,
       profileName: r.profileName,
-      product: r.product || "Netflix",
+      product,
       price: r.price,
       type: r.type,
     };
@@ -47,6 +76,15 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
   formatted.reverse();
   formattedExpenses.reverse();
 
+  const monthlyRevenueChart = last6Months.map((mk) => ({
+    month: getMonthLabel(mk),
+    revenue: revenueByMonth[mk],
+  }));
+
+  const productRevenueChart = Object.entries(revenueByProduct)
+    .map(([product, revenue]) => ({ product, revenue }))
+    .sort((a, b) => b.revenue - a.revenue);
+
   res.json({
     records: formatted,
     expenses: formattedExpenses,
@@ -56,6 +94,8 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     totalExpenses,
     monthlyNetProfit: monthlyRevenue - monthlyExpenses,
     totalNetProfit: totalRevenue - totalExpenses,
+    monthlyRevenueChart,
+    productRevenueChart,
   });
 });
 

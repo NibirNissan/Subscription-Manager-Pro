@@ -606,6 +606,28 @@ components:
         - description
         - amount
 
+    MonthlyRevenuePoint:
+      type: object
+      properties:
+        month:
+          type: string
+        revenue:
+          type: number
+      required:
+        - month
+        - revenue
+
+    ProductRevenuePoint:
+      type: object
+      properties:
+        product:
+          type: string
+        revenue:
+          type: number
+      required:
+        - product
+        - revenue
+
     FinanceRecordsResponse:
       type: object
       properties:
@@ -629,6 +651,14 @@ components:
           type: number
         totalNetProfit:
           type: number
+        monthlyRevenueChart:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyRevenuePoint"
+        productRevenueChart:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductRevenuePoint"
       required:
         - records
         - expenses
@@ -638,6 +668,8 @@ components:
         - totalExpenses
         - monthlyNetProfit
         - totalNetProfit
+        - monthlyRevenueChart
+        - productRevenueChart
 
     FinanceRecord:
       type: object

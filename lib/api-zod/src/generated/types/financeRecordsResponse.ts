@@ -7,6 +7,8 @@
  */
 import type { Expense } from "./expense";
 import type { FinanceRecord } from "./financeRecord";
+import type { MonthlyRevenuePoint } from "./monthlyRevenuePoint";
+import type { ProductRevenuePoint } from "./productRevenuePoint";
 
 export interface FinanceRecordsResponse {
   records: FinanceRecord[];
@@ -17,4 +19,6 @@ export interface FinanceRecordsResponse {
   totalExpenses: number;
   monthlyNetProfit: number;
   totalNetProfit: number;
+  monthlyRevenueChart: MonthlyRevenuePoint[];
+  productRevenueChart: ProductRevenuePoint[];
 }

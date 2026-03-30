@@ -19,8 +19,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import {
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, Legend,
+} from "recharts";
 
 const RECORDS_PER_PAGE = 20;
+
+const CHART_COLORS = ["#f59e0b", "#3b82f6", "#10b981", "#8b5cf6", "#ef4444", "#ec4899", "#06b6d4", "#84cc16"];
 
 function exportCSV(records: any[], filename: string) {
   if (!records.length) return;
@@ -32,11 +38,33 @@ function exportCSV(records: any[], filename: string) {
   const blob = new Blob([csv], { type: "text/csv" });
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
+  a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);
 }
+
+const BDTTooltip = ({ active, payload, label }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-white border border-border rounded-lg shadow-lg p-3">
+        <p className="text-sm font-medium text-foreground">{label}</p>
+        <p className="text-sm text-primary font-bold">৳{payload[0].value.toFixed(2)}</p>
+      </div>
+    );
+  }
+  return null;
+};
+
+const PieTooltip = ({ active, payload }: any) => {
+  if (active && payload && payload.length) {
+    return (
+      <div className="bg-white border border-border rounded-lg shadow-lg p-3">
+        <p className="text-sm font-medium text-foreground">{payload[0].name}</p>
+        <p className="text-sm font-bold" style={{ color: payload[0].payload.fill }}>৳{payload[0].value.toFixed(2)}</p>
+      </div>
+    );
+  }
+  return null;
+};
 
 export default function Finance() {
   const { user, isLoading: isAuthLoading } = useAuth();
@@ -137,6 +165,11 @@ export default function Finance() {
 
   const netProfit = data?.monthlyNetProfit ?? 0;
   const totalNetProfit = data?.totalNetProfit ?? 0;
+  const monthlyRevenueChart = (data as any)?.monthlyRevenueChart || [];
+  const productRevenueChart = ((data as any)?.productRevenueChart || []).map((item: any, i: number) => ({
+    ...item,
+    fill: CHART_COLORS[i % CHART_COLORS.length],
+  }));
 
   return (
     <Layout>
@@ -228,6 +261,61 @@ export default function Finance() {
               </div>
               <h2 className={`text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>৳{totalNetProfit.toFixed(2)}</h2>
               <p className="text-xs text-muted-foreground mt-1">Rev: ৳{data?.totalRevenue?.toFixed(2) || "0.00"} − Exp: ৳{data?.totalExpenses?.toFixed(2) || "0.00"}</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <Card>
+            <CardHeader className="border-b border-border bg-muted/20 pb-4">
+              <CardTitle className="text-base">Revenue Overview (Last 6 Months)</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6 pb-2 px-2">
+              {monthlyRevenueChart.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <BarChart data={monthlyRevenueChart} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                    <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => `৳${v}`} />
+                    <RechartsTooltip content={<BDTTooltip />} />
+                    <Bar dataKey="revenue" fill="#f59e0b" radius={[4, 4, 0, 0]} />
+                  </BarChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-[260px] flex items-center justify-center text-muted-foreground text-sm">No data yet</div>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="border-b border-border bg-muted/20 pb-4">
+              <CardTitle className="text-base">Revenue by Product</CardTitle>
+            </CardHeader>
+            <CardContent className="pt-6 pb-2 px-2">
+              {productRevenueChart.length > 0 ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <PieChart>
+                    <Pie
+                      data={productRevenueChart}
+                      dataKey="revenue"
+                      nameKey="product"
+                      cx="50%"
+                      cy="50%"
+                      outerRadius={90}
+                      label={({ product, percent }: any) => `${product} ${(percent * 100).toFixed(0)}%`}
+                      labelLine={false}
+                    >
+                      {productRevenueChart.map((entry: any, index: number) => (
+                        <Cell key={`cell-${index}`} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                    <RechartsTooltip content={<PieTooltip />} />
+                    <Legend formatter={(value: string) => <span className="text-sm">{value}</span>} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-[260px] flex items-center justify-center text-muted-foreground text-sm">No data yet</div>
+              )}
             </CardContent>
           </Card>
         </div>

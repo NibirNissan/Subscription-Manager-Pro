@@ -123,6 +123,16 @@ export interface CreateExpenseRequest {
   date?: string;
 }
 
+export interface MonthlyRevenuePoint {
+  month: string;
+  revenue: number;
+}
+
+export interface ProductRevenuePoint {
+  product: string;
+  revenue: number;
+}
+
 export type FinanceRecordType =
   (typeof FinanceRecordType)[keyof typeof FinanceRecordType];
 
@@ -151,6 +161,8 @@ export interface FinanceRecordsResponse {
   totalExpenses: number;
   monthlyNetProfit: number;
   totalNetProfit: number;
+  monthlyRevenueChart: MonthlyRevenuePoint[];
+  productRevenueChart: ProductRevenuePoint[];
 }
 
 export type DashboardSummaryProductCounts = {

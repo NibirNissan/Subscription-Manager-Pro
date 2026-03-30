@@ -22,6 +22,8 @@ export * from "./healthStatus";
 export * from "./loginRequest";
 export * from "./loginResponse";
 export * from "./messageResponse";
+export * from "./monthlyRevenuePoint";
+export * from "./productRevenuePoint";
 export * from "./renewRequest";
 export * from "./sharedAccount";
 export * from "./shiftRequest";
