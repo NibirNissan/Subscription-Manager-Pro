@@ -216,8 +216,8 @@ export default function Dashboard() {
     const isProfileHighlighted = matchingNumbers.has(sub.whatsappNumber);
     return (
       <div key={sub.id} className={`p-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''} ${isProfileHighlighted ? 'bg-primary/5 ring-1 ring-inset ring-primary/30' : ''}`}>
-        <div className="flex flex-col sm:flex-row justify-between gap-3">
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 flex-1 min-w-0">
+        <div className="flex flex-col lg:flex-row justify-between gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-2 flex-1 min-w-0">
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
               <p className="font-semibold text-sm text-foreground truncate">{sub.customerName}</p>
@@ -234,13 +234,13 @@ export default function Dashboard() {
               {sub.profileName && <p className="text-sm font-medium truncate">{sub.profileName}</p>}
               {sub.deviceName && <p className="text-xs text-muted-foreground truncate">{sub.deviceName}</p>}
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
               <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft)}</div>
             </div>
-            <div>
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Exp.</p>
-              <p className="text-xs font-medium text-muted-foreground">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+            <div className="min-w-0 col-span-2 sm:col-span-1">
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry Date</p>
+              <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
               <p className="text-xs text-muted-foreground">৳{sub.price}</p>
             </div>
           </div>
@@ -384,8 +384,8 @@ export default function Dashboard() {
                 <div className="divide-y divide-border">
                   {todayReminders.map((sub: any) => (
                     <div key={`reminder-${sub.id}`} className={`p-4 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : 'bg-amber-50/50'}`}>
-                      <div className="flex flex-col sm:flex-row justify-between gap-3">
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 flex-1 min-w-0">
+                      <div className="flex flex-col lg:flex-row justify-between gap-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-2 flex-1 min-w-0">
                           <div className="min-w-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
                             <p className="font-semibold text-sm text-foreground truncate">{sub.customerName}</p>
@@ -395,15 +395,15 @@ export default function Dashboard() {
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Product</p>
                             <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
                             {getDaysLeftBadge(sub.daysLeft)}
                           </div>
-                          <div>
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry</p>
-                            <p className="text-xs font-medium text-muted-foreground">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+                          <div className="min-w-0">
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry Date</p>
+                            <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
                           </div>
-                          <div>
+                          <div className="min-w-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Device</p>
                             <p className="text-xs text-muted-foreground">{sub.deviceName || "—"}</p>
                           </div>
