@@ -138,9 +138,9 @@ export default function Dashboard() {
   };
 
   const getDaysLeftBadge = (days: number) => {
-    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs">Expired {Math.abs(days)}d ago</Badge>;
-    if (days <= 7) return <Badge variant="outline" className="bg-warning text-warning-foreground border-warning font-mono text-xs">{days}d left</Badge>;
-    return <Badge variant="outline" className="bg-emerald-100 text-emerald-800 border-emerald-200 font-mono text-xs">{days}d left</Badge>;
+    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs bg-red-500/15 text-red-400 border-red-500/30">Expired {Math.abs(days)}d ago</Badge>;
+    if (days <= 7) return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-xs">{days}d left</Badge>;
+    return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
   };
 
   const handleWhatsApp = (sub: any) => {
@@ -271,26 +271,26 @@ export default function Dashboard() {
             </div>
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
+            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
               <MessageCircle size={16} />
             </Button>
             {user.role === "admin" && (
               <>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-600 hover:text-blue-700 hover:bg-blue-50" onClick={() => setEditingSub(sub)} title="Edit">
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => setEditingSub(sub)} title="Edit">
                   <Pencil size={16} />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-600 hover:text-violet-700 hover:bg-violet-50" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
                   <Clock size={16} />
                 </Button>
                 {(sub.product === "Netflix" || sub.product === "Prime Video") && (
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-600 hover:text-amber-700 hover:bg-amber-50" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
                     <ArrowRightLeft size={16} />
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
                   <RefreshCw size={16} />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(sub.id)} title="Delete">
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(sub.id)} title="Delete">
                   <Trash2 size={16} />
                 </Button>
               </>
@@ -330,32 +330,32 @@ export default function Dashboard() {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          <Card>
+          <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
             <CardContent className="p-4 sm:p-6">
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Total Active</p>
-              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-foreground">{summary?.totalActive ?? 0}</h3>
+              <p className="text-xs sm:text-sm font-medium text-slate-400">Total Active</p>
+              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-400">{summary?.totalActive ?? 0}</h3>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
             <CardContent className="p-4 sm:p-6">
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Needs Renewal</p>
+              <p className="text-xs sm:text-sm font-medium text-slate-400">Needs Renewal</p>
               <div className="flex items-center gap-2 mt-1">
-                <h3 className="text-2xl sm:text-3xl font-bold text-destructive">{summary?.totalExpired ?? 0}</h3>
-                {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-destructive" size={18} />}
+                <h3 className="text-2xl sm:text-3xl font-bold text-red-400">{summary?.totalExpired ?? 0}</h3>
+                {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-red-400" size={18} />}
               </div>
             </CardContent>
           </Card>
-          <Card>
+          <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
             <CardContent className="p-4 sm:p-6">
-              <p className="text-xs sm:text-sm font-medium text-muted-foreground">Expiring in 3 Days</p>
-              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-warning-foreground">{summary?.expiringIn3Days ?? 0}</h3>
+              <p className="text-xs sm:text-sm font-medium text-slate-400">Expiring in 3 Days</p>
+              <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-amber-400">{summary?.expiringIn3Days ?? 0}</h3>
             </CardContent>
           </Card>
           {user.role === "admin" && (
-            <Card className="bg-primary text-primary-foreground border-none">
+            <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-600/20 to-violet-600/10 shadow-lg shadow-indigo-500/10">
               <CardContent className="p-4 sm:p-6">
-                <p className="text-xs sm:text-sm font-medium text-primary-foreground/80">Monthly Revenue</p>
-                <h3 className="text-2xl sm:text-3xl font-bold mt-1">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
+                <p className="text-xs sm:text-sm font-medium text-indigo-300/80">Monthly Revenue</p>
+                <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-white">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
               </CardContent>
             </Card>
           )}
@@ -409,7 +409,7 @@ export default function Dashboard() {
               <Card className="overflow-hidden">
                 <div className="divide-y divide-border">
                   {todayReminders.map((sub: any) => (
-                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : 'bg-amber-50/50'}`}>
+                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'}`}>
                       <div className="flex flex-col lg:flex-row justify-between gap-4">
                         <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
                           <div className="min-w-0 w-40 shrink-0">
@@ -437,7 +437,7 @@ export default function Dashboard() {
                         <div className="flex items-center gap-2 shrink-0">
                           <Button
                             size="sm"
-                            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                            className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
                             onClick={() => handleReminderWhatsApp(sub)}
                           >
                             <MessageCircle size={14} /> Send Reminder

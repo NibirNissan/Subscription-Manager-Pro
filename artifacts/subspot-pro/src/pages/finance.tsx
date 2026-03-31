@@ -45,9 +45,9 @@ function exportCSV(records: any[], filename: string) {
 const BDTTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white border border-border rounded-lg shadow-lg p-3">
-        <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="text-sm text-primary font-bold">৳{payload[0].value.toFixed(2)}</p>
+      <div className="glass-card rounded-xl shadow-2xl p-3 border border-slate-700/60">
+        <p className="text-sm font-medium text-slate-300">{label}</p>
+        <p className="text-sm text-indigo-400 font-bold">৳{payload[0].value.toFixed(2)}</p>
       </div>
     );
   }
@@ -57,8 +57,8 @@ const BDTTooltip = ({ active, payload, label }: any) => {
 const PieTooltip = ({ active, payload }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white border border-border rounded-lg shadow-lg p-3">
-        <p className="text-sm font-medium text-foreground">{payload[0].name}</p>
+      <div className="glass-card rounded-xl shadow-2xl p-3 border border-slate-700/60">
+        <p className="text-sm font-medium text-slate-300">{payload[0].name}</p>
         <p className="text-sm font-bold" style={{ color: payload[0].payload.fill }}>৳{payload[0].value.toFixed(2)}</p>
       </div>
     );

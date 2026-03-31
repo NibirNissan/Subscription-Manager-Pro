@@ -87,9 +87,9 @@ export default function Customers() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case "active": return <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200">Active</Badge>;
-      case "expired": return <Badge variant="outline" className="bg-amber-50 text-amber-700 border-amber-200">Expired</Badge>;
-      case "cancelled": return <Badge variant="outline" className="bg-gray-100 text-gray-600 border-gray-200">Cancelled</Badge>;
+      case "active": return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30">Active</Badge>;
+      case "expired": return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30">Expired</Badge>;
+      case "cancelled": return <Badge variant="outline" className="bg-slate-500/10 text-slate-400 border-slate-500/30">Cancelled</Badge>;
       default: return <Badge variant="outline">{status}</Badge>;
     }
   };
@@ -158,10 +158,10 @@ export default function Customers() {
                       <TableCell>{getStatusBadge(customer.status)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
                         <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" className="text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}>
+                          <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}>
                             <MessageCircle size={14} />
                           </Button>
-                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive hover:bg-destructive/10" onClick={() => handleDelete(customer.id)}>
+                          <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
                             <Trash2 size={14} />
                           </Button>
                         </div>

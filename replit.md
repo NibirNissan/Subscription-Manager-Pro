@@ -89,12 +89,15 @@ Models in `artifacts/api-server/src/models/`:
 Connection: `artifacts/api-server/src/models/db.ts` — uses `process.env.MONGO_URI` with TLS enabled
 IDs: MongoDB ObjectId strings (not numeric)
 
-## Theme
-- **Primary color**: Blue-indigo `#3b82f6` (`hsl(221, 83%, 53%)`) with white foreground
-- **Background**: Cool gray-blue (`hsl(210, 40%, 96%)`)
-- **Sidebar**: Deep navy (`hsl(222, 47%, 11%)`)
-- **Chart colors**: Blue-first palette (`#3b82f6`, `#60a5fa`, `#8b5cf6`, `#06b6d4`, `#10b981`)
-- **Font**: Plus Jakarta Sans
+## Theme (Dark Premium SaaS)
+- **Background**: Deep charcoal `#0B0F1A` (`hsl(228, 30%, 7%)`)
+- **Primary accent**: Indigo `#6366F1` (`hsl(239, 84%, 67%)`) with gradient (indigo → violet)
+- **Cards**: Glassmorphism effect (translucent dark + backdrop blur + thin slate-800 border + subtle indigo glow)
+- **Sidebar**: Glass effect with gradient (dark navy → deep indigo)
+- **Buttons**: Gradient (indigo → violet), rounded-xl, shadow glow
+- **Stats cards**: Gradient backgrounds with thin border-slate-800 and soft indigo glow on hover
+- **Chart colors**: Indigo-first palette (`#6366f1`, `#06b6d4`, `#8b5cf6`, `#10b981`, `#ec4899`)
+- **Font**: Inter
 
 ## Default Login Credentials
 
