@@ -1,13 +1,11 @@
 {
   "version": 2,
-  "buildCommand": "pnpm --filter @workspace/api-server run build",
-  "outputDirectory": "artifacts/api-server/dist",
-  "functions": {
-    "artifacts/api-server/dist/index.mjs": {
-      "runtime": "@vercel/node@3",
-      "includeFiles": "artifacts/api-server/dist/**"
+  "builds": [
+    {
+      "src": "artifacts/api-server/dist/index.mjs",
+      "use": "@vercel/node"
     }
-  },
+  ],
   "routes": [
     {
       "src": "/(.*)",
