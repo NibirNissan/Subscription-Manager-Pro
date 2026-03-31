@@ -3,7 +3,7 @@ import { useGetMe } from "@workspace/api-client-react";
 import { useLocation } from "wouter";
 
 interface User {
-  id: number;
+  id: string;
   username: string;
   role: string;
   displayName: string;

@@ -93,7 +93,7 @@ export default function Finance() {
   const deleteExpenseMutation = useDeleteExpense();
   const deleteRecordMutation = useDeleteFinanceRecord();
 
-  const handleDeleteRecord = async (id: number) => {
+  const handleDeleteRecord = async (id: string) => {
     if (!window.confirm("Delete this transaction? Monthly Revenue will recalculate.")) return;
     try {
       await deleteRecordMutation.mutateAsync({ id });
@@ -117,7 +117,7 @@ export default function Finance() {
     }
   };
 
-  const handleDeleteExpense = async (id: number) => {
+  const handleDeleteExpense = async (id: string) => {
     if (!window.confirm("Delete this expense?")) return;
     try {
       await deleteExpenseMutation.mutateAsync({ id });

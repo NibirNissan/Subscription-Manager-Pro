@@ -136,7 +136,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       requestBody:
         required: true
         content:
@@ -159,7 +159,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       responses:
         "200":
           description: Deleted
@@ -178,7 +178,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       requestBody:
         required: true
         content:
@@ -203,7 +203,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       requestBody:
         required: true
         content:
@@ -247,7 +247,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       requestBody:
         required: true
         content:
@@ -310,7 +310,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       responses:
         "200":
           description: Deleted
@@ -329,7 +329,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       responses:
         "200":
           description: Deleted
@@ -376,7 +376,7 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
+            type: string
       responses:
         "200":
           description: Deleted
@@ -437,7 +437,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          type: string
         username:
           type: string
         role:
@@ -455,7 +455,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          type: string
         product:
           type: string
         gmail:
@@ -645,7 +645,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          type: string
         description:
           type: string
         category:
@@ -745,7 +745,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          type: string
         date:
           type: string
         customerName:
@@ -804,7 +804,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          type: string
         name:
           type: string
         whatsappNumber:

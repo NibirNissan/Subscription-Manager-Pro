@@ -518,12 +518,12 @@ export const useCreateSubscription = <
 /**
  * @summary Update a subscription
  */
-export const getUpdateSubscriptionUrl = (id: number) => {
+export const getUpdateSubscriptionUrl = (id: string) => {
   return `/api/subscriptions/${id}`;
 };
 
 export const updateSubscription = async (
-  id: number,
+  id: string,
   updateSubscriptionRequest: UpdateSubscriptionRequest,
   options?: RequestInit,
 ): Promise<Subscription> => {
@@ -542,14 +542,14 @@ export const getUpdateSubscriptionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateSubscription>>,
     TError,
-    { id: number; data: BodyType<UpdateSubscriptionRequest> },
+    { id: string; data: BodyType<UpdateSubscriptionRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof updateSubscription>>,
   TError,
-  { id: number; data: BodyType<UpdateSubscriptionRequest> },
+  { id: string; data: BodyType<UpdateSubscriptionRequest> },
   TContext
 > => {
   const mutationKey = ["updateSubscription"];
@@ -563,7 +563,7 @@ export const getUpdateSubscriptionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof updateSubscription>>,
-    { id: number; data: BodyType<UpdateSubscriptionRequest> }
+    { id: string; data: BodyType<UpdateSubscriptionRequest> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -590,14 +590,14 @@ export const useUpdateSubscription = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof updateSubscription>>,
     TError,
-    { id: number; data: BodyType<UpdateSubscriptionRequest> },
+    { id: string; data: BodyType<UpdateSubscriptionRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof updateSubscription>>,
   TError,
-  { id: number; data: BodyType<UpdateSubscriptionRequest> },
+  { id: string; data: BodyType<UpdateSubscriptionRequest> },
   TContext
 > => {
   return useMutation(getUpdateSubscriptionMutationOptions(options));
@@ -606,12 +606,12 @@ export const useUpdateSubscription = <
 /**
  * @summary Delete a subscription
  */
-export const getDeleteSubscriptionUrl = (id: number) => {
+export const getDeleteSubscriptionUrl = (id: string) => {
   return `/api/subscriptions/${id}`;
 };
 
 export const deleteSubscription = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<MessageResponse> => {
   return customFetch<MessageResponse>(getDeleteSubscriptionUrl(id), {
@@ -627,14 +627,14 @@ export const getDeleteSubscriptionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteSubscription>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteSubscription>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   const mutationKey = ["deleteSubscription"];
@@ -648,7 +648,7 @@ export const getDeleteSubscriptionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteSubscription>>,
-    { id: number }
+    { id: string }
   > = (props) => {
     const { id } = props ?? {};
 
@@ -674,14 +674,14 @@ export const useDeleteSubscription = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteSubscription>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteSubscription>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   return useMutation(getDeleteSubscriptionMutationOptions(options));
@@ -690,12 +690,12 @@ export const useDeleteSubscription = <
 /**
  * @summary Renew a subscription (adds days from original expiry)
  */
-export const getRenewSubscriptionUrl = (id: number) => {
+export const getRenewSubscriptionUrl = (id: string) => {
   return `/api/subscriptions/${id}/renew`;
 };
 
 export const renewSubscription = async (
-  id: number,
+  id: string,
   renewRequest: RenewRequest,
   options?: RequestInit,
 ): Promise<Subscription> => {
@@ -714,14 +714,14 @@ export const getRenewSubscriptionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof renewSubscription>>,
     TError,
-    { id: number; data: BodyType<RenewRequest> },
+    { id: string; data: BodyType<RenewRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof renewSubscription>>,
   TError,
-  { id: number; data: BodyType<RenewRequest> },
+  { id: string; data: BodyType<RenewRequest> },
   TContext
 > => {
   const mutationKey = ["renewSubscription"];
@@ -735,7 +735,7 @@ export const getRenewSubscriptionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof renewSubscription>>,
-    { id: number; data: BodyType<RenewRequest> }
+    { id: string; data: BodyType<RenewRequest> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -761,14 +761,14 @@ export const useRenewSubscription = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof renewSubscription>>,
     TError,
-    { id: number; data: BodyType<RenewRequest> },
+    { id: string; data: BodyType<RenewRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof renewSubscription>>,
   TError,
-  { id: number; data: BodyType<RenewRequest> },
+  { id: string; data: BodyType<RenewRequest> },
   TContext
 > => {
   return useMutation(getRenewSubscriptionMutationOptions(options));
@@ -777,12 +777,12 @@ export const useRenewSubscription = <
 /**
  * @summary Add extra free days to a subscription
  */
-export const getAddExtraDaysUrl = (id: number) => {
+export const getAddExtraDaysUrl = (id: string) => {
   return `/api/subscriptions/${id}/add-days`;
 };
 
 export const addExtraDays = async (
-  id: number,
+  id: string,
   addDaysRequest: AddDaysRequest,
   options?: RequestInit,
 ): Promise<Subscription> => {
@@ -801,14 +801,14 @@ export const getAddExtraDaysMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof addExtraDays>>,
     TError,
-    { id: number; data: BodyType<AddDaysRequest> },
+    { id: string; data: BodyType<AddDaysRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof addExtraDays>>,
   TError,
-  { id: number; data: BodyType<AddDaysRequest> },
+  { id: string; data: BodyType<AddDaysRequest> },
   TContext
 > => {
   const mutationKey = ["addExtraDays"];
@@ -822,7 +822,7 @@ export const getAddExtraDaysMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof addExtraDays>>,
-    { id: number; data: BodyType<AddDaysRequest> }
+    { id: string; data: BodyType<AddDaysRequest> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -848,14 +848,14 @@ export const useAddExtraDays = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof addExtraDays>>,
     TError,
-    { id: number; data: BodyType<AddDaysRequest> },
+    { id: string; data: BodyType<AddDaysRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof addExtraDays>>,
   TError,
-  { id: number; data: BodyType<AddDaysRequest> },
+  { id: string; data: BodyType<AddDaysRequest> },
   TContext
 > => {
   return useMutation(getAddExtraDaysMutationOptions(options));
@@ -951,12 +951,12 @@ export const useUpdateAccountCredentials = <
 /**
  * @summary Move a subscription to a different Gmail account
  */
-export const getShiftSubscriptionUrl = (id: number) => {
+export const getShiftSubscriptionUrl = (id: string) => {
   return `/api/subscriptions/${id}/shift`;
 };
 
 export const shiftSubscription = async (
-  id: number,
+  id: string,
   shiftRequest: ShiftRequest,
   options?: RequestInit,
 ): Promise<Subscription> => {
@@ -975,14 +975,14 @@ export const getShiftSubscriptionMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof shiftSubscription>>,
     TError,
-    { id: number; data: BodyType<ShiftRequest> },
+    { id: string; data: BodyType<ShiftRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof shiftSubscription>>,
   TError,
-  { id: number; data: BodyType<ShiftRequest> },
+  { id: string; data: BodyType<ShiftRequest> },
   TContext
 > => {
   const mutationKey = ["shiftSubscription"];
@@ -996,7 +996,7 @@ export const getShiftSubscriptionMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof shiftSubscription>>,
-    { id: number; data: BodyType<ShiftRequest> }
+    { id: string; data: BodyType<ShiftRequest> }
   > = (props) => {
     const { id, data } = props ?? {};
 
@@ -1022,14 +1022,14 @@ export const useShiftSubscription = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof shiftSubscription>>,
     TError,
-    { id: number; data: BodyType<ShiftRequest> },
+    { id: string; data: BodyType<ShiftRequest> },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof shiftSubscription>>,
   TError,
-  { id: number; data: BodyType<ShiftRequest> },
+  { id: string; data: BodyType<ShiftRequest> },
   TContext
 > => {
   return useMutation(getShiftSubscriptionMutationOptions(options));
@@ -1199,12 +1199,12 @@ export const useCreateExpense = <
 /**
  * @summary Delete a finance transaction record
  */
-export const getDeleteFinanceRecordUrl = (id: number) => {
+export const getDeleteFinanceRecordUrl = (id: string) => {
   return `/api/finance/records/${id}`;
 };
 
 export const deleteFinanceRecord = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<MessageResponse> => {
   return customFetch<MessageResponse>(getDeleteFinanceRecordUrl(id), {
@@ -1220,14 +1220,14 @@ export const getDeleteFinanceRecordMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteFinanceRecord>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteFinanceRecord>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   const mutationKey = ["deleteFinanceRecord"];
@@ -1241,7 +1241,7 @@ export const getDeleteFinanceRecordMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteFinanceRecord>>,
-    { id: number }
+    { id: string }
   > = (props) => {
     const { id } = props ?? {};
 
@@ -1267,14 +1267,14 @@ export const useDeleteFinanceRecord = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteFinanceRecord>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteFinanceRecord>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   return useMutation(getDeleteFinanceRecordMutationOptions(options));
@@ -1283,12 +1283,12 @@ export const useDeleteFinanceRecord = <
 /**
  * @summary Delete an expense
  */
-export const getDeleteExpenseUrl = (id: number) => {
+export const getDeleteExpenseUrl = (id: string) => {
   return `/api/finance/expenses/${id}`;
 };
 
 export const deleteExpense = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<MessageResponse> => {
   return customFetch<MessageResponse>(getDeleteExpenseUrl(id), {
@@ -1304,14 +1304,14 @@ export const getDeleteExpenseMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteExpense>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteExpense>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   const mutationKey = ["deleteExpense"];
@@ -1325,7 +1325,7 @@ export const getDeleteExpenseMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteExpense>>,
-    { id: number }
+    { id: string }
   > = (props) => {
     const { id } = props ?? {};
 
@@ -1351,14 +1351,14 @@ export const useDeleteExpense = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteExpense>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteExpense>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   return useMutation(getDeleteExpenseMutationOptions(options));
@@ -1517,12 +1517,12 @@ export function useGetCustomers<
 /**
  * @summary Delete a customer from master list
  */
-export const getDeleteCustomerUrl = (id: number) => {
+export const getDeleteCustomerUrl = (id: string) => {
   return `/api/customers/${id}`;
 };
 
 export const deleteCustomer = async (
-  id: number,
+  id: string,
   options?: RequestInit,
 ): Promise<MessageResponse> => {
   return customFetch<MessageResponse>(getDeleteCustomerUrl(id), {
@@ -1538,14 +1538,14 @@ export const getDeleteCustomerMutationOptions = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteCustomer>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationOptions<
   Awaited<ReturnType<typeof deleteCustomer>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   const mutationKey = ["deleteCustomer"];
@@ -1559,7 +1559,7 @@ export const getDeleteCustomerMutationOptions = <
 
   const mutationFn: MutationFunction<
     Awaited<ReturnType<typeof deleteCustomer>>,
-    { id: number }
+    { id: string }
   > = (props) => {
     const { id } = props ?? {};
 
@@ -1585,14 +1585,14 @@ export const useDeleteCustomer = <
   mutation?: UseMutationOptions<
     Awaited<ReturnType<typeof deleteCustomer>>,
     TError,
-    { id: number },
+    { id: string },
     TContext
   >;
   request?: SecondParameter<typeof customFetch>;
 }): UseMutationResult<
   Awaited<ReturnType<typeof deleteCustomer>>,
   TError,
-  { id: number },
+  { id: string },
   TContext
 > => {
   return useMutation(getDeleteCustomerMutationOptions(options));

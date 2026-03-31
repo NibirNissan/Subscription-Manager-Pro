@@ -24,7 +24,7 @@ export const LoginBody = zod.object({
 
 export const LoginResponse = zod.object({
   user: zod.object({
-    id: zod.number(),
+    id: zod.string(),
     username: zod.string(),
     role: zod.enum(["admin", "employee"]),
     displayName: zod.string(),
@@ -43,7 +43,7 @@ export const LogoutResponse = zod.object({
  * @summary Get current logged in user
  */
 export const GetMeResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   username: zod.string(),
   role: zod.enum(["admin", "employee"]),
   displayName: zod.string(),
@@ -59,7 +59,7 @@ export const GetSubscriptionsResponse = zod.object({
       gmail: zod.string(),
       profiles: zod.array(
         zod.object({
-          id: zod.number(),
+          id: zod.string(),
           product: zod.string(),
           gmail: zod.string(),
           profileName: zod.string(),
@@ -81,7 +81,7 @@ export const GetSubscriptionsResponse = zod.object({
   ),
   generalSubscriptions: zod.array(
     zod.object({
-      id: zod.number(),
+      id: zod.string(),
       product: zod.string(),
       gmail: zod.string(),
       profileName: zod.string(),
@@ -119,7 +119,7 @@ export const CreateSubscriptionBody = zod.object({
  * @summary Update a subscription
  */
 export const UpdateSubscriptionParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const UpdateSubscriptionBody = zod.object({
@@ -136,7 +136,7 @@ export const UpdateSubscriptionBody = zod.object({
 });
 
 export const UpdateSubscriptionResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
@@ -156,7 +156,7 @@ export const UpdateSubscriptionResponse = zod.object({
  * @summary Delete a subscription
  */
 export const DeleteSubscriptionParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const DeleteSubscriptionResponse = zod.object({
@@ -167,7 +167,7 @@ export const DeleteSubscriptionResponse = zod.object({
  * @summary Renew a subscription (adds days from original expiry)
  */
 export const RenewSubscriptionParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const RenewSubscriptionBody = zod.object({
@@ -176,7 +176,7 @@ export const RenewSubscriptionBody = zod.object({
 });
 
 export const RenewSubscriptionResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
@@ -196,7 +196,7 @@ export const RenewSubscriptionResponse = zod.object({
  * @summary Add extra free days to a subscription
  */
 export const AddExtraDaysParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const AddExtraDaysBody = zod.object({
@@ -204,7 +204,7 @@ export const AddExtraDaysBody = zod.object({
 });
 
 export const AddExtraDaysResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
@@ -240,7 +240,7 @@ export const UpdateAccountCredentialsResponse = zod.object({
  * @summary Move a subscription to a different Gmail account
  */
 export const ShiftSubscriptionParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const ShiftSubscriptionBody = zod.object({
@@ -249,7 +249,7 @@ export const ShiftSubscriptionBody = zod.object({
 });
 
 export const ShiftSubscriptionResponse = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   product: zod.string(),
   gmail: zod.string(),
   profileName: zod.string(),
@@ -271,7 +271,7 @@ export const ShiftSubscriptionResponse = zod.object({
 export const GetFinanceRecordsResponse = zod.object({
   records: zod.array(
     zod.object({
-      id: zod.number(),
+      id: zod.string(),
       date: zod.string(),
       customerName: zod.string(),
       gmail: zod.string(),
@@ -283,7 +283,7 @@ export const GetFinanceRecordsResponse = zod.object({
   ),
   expenses: zod.array(
     zod.object({
-      id: zod.number(),
+      id: zod.string(),
       description: zod.string(),
       category: zod.string(),
       amount: zod.number(),
@@ -324,7 +324,7 @@ export const CreateExpenseBody = zod.object({
  * @summary Delete a finance transaction record
  */
 export const DeleteFinanceRecordParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const DeleteFinanceRecordResponse = zod.object({
@@ -335,7 +335,7 @@ export const DeleteFinanceRecordResponse = zod.object({
  * @summary Delete an expense
  */
 export const DeleteExpenseParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const DeleteExpenseResponse = zod.object({
@@ -366,7 +366,7 @@ export const GetDashboardSummaryResponse = zod.object({
  * @summary Get master customer list
  */
 export const GetCustomersResponseItem = zod.object({
-  id: zod.number(),
+  id: zod.string(),
   name: zod.string(),
   whatsappNumber: zod.string(),
   firstSeen: zod.string(),
@@ -382,7 +382,7 @@ export const GetCustomersResponse = zod.array(GetCustomersResponseItem);
  * @summary Delete a customer from master list
  */
 export const DeleteCustomerParams = zod.object({
-  id: zod.coerce.number(),
+  id: zod.coerce.string(),
 });
 
 export const DeleteCustomerResponse = zod.object({

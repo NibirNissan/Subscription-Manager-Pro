@@ -7,7 +7,7 @@
  */
 
 export interface Subscription {
-  id: number;
+  id: string;
   product: string;
   gmail: string;
   profileName: string;

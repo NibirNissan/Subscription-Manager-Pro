@@ -27,7 +27,7 @@ type FormValues = z.infer<typeof formSchema>;
 
 interface EditSubscriptionFormProps {
   subscription: {
-    id: number;
+    id: string;
     product?: string;
     profileName?: string;
     deviceName?: string;

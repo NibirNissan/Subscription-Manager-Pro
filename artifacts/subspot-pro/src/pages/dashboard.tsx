@@ -126,7 +126,7 @@ export default function Dashboard() {
     }
   };
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!window.confirm("Are you sure you want to delete this subscription?")) return;
     try {
       await deleteMutation.mutateAsync({ id });

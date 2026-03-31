@@ -1,7 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
-import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { connectDB } from "./models/db";
+import { User } from "./models/User";
 
 const rawPort = process.env["PORT"];
 
@@ -23,25 +23,30 @@ async function seedDefaultUsers() {
     { username: "emp", password: "emp", role: "employee" as const, displayName: "Employee" },
   ];
   for (const u of defaults) {
-    const [existing] = await db.select().from(usersTable).where(eq(usersTable.username, u.username));
+    const existing = await User.findOne({ username: u.username });
     if (!existing) {
-      await db.insert(usersTable).values(u);
+      await User.create(u);
       logger.info({ username: u.username }, "Seeded default user");
     }
   }
 }
 
-seedDefaultUsers()
-  .then(() => {
-    app.listen(port, (err) => {
-      if (err) {
-        logger.error({ err }, "Error listening on port");
-        process.exit(1);
-      }
-      logger.info({ port }, "Server listening");
-    });
-  })
-  .catch((err) => {
-    logger.error({ err }, "Failed to seed default users");
-    process.exit(1);
+async function start() {
+  await connectDB();
+  logger.info("Connected to MongoDB");
+
+  await seedDefaultUsers();
+
+  app.listen(port, (err?: Error) => {
+    if (err) {
+      logger.error({ err }, "Error listening on port");
+      process.exit(1);
+    }
+    logger.info({ port }, "Server listening");
   });
+}
+
+start().catch((err) => {
+  logger.error({ err }, "Failed to start server");
+  process.exit(1);
+});

@@ -8,7 +8,7 @@
 import type { FinanceRecordType } from "./financeRecordType";
 
 export interface FinanceRecord {
-  id: number;
+  id: string;
   date: string;
   customerName: string;
   gmail: string;

@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
-import { db, subscriptionsTable, financeRecordsTable } from "@workspace/db";
+import { Subscription } from "../models/Subscription";
+import { FinanceRecord } from "../models/FinanceRecord";
 import { requireAuth } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -10,7 +11,7 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> => {
-  const subs = await db.select().from(subscriptionsTable);
+  const subs = await Subscription.find();
 
   let totalActive = 0;
   let totalExpired = 0;
@@ -35,7 +36,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const financeRecords = await db.select().from(financeRecordsTable);
+  const financeRecords = await FinanceRecord.find();
 
   let monthlyRevenue = 0;
   for (const record of financeRecords) {

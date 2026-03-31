@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
-import { db, subscriptionsTable, financeRecordsTable, customersTable } from "@workspace/db";
-import { eq, sql, and } from "drizzle-orm";
+import { Subscription } from "../models/Subscription";
+import { FinanceRecord } from "../models/FinanceRecord";
+import { Customer } from "../models/Customer";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -27,7 +28,7 @@ function formatSubscription(sub: any) {
   const expiryDate = new Date(sub.expiryDate);
   const daysLeft = calcDaysLeft(expiryDate);
   return {
-    id: sub.id,
+    id: sub._id,
     product: sub.product || "Netflix",
     gmail: sub.gmail || "",
     profileName: sub.profileName || "",
@@ -45,13 +46,10 @@ function formatSubscription(sub: any) {
 }
 
 async function upsertCustomer(whatsappNumber: string, customerName: string, product: string) {
-  const existingCustomer = await db
-    .select()
-    .from(customersTable)
-    .where(eq(customersTable.whatsappNumber, whatsappNumber));
+  const existing = await Customer.findOne({ whatsappNumber });
 
-  if (existingCustomer.length === 0) {
-    await db.insert(customersTable).values({
+  if (!existing) {
+    await Customer.create({
       name: customerName,
       whatsappNumber,
       isActive: true,
@@ -61,22 +59,22 @@ async function upsertCustomer(whatsappNumber: string, customerName: string, prod
       lastProduct: product,
     });
   } else {
-    await db
-      .update(customersTable)
-      .set({
+    await Customer.updateOne(
+      { whatsappNumber },
+      {
         isActive: true,
         name: customerName,
         status: "active",
         lastSeen: new Date(),
-        purchaseCount: existingCustomer[0].purchaseCount + 1,
+        purchaseCount: existing.purchaseCount + 1,
         lastProduct: product,
-      })
-      .where(eq(customersTable.whatsappNumber, whatsappNumber));
+      }
+    );
   }
 }
 
 router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
-  const subs = await db.select().from(subscriptionsTable).orderBy(subscriptionsTable.gmail);
+  const subs = await Subscription.find().sort({ gmail: 1 });
 
   const sharedGrouped: Record<string, Record<string, any[]>> = {};
   const generalSubs: any[] = [];
@@ -134,10 +132,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
-    const existingForGmail = await db
-      .select()
-      .from(subscriptionsTable)
-      .where(and(eq(subscriptionsTable.gmail, gmail), eq(subscriptionsTable.product, productName)));
+    const existingForGmail = await Subscription.find({ gmail, product: productName });
 
     const maxSlots = getMaxSlots(productName);
     if (existingForGmail.length >= maxSlots) {
@@ -146,24 +141,21 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
-  const [sub] = await db
-    .insert(subscriptionsTable)
-    .values({
-      product: productName,
-      gmail: gmail || "",
-      profileName: profileName || "",
-      deviceName: deviceName || "",
-      accountPassword: accountPassword || "",
-      customerName,
-      whatsappNumber,
-      startDate: start,
-      expiryDate: expiry,
-      durationMonths: months,
-      price: price || 0,
-    })
-    .returning();
+  const sub = await Subscription.create({
+    product: productName,
+    gmail: gmail || "",
+    profileName: profileName || "",
+    deviceName: deviceName || "",
+    accountPassword: accountPassword || "",
+    customerName,
+    whatsappNumber,
+    startDate: start,
+    expiryDate: expiry,
+    durationMonths: months,
+    price: price || 0,
+  });
 
-  await db.insert(financeRecordsTable).values({
+  await FinanceRecord.create({
     customerName,
     gmail: gmail || "",
     profileName: profileName || "",
@@ -188,22 +180,20 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
 
   if (Object.keys(updateData).length === 0) { res.status(400).json({ error: "Nothing to update" }); return; }
 
-  const updated = await db.update(subscriptionsTable)
-    .set(updateData)
-    .where(and(eq(subscriptionsTable.product, product), eq(subscriptionsTable.gmail, oldGmail)))
-    .returning();
+  const result = await Subscription.updateMany(
+    { product, gmail: oldGmail },
+    { $set: updateData }
+  );
 
-  res.json({ updated: updated.length, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
+  res.json({ updated: result.modifiedCount, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
 });
 
 router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  const id = req.params.id;
 
   const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
 
-  const [existing] = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.id, id));
+  const existing = await Subscription.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   const updateData: any = {};
@@ -226,47 +216,43 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
     updateData.durationMonths = months;
   }
 
-  const [sub] = await db.update(subscriptionsTable).set(updateData).where(eq(subscriptionsTable.id, id)).returning();
+  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
 
   if (whatsappNumber && whatsappNumber !== existing.whatsappNumber) {
-    const existingCust = await db.select().from(customersTable).where(eq(customersTable.whatsappNumber, whatsappNumber));
-    if (existingCust.length === 0) {
-      await db.insert(customersTable).values({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: new Date(), lastProduct: existing.product });
+    const existingCust = await Customer.findOne({ whatsappNumber });
+    if (!existingCust) {
+      await Customer.create({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: new Date(), lastProduct: existing.product });
     } else {
-      await db.update(customersTable).set({ isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: new Date() }).where(eq(customersTable.whatsappNumber, whatsappNumber));
+      await Customer.updateOne({ whatsappNumber }, { isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: new Date() });
     }
   } else if (customerName && customerName !== existing.customerName) {
-    await db.update(customersTable).set({ name: customerName, lastSeen: new Date() }).where(eq(customersTable.whatsappNumber, existing.whatsappNumber));
+    await Customer.updateOne({ whatsappNumber: existing.whatsappNumber }, { name: customerName, lastSeen: new Date() });
   }
 
   res.json(formatSubscription(sub));
 });
 
 router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  const id = req.params.id;
 
-  const [sub] = await db.delete(subscriptionsTable).where(eq(subscriptionsTable.id, id)).returning();
+  const sub = await Subscription.findByIdAndDelete(id);
   if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  const remainingSubs = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.whatsappNumber, sub.whatsappNumber));
+  const remainingSubs = await Subscription.find({ whatsappNumber: sub.whatsappNumber });
   if (remainingSubs.length === 0) {
-    await db.update(customersTable).set({ isActive: false, status: "cancelled" }).where(eq(customersTable.whatsappNumber, sub.whatsappNumber));
+    await Customer.updateOne({ whatsappNumber: sub.whatsappNumber }, { isActive: false, status: "cancelled" });
   }
 
   res.json({ message: "Subscription deleted successfully" });
 });
 
 router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  const id = req.params.id;
 
   const { price, durationMonths } = req.body;
   if (price === undefined || price === null) { res.status(400).json({ error: "Price is required for renewal" }); return; }
 
-  const [existing] = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.id, id));
+  const existing = await Subscription.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   const months = durationMonths || 1;
@@ -276,13 +262,13 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
   const newExpiry = new Date(currentExpiry);
   newExpiry.setDate(newExpiry.getDate() + additionalDays);
 
-  const [sub] = await db
-    .update(subscriptionsTable)
-    .set({ expiryDate: newExpiry, durationMonths: months, price })
-    .where(eq(subscriptionsTable.id, id))
-    .returning();
+  const sub = await Subscription.findByIdAndUpdate(
+    id,
+    { $set: { expiryDate: newExpiry, durationMonths: months, price } },
+    { new: true }
+  );
 
-  await db.insert(financeRecordsTable).values({
+  await FinanceRecord.create({
     customerName: existing.customerName,
     gmail: existing.gmail,
     profileName: existing.profileName,
@@ -298,14 +284,12 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
 });
 
 router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  const id = req.params.id;
 
   const { days } = req.body;
   if (!days || days <= 0) { res.status(400).json({ error: "Days must be a positive number" }); return; }
 
-  const [existing] = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.id, id));
+  const existing = await Subscription.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   const currentExpiry = new Date(existing.expiryDate);
@@ -314,24 +298,22 @@ router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req
   const newExpiry = new Date(baseDate);
   newExpiry.setDate(newExpiry.getDate() + days);
 
-  const [sub] = await db
-    .update(subscriptionsTable)
-    .set({ expiryDate: newExpiry })
-    .where(eq(subscriptionsTable.id, id))
-    .returning();
+  const sub = await Subscription.findByIdAndUpdate(
+    id,
+    { $set: { expiryDate: newExpiry } },
+    { new: true }
+  );
 
   res.json(formatSubscription(sub));
 });
 
 router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  const id = req.params.id;
 
   const { newGmail, newProfileName } = req.body;
   if (!newGmail) { res.status(400).json({ error: "New Gmail account is required" }); return; }
 
-  const [existing] = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.id, id));
+  const existing = await Subscription.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   if (!isSharedProduct(existing.product)) {
@@ -340,10 +322,7 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
   }
 
   const maxSlots = getMaxSlots(existing.product);
-  const existingInTarget = await db
-    .select()
-    .from(subscriptionsTable)
-    .where(and(eq(subscriptionsTable.gmail, newGmail), eq(subscriptionsTable.product, existing.product)));
+  const existingInTarget = await Subscription.find({ gmail: newGmail, product: existing.product });
 
   if (existingInTarget.length >= maxSlots) {
     res.status(400).json({ error: `Target Gmail already has ${maxSlots} profiles (maximum for ${existing.product})` });
@@ -353,7 +332,7 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
   const updateData: any = { gmail: newGmail };
   if (newProfileName) updateData.profileName = newProfileName;
 
-  const [sub] = await db.update(subscriptionsTable).set(updateData).where(eq(subscriptionsTable.id, id)).returning();
+  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
   res.json(formatSubscription(sub));
 });
 

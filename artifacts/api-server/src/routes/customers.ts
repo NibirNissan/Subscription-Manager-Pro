@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
-import { db, customersTable, subscriptionsTable } from "@workspace/db";
+import { Customer } from "../models/Customer";
+import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { eq } from "drizzle-orm";
 
 const router: IRouter = Router();
 
@@ -11,8 +11,8 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const customers = await db.select().from(customersTable).orderBy(customersTable.lastSeen);
-  const subs = await db.select().from(subscriptionsTable);
+  const customers = await Customer.find().sort({ lastSeen: 1 });
+  const subs = await Subscription.find();
 
   const subsByNumber: Record<string, any[]> = {};
   for (const sub of subs) {
@@ -29,7 +29,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     if (customerSubs.length === 0 && !c.isActive) computedStatus = "cancelled";
 
     return {
-      id: c.id,
+      id: c._id,
       name: c.name,
       whatsappNumber: c.whatsappNumber,
       firstSeen: c.firstSeen.toISOString(),
@@ -46,10 +46,8 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
 });
 
 router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
-  const [customer] = await db.delete(customersTable).where(eq(customersTable.id, id)).returning();
+  const id = req.params.id;
+  const customer = await Customer.findByIdAndDelete(id);
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
   res.json({ message: "Customer deleted successfully" });
 });

@@ -8,7 +8,7 @@
 import type { CustomerStatus } from "./customerStatus";
 
 export interface Customer {
-  id: number;
+  id: string;
   name: string;
   whatsappNumber: string;
   firstSeen: string;

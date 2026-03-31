@@ -30,7 +30,7 @@ export const UserRole = {
 } as const;
 
 export interface User {
-  id: number;
+  id: string;
   username: string;
   role: UserRole;
   displayName: string;
@@ -42,7 +42,7 @@ export interface LoginResponse {
 }
 
 export interface Subscription {
-  id: number;
+  id: string;
   product: string;
   gmail: string;
   profileName: string;
@@ -125,7 +125,7 @@ export interface ShiftRequest {
 }
 
 export interface Expense {
-  id: number;
+  id: string;
   description: string;
   category: string;
   amount: number;
@@ -158,7 +158,7 @@ export const FinanceRecordType = {
 } as const;
 
 export interface FinanceRecord {
-  id: number;
+  id: string;
   date: string;
   customerName: string;
   gmail: string;
@@ -207,7 +207,7 @@ export const CustomerStatus = {
 } as const;
 
 export interface Customer {
-  id: number;
+  id: string;
   name: string;
   whatsappNumber: string;
   firstSeen: string;

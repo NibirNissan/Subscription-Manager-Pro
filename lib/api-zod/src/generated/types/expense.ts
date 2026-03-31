@@ -7,7 +7,7 @@
  */
 
 export interface Expense {
-  id: number;
+  id: string;
   description: string;
   category: string;
   amount: number;

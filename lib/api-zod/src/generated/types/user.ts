@@ -8,7 +8,7 @@
 import type { UserRole } from "./userRole";
 
 export interface User {
-  id: number;
+  id: string;
   username: string;
   role: UserRole;
   displayName: string;

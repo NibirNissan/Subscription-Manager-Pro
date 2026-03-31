@@ -46,7 +46,7 @@ export default function Customers() {
 
   const deleteMutation = useDeleteCustomer();
 
-  const handleDelete = async (id: number) => {
+  const handleDelete = async (id: string) => {
     if (!window.confirm("Delete this customer from the master list?")) return;
     try {
       await deleteMutation.mutateAsync({ id });

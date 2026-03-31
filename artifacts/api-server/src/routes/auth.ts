@@ -1,6 +1,5 @@
 import { Router, type IRouter } from "express";
-import { db, usersTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { User } from "../models/User";
 import { createToken, deleteToken, getUserIdFromToken } from "../lib/tokens";
 
 const router: IRouter = Router();
@@ -12,17 +11,17 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.username, username));
+  const user = await User.findOne({ username });
   if (!user || user.password !== password) {
     res.status(401).json({ error: "Invalid username or password" });
     return;
   }
 
-  const token = await createToken(user.id);
+  const token = await createToken(user._id.toString());
 
   res.json({
     user: {
-      id: user.id,
+      id: user._id,
       username: user.username,
       role: user.role,
       displayName: user.displayName,
@@ -53,14 +52,14 @@ router.get("/auth/me", async (req, res): Promise<void> => {
     return;
   }
 
-  const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+  const user = await User.findById(userId);
   if (!user) {
     res.status(401).json({ error: "User not found" });
     return;
   }
 
   res.json({
-    id: user.id,
+    id: user._id,
     username: user.username,
     role: user.role,
     displayName: user.displayName,
