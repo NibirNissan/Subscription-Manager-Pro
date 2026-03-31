@@ -87,8 +87,9 @@ artifacts-monorepo/
 - `sessions` — Database-backed auth token storage (persists across server restarts/autoscale)
 
 ## Theme
-- **Primary color**: Blue-indigo (`hsl(226, 71%, 50%)`) with white foreground
-- **Sidebar**: Dark navy (`hsl(222, 47%, 11%)`)
+- **Primary color**: Purple-rose `#BA5370` (`hsl(343, 43%, 53%)`) with white foreground
+- **Background**: Warm cream `#F4E2D8` (`hsl(21, 56%, 90%)`)
+- **Sidebar**: Deep purple-rose (`hsl(340, 30%, 15%)`)
 - **Font**: Plus Jakarta Sans
 
 ## Default Login Credentials
