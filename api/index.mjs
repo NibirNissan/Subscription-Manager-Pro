@@ -93861,36 +93861,49 @@ function calcDaysLeft2(expiryDate) {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
 }
 router5.get("/customers", requireAuth, requireAdmin, async (req, res) => {
-  const customers = await Customer.find().sort({ lastSeen: 1 });
-  const subs = await Subscription.find();
-  const subsByNumber = {};
+  const subs = await Subscription.find().sort({ createdAt: -1 });
+  const customerMap = {};
   for (const sub of subs) {
-    if (!subsByNumber[sub.whatsappNumber]) subsByNumber[sub.whatsappNumber] = [];
-    subsByNumber[sub.whatsappNumber].push(sub);
-  }
-  const result = customers.map((c) => {
-    const customerSubs = subsByNumber[c.whatsappNumber] || [];
-    let computedStatus = "expired";
-    for (const sub of customerSubs) {
-      if (calcDaysLeft2(new Date(sub.expiryDate)) > 0) {
-        computedStatus = "active";
-        break;
+    const key = sub.whatsappNumber;
+    const isActive = calcDaysLeft2(new Date(sub.expiryDate)) > 0;
+    if (!customerMap[key]) {
+      customerMap[key] = {
+        id: sub._id.toString(),
+        name: sub.customerName,
+        whatsappNumber: sub.whatsappNumber,
+        firstSeen: new Date(sub.startDate),
+        lastSeen: new Date(sub.startDate),
+        status: isActive ? "active" : "expired",
+        purchaseCount: 1,
+        lastProduct: sub.product
+      };
+    } else {
+      const existing = customerMap[key];
+      existing.purchaseCount += 1;
+      if (new Date(sub.startDate) < existing.firstSeen) {
+        existing.firstSeen = new Date(sub.startDate);
+      }
+      if (new Date(sub.startDate) > existing.lastSeen) {
+        existing.lastSeen = new Date(sub.startDate);
+        existing.lastProduct = sub.product;
+      }
+      if (isActive) {
+        existing.status = "active";
       }
     }
-    if (customerSubs.length === 0 && !c.isActive) computedStatus = "cancelled";
-    return {
-      id: c._id,
-      name: c.name,
-      whatsappNumber: c.whatsappNumber,
-      firstSeen: c.firstSeen.toISOString(),
-      lastSeen: c.lastSeen?.toISOString() || c.firstSeen.toISOString(),
-      status: computedStatus,
-      isActive: computedStatus === "active",
-      purchaseCount: c.purchaseCount || 1,
-      lastProduct: c.lastProduct || ""
-    };
-  });
-  result.reverse();
+  }
+  const result = Object.values(customerMap).map((c) => ({
+    id: c.id,
+    name: c.name,
+    whatsappNumber: c.whatsappNumber,
+    firstSeen: c.firstSeen.toISOString(),
+    lastSeen: c.lastSeen.toISOString(),
+    status: c.status,
+    isActive: c.status === "active",
+    purchaseCount: c.purchaseCount,
+    lastProduct: c.lastProduct
+  }));
+  result.sort((a, b) => new Date(b.lastSeen).getTime() - new Date(a.lastSeen).getTime());
   res.json(result);
 });
 router5.delete("/customers/:id", requireAuth, requireAdmin, async (req, res) => {
@@ -93899,8 +93912,8 @@ router5.delete("/customers/:id", requireAuth, requireAdmin, async (req, res) => 
     res.status(400).json({ error: "Invalid customer id" });
     return;
   }
-  const customer = await Customer.findByIdAndDelete(id);
-  if (!customer) {
+  const sub = await Subscription.findByIdAndDelete(id);
+  if (!sub) {
     res.status(404).json({ error: "Customer not found" });
     return;
   }
