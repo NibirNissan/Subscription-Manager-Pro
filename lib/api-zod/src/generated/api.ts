@@ -221,6 +221,22 @@ export const AddExtraDaysResponse = zod.object({
 });
 
 /**
+ * @summary Update master account email and password for all subscriptions in a group
+ */
+export const UpdateAccountCredentialsBody = zod.object({
+  product: zod.string(),
+  oldGmail: zod.string(),
+  newGmail: zod.string().optional(),
+  newAccountPassword: zod.string().optional(),
+});
+
+export const UpdateAccountCredentialsResponse = zod.object({
+  updated: zod.number().optional(),
+  gmail: zod.string().optional(),
+  accountPassword: zod.string().optional(),
+});
+
+/**
  * @summary Move a subscription to a different Gmail account
  */
 export const ShiftSubscriptionParams = zod.object({

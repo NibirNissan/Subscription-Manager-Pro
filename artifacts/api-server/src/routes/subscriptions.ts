@@ -178,6 +178,24 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json(formatSubscription(sub));
 });
 
+router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const { product, oldGmail, newGmail, newAccountPassword } = req.body;
+  if (!product || !oldGmail) { res.status(400).json({ error: "product and oldGmail are required" }); return; }
+
+  const updateData: any = {};
+  if (newGmail !== undefined) updateData.gmail = newGmail;
+  if (newAccountPassword !== undefined) updateData.accountPassword = newAccountPassword;
+
+  if (Object.keys(updateData).length === 0) { res.status(400).json({ error: "Nothing to update" }); return; }
+
+  const updated = await db.update(subscriptionsTable)
+    .set(updateData)
+    .where(and(eq(subscriptionsTable.product, product), eq(subscriptionsTable.gmail, oldGmail)))
+    .returning();
+
+  res.json({ updated: updated.length, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
+});
+
 router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);

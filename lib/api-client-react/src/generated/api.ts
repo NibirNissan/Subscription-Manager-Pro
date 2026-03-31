@@ -33,6 +33,8 @@ import type {
   ShiftRequest,
   Subscription,
   SubscriptionsResponse,
+  UpdateAccountRequest,
+  UpdateAccountResponse,
   UpdateSubscriptionRequest,
   User,
 } from "./api.schemas";
@@ -857,6 +859,93 @@ export const useAddExtraDays = <
   TContext
 > => {
   return useMutation(getAddExtraDaysMutationOptions(options));
+};
+
+/**
+ * @summary Update master account email and password for all subscriptions in a group
+ */
+export const getUpdateAccountCredentialsUrl = () => {
+  return `/api/subscriptions/update-account`;
+};
+
+export const updateAccountCredentials = async (
+  updateAccountRequest: UpdateAccountRequest,
+  options?: RequestInit,
+): Promise<UpdateAccountResponse> => {
+  return customFetch<UpdateAccountResponse>(getUpdateAccountCredentialsUrl(), {
+    ...options,
+    method: "PUT",
+    headers: { "Content-Type": "application/json", ...options?.headers },
+    body: JSON.stringify(updateAccountRequest),
+  });
+};
+
+export const getUpdateAccountCredentialsMutationOptions = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAccountCredentials>>,
+    TError,
+    { data: BodyType<UpdateAccountRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof updateAccountCredentials>>,
+  TError,
+  { data: BodyType<UpdateAccountRequest> },
+  TContext
+> => {
+  const mutationKey = ["updateAccountCredentials"];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation &&
+      "mutationKey" in options.mutation &&
+      options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof updateAccountCredentials>>,
+    { data: BodyType<UpdateAccountRequest> }
+  > = (props) => {
+    const { data } = props ?? {};
+
+    return updateAccountCredentials(data, requestOptions);
+  };
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type UpdateAccountCredentialsMutationResult = NonNullable<
+  Awaited<ReturnType<typeof updateAccountCredentials>>
+>;
+export type UpdateAccountCredentialsMutationBody =
+  BodyType<UpdateAccountRequest>;
+export type UpdateAccountCredentialsMutationError = ErrorType<unknown>;
+
+/**
+ * @summary Update master account email and password for all subscriptions in a group
+ */
+export const useUpdateAccountCredentials = <
+  TError = ErrorType<unknown>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof updateAccountCredentials>>,
+    TError,
+    { data: BodyType<UpdateAccountRequest> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof updateAccountCredentials>>,
+  TError,
+  { data: BodyType<UpdateAccountRequest> },
+  TContext
+> => {
+  return useMutation(getUpdateAccountCredentialsMutationOptions(options));
 };
 
 /**

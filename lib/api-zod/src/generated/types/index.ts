@@ -29,6 +29,8 @@ export * from "./sharedAccount";
 export * from "./shiftRequest";
 export * from "./subscription";
 export * from "./subscriptionsResponse";
+export * from "./updateAccountRequest";
+export * from "./updateAccountResponse";
 export * from "./updateSubscriptionRequest";
 export * from "./user";
 export * from "./userRole";

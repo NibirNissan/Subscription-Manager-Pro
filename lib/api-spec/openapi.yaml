@@ -218,6 +218,25 @@ paths:
               schema:
                 $ref: "#/components/schemas/Subscription"
 
+  /subscriptions/update-account:
+    put:
+      operationId: updateAccountCredentials
+      tags: [subscriptions]
+      summary: Update master account email and password for all subscriptions in a group
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAccountRequest"
+      responses:
+        "200":
+          description: Account credentials updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdateAccountResponse"
+
   /subscriptions/{id}/shift:
     post:
       operationId: shiftSubscription
@@ -586,6 +605,31 @@ components:
           type: integer
       required:
         - days
+
+    UpdateAccountRequest:
+      type: object
+      properties:
+        product:
+          type: string
+        oldGmail:
+          type: string
+        newGmail:
+          type: string
+        newAccountPassword:
+          type: string
+      required:
+        - product
+        - oldGmail
+
+    UpdateAccountResponse:
+      type: object
+      properties:
+        updated:
+          type: integer
+        gmail:
+          type: string
+        accountPassword:
+          type: string
 
     ShiftRequest:
       type: object

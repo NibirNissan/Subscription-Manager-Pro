@@ -106,6 +106,19 @@ export interface AddDaysRequest {
   days: number;
 }
 
+export interface UpdateAccountRequest {
+  product: string;
+  oldGmail: string;
+  newGmail?: string;
+  newAccountPassword?: string;
+}
+
+export interface UpdateAccountResponse {
+  updated?: number;
+  gmail?: string;
+  accountPassword?: string;
+}
+
 export interface ShiftRequest {
   newGmail: string;
   newProfileName?: string;

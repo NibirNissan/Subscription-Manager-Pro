@@ -18,8 +18,6 @@ import { useToast } from "@/hooks/use-toast";
 const formSchema = z.object({
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
-  accountPassword: z.string().optional(),
-  gmail: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().min(1, "WhatsApp number is required"),
   price: z.coerce.number().min(0, "Price must be positive"),
@@ -33,8 +31,6 @@ interface EditSubscriptionFormProps {
     product?: string;
     profileName?: string;
     deviceName?: string;
-    accountPassword?: string;
-    gmail?: string;
     customerName: string;
     whatsappNumber: string;
     price: number;
@@ -54,8 +50,6 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
     defaultValues: {
       profileName: subscription.profileName || "",
       deviceName: subscription.deviceName || "",
-      accountPassword: subscription.accountPassword || "",
-      gmail: subscription.gmail || "",
       customerName: subscription.customerName,
       whatsappNumber: subscription.whatsappNumber,
       price: subscription.price,
@@ -93,32 +87,6 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             )}
           />
         )}
-        <FormField
-          control={form.control}
-          name="gmail"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Account Email</FormLabel>
-              <FormControl>
-                <Input placeholder="user@email.com" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="accountPassword"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Account Password</FormLabel>
-              <FormControl>
-                <Input placeholder="Password for this account" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
         <FormField
           control={form.control}
           name="customerName"

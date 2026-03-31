@@ -20,7 +20,14 @@ import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
+import { EditAccountForm } from "@/components/edit-account-form";
 import { useState, useMemo } from "react";
+
+interface EditAccountState {
+  product: string;
+  gmail: string;
+  accountPassword?: string;
+}
 
 const PRODUCT_TABS = ["All", "Netflix", "Netflix Crack", "Prime Video", "General Tools", "Today's Reminders"];
 
@@ -44,6 +51,7 @@ export default function Dashboard() {
   const { toast } = useToast();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingSub, setEditingSub] = useState<any | null>(null);
+  const [editingAccount, setEditingAccount] = useState<EditAccountState | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("All");
   const [renewDialogSub, setRenewDialogSub] = useState<any | null>(null);
@@ -240,7 +248,14 @@ export default function Dashboard() {
             </div>
             {showProduct && sub.gmail && (
               <div className="min-w-0 w-40 shrink-0">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Account</p>
+                <div className="flex items-center gap-1">
+                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Account</p>
+                  {user.role === "admin" && (
+                    <Button variant="ghost" size="icon" className="h-5 w-5 text-muted-foreground hover:text-primary -mt-1" onClick={() => setEditingAccount({ product: sub.product, gmail: sub.gmail, accountPassword: sub.accountPassword })} title="Edit Account">
+                      <Pencil size={10} />
+                    </Button>
+                  )}
+                </div>
                 <p className="text-xs text-muted-foreground truncate" title={sub.gmail}>{sub.gmail}</p>
                 {sub.accountPassword && <p className="text-xs font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
               </div>
@@ -476,9 +491,16 @@ export default function Dashboard() {
                             </p>
                           )}
                         </div>
-                        <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="ml-2 font-mono shrink-0">
-                          {account.usedSlots}/{account.totalSlots}
-                        </Badge>
+                        <div className="flex items-center gap-2 ml-2 shrink-0">
+                          {user.role === "admin" && (
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={() => setEditingAccount({ product: account.product, gmail: account.gmail, accountPassword: account.profiles?.[0]?.accountPassword })} title="Edit Account Credentials">
+                              <Pencil size={14} />
+                            </Button>
+                          )}
+                          <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="font-mono">
+                            {account.usedSlots}/{account.totalSlots}
+                          </Badge>
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="p-0 flex-1">
@@ -543,6 +565,20 @@ export default function Dashboard() {
         <DialogContent>
           <DialogHeader><DialogTitle>Edit Subscription</DialogTitle></DialogHeader>
           {editingSub && <EditSubscriptionForm subscription={editingSub} onSuccess={() => setEditingSub(null)} />}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!editingAccount} onOpenChange={(open) => { if (!open) setEditingAccount(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Edit Account Credentials</DialogTitle></DialogHeader>
+          {editingAccount && (
+            <EditAccountForm
+              product={editingAccount.product}
+              gmail={editingAccount.gmail}
+              accountPassword={editingAccount.accountPassword}
+              onSuccess={() => setEditingAccount(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 

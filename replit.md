@@ -104,7 +104,8 @@ artifacts-monorepo/
 - `GET /api/auth/me` — Current user
 - `GET /api/subscriptions` — Returns { sharedAccounts, generalSubscriptions }
 - `POST /api/subscriptions` — Add subscription (with product, deviceName)
-- `PUT /api/subscriptions/:id` — Update subscription
+- `PUT /api/subscriptions/update-account` — Batch update account email/password for all subs in a group (admin only)
+- `PUT /api/subscriptions/:id` — Update subscription (customer-specific fields only)
 - `DELETE /api/subscriptions/:id` — Delete subscription
 - `POST /api/subscriptions/:id/renew` — Renew (accrued: adds from original expiry)
 - `POST /api/subscriptions/:id/add-days` — Add free extra days (admin only)
