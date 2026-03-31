@@ -1,12 +1,7 @@
 {
   "version": 2,
-  "buildCommand": "pnpm --filter @workspace/api-server run build",
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/api/index.mjs" }
-  ],
+  "rewrites": [{ "source": "/(.*)", "destination": "api/index.js" }],
   "functions": {
-    "api/index.mjs": {
-      "runtime": "@vercel/node@3"
-    }
+    "api/index.js": { "runtime": "nodejs20.x" }
   }
 }
