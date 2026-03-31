@@ -12,6 +12,10 @@ export async function connectDB() {
 
   await mongoose.connect(uri, {
     bufferCommands: false,
+    tls: true,
+    tlsAllowInvalidCertificates: true,
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
   });
 
   isConnected = true;
