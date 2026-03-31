@@ -57,8 +57,8 @@ export default function Login() {
     <div className="min-h-screen bg-background flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-primary rounded-xl flex items-center justify-center mb-4 shadow-lg shadow-primary/20">
-            <span className="font-extrabold text-primary-foreground text-2xl tracking-tight">SP</span>
+          <div className="w-16 h-16 bg-gradient-primary rounded-xl flex items-center justify-center mb-4 shadow-lg shadow-indigo-500/25">
+            <span className="font-extrabold text-white text-2xl tracking-tight">SP</span>
           </div>
           <h1 className="text-3xl font-bold tracking-tight text-foreground">The Subspot Pro</h1>
           <p className="text-muted-foreground mt-2">Sign in to your account</p>

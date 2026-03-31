@@ -43,15 +43,15 @@ export function Layout({ children }: LayoutProps) {
       )}
 
       <aside className={`
-        fixed inset-y-0 left-0 z-50 w-64 bg-sidebar flex flex-col border-r border-sidebar-border
+        fixed inset-y-0 left-0 z-50 w-64 bg-gradient-sidebar flex flex-col border-r border-sidebar-border
         transform transition-transform duration-200 ease-in-out
         lg:relative lg:translate-x-0 lg:z-auto
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         <div className="h-14 flex items-center justify-between px-4 border-b border-sidebar-border">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 bg-primary rounded-md flex items-center justify-center">
-              <span className="font-bold text-primary-foreground text-sm">SP</span>
+            <div className="w-8 h-8 bg-gradient-primary rounded-md flex items-center justify-center shadow-sm shadow-indigo-500/20">
+              <span className="font-bold text-white text-sm">SP</span>
             </div>
             <span className="text-lg font-bold text-sidebar-foreground">Subspot Pro</span>
           </div>
@@ -104,8 +104,8 @@ export function Layout({ children }: LayoutProps) {
             <Menu size={20} />
           </Button>
           <div className="flex items-center gap-2 ml-3">
-            <div className="w-7 h-7 bg-primary rounded-md flex items-center justify-center">
-              <span className="font-bold text-primary-foreground text-xs">SP</span>
+            <div className="w-7 h-7 bg-gradient-primary rounded-md flex items-center justify-center shadow-sm shadow-indigo-500/20">
+              <span className="font-bold text-white text-xs">SP</span>
             </div>
             <span className="font-semibold text-foreground">Subspot Pro</span>
           </div>
