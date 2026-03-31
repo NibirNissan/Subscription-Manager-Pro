@@ -43,7 +43,8 @@ artifacts-monorepo/
 ### Products & Categorization
 - **Shared Account Products**: Netflix (5 profiles/Gmail), Prime Video (6 profiles/Gmail) — grouped by Gmail with slot counters
 - **General Tools**: Canva Pro, ChatGPT, YouTube Premium, Spotify, Microsoft 365, VPN, Other — displayed as individual subscription cards
-- **Product tabs on Dashboard**: All, Netflix, Prime Video, General Tools, Today's Reminders
+- **Individual with Account**: Netflix Crack — individual subscriptions (not grouped by Gmail) but captures account email + password
+- **Product tabs on Dashboard**: All, Netflix, Prime Video, Netflix Crack, General Tools, Today's Reminders
 - **Product-wise CSV Export**: Separate export buttons per product tab section
 
 ### Dashboard
@@ -79,11 +80,16 @@ artifacts-monorepo/
 ## Database Schema
 
 - `users` — Login accounts with role (admin/employee)
-- `subscriptions` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths
+- `subscriptions` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths, accountPassword
 - `finance_records` — Sales log with product field for every transaction
 - `expenses` — Cost/expense tracking (ad costs, account buying, tools, etc.)
 - `customers` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
 - `sessions` — Database-backed auth token storage (persists across server restarts/autoscale)
+
+## Theme
+- **Primary color**: Blue-indigo (`hsl(226, 71%, 50%)`) with white foreground
+- **Sidebar**: Dark navy (`hsl(222, 47%, 11%)`)
+- **Font**: Plus Jakarta Sans
 
 ## Default Login Credentials
 
@@ -105,6 +111,7 @@ artifacts-monorepo/
 - `GET /api/finance` — Revenue, expenses, net profit (admin only)
 - `POST /api/finance/expenses` — Add expense (admin only)
 - `DELETE /api/finance/expenses/:id` — Delete expense (admin only)
+- `DELETE /api/finance/records/:id` — Delete finance record (admin only)
 - `GET /api/customers` — Customer list with purchaseCount, lastProduct (admin only)
 - `DELETE /api/customers/:id` — Delete customer (admin only)
 - `GET /api/dashboard/summary` — Stats with productCounts breakdown

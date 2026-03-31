@@ -22,7 +22,7 @@ import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { useState, useMemo } from "react";
 
-const PRODUCT_TABS = ["All", "Netflix", "Prime Video", "General Tools", "Today's Reminders"];
+const PRODUCT_TABS = ["All", "Netflix", "Netflix Crack", "Prime Video", "General Tools", "Today's Reminders"];
 
 function exportCSV(records: any[], filename: string) {
   if (!records.length) return;
@@ -182,14 +182,18 @@ export default function Dashboard() {
     return allProfiles.filter((p: any) => p.daysLeft <= 3);
   }, [allProfiles]);
 
+  const netflixCrackSubs = generalSubs.filter((s: any) => s.product === "Netflix Crack");
+  const nonCrackGeneralSubs = generalSubs.filter((s: any) => s.product !== "Netflix Crack");
+
   const filteredShared = activeTab === "All"
     ? sharedAccounts
-    : activeTab === "General Tools" || activeTab === "Today's Reminders"
+    : activeTab === "General Tools" || activeTab === "Today's Reminders" || activeTab === "Netflix Crack"
       ? []
       : sharedAccounts.filter((a: any) => a.product === activeTab);
 
   const showGeneral = activeTab === "All" || activeTab === "General Tools";
-  const showShared = activeTab !== "General Tools" && activeTab !== "Today's Reminders";
+  const showNetflixCrack = activeTab === "All" || activeTab === "Netflix Crack";
+  const showShared = activeTab !== "General Tools" && activeTab !== "Today's Reminders" && activeTab !== "Netflix Crack";
   const showReminders = activeTab === "Today's Reminders";
 
   const handleExportProductCSV = (productName: string, subs: any[]) => {
@@ -230,10 +234,17 @@ export default function Dashboard() {
               </div>
             )}
             <div className="min-w-0 w-36 shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">{sub.gmail ? 'Profile' : 'Info'}</p>
+              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">{sub.profileName ? 'Profile' : 'Info'}</p>
               {sub.profileName && <p className="text-sm font-medium truncate" title={sub.profileName}>{sub.profileName}</p>}
               {sub.deviceName && <p className="text-xs text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</p>}
             </div>
+            {showProduct && sub.gmail && (
+              <div className="min-w-0 w-40 shrink-0">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Account</p>
+                <p className="text-xs text-muted-foreground truncate" title={sub.gmail}>{sub.gmail}</p>
+                {sub.accountPassword && <p className="text-xs font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
+              </div>
+            )}
             <div className="min-w-0 w-28 shrink-0">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Status</p>
               <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft)}</div>
@@ -459,6 +470,11 @@ export default function Dashboard() {
                               {account.gmail}
                             </CardTitle>
                           </div>
+                          {account.profiles?.[0]?.accountPassword && (
+                            <p className="text-xs text-muted-foreground mt-1">
+                              Password: <span className="font-mono font-medium text-foreground">{account.profiles[0].accountPassword}</span>
+                            </p>
+                          )}
                         </div>
                         <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="ml-2 font-mono shrink-0">
                           {account.usedSlots}/{account.totalSlots}
@@ -481,17 +497,33 @@ export default function Dashboard() {
           </div>
         )}
 
-        {showGeneral && generalSubs.length > 0 && (
+        {showNetflixCrack && netflixCrackSubs.length > 0 && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual"}</h2>
-              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("General-Tools", generalSubs)}>
+              <h2 className="text-base sm:text-lg font-bold text-foreground">Netflix Crack</h2>
+              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("Netflix-Crack", netflixCrackSubs)}>
                 <Download size={14} /> Export CSV
               </Button>
             </div>
             <Card className="overflow-hidden">
               <div className="divide-y divide-border">
-                {generalSubs.map((sub: any) => renderProfileRow(sub, true))}
+                {netflixCrackSubs.map((sub: any) => renderProfileRow(sub, activeTab === "All"))}
+              </div>
+            </Card>
+          </div>
+        )}
+
+        {showGeneral && nonCrackGeneralSubs.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+              <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual"}</h2>
+              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("General-Tools", nonCrackGeneralSubs)}>
+                <Download size={14} /> Export CSV
+              </Button>
+            </div>
+            <Card className="overflow-hidden">
+              <div className="divide-y divide-border">
+                {nonCrackGeneralSubs.map((sub: any) => renderProfileRow(sub, true))}
               </div>
             </Card>
           </div>

@@ -11,6 +11,7 @@ export interface CreateSubscriptionRequest {
   gmail?: string;
   profileName?: string;
   deviceName?: string;
+  accountPassword?: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;

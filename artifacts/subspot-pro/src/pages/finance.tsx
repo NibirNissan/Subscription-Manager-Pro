@@ -1,4 +1,4 @@
-import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense } from "@workspace/api-client-react";
+import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense, useDeleteFinanceRecord } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -91,6 +91,16 @@ export default function Finance() {
 
   const createExpenseMutation = useCreateExpense();
   const deleteExpenseMutation = useDeleteExpense();
+  const deleteRecordMutation = useDeleteFinanceRecord();
+
+  const handleDeleteRecord = async (id: number) => {
+    if (!window.confirm("Delete this transaction? Monthly Revenue will recalculate.")) return;
+    try {
+      await deleteRecordMutation.mutateAsync({ id });
+      toast({ title: "Transaction deleted" });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch { toast({ title: "Failed to delete transaction", variant: "destructive" }); }
+  };
 
   const handleAddExpense = async () => {
     const amount = parseFloat(expenseAmount);
@@ -357,14 +367,15 @@ export default function Finance() {
                   <TableHead className="whitespace-nowrap">Product</TableHead>
                   <TableHead className="whitespace-nowrap hidden sm:table-cell">Account</TableHead>
                   <TableHead className="whitespace-nowrap">Type</TableHead>
-                  <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Amount</TableHead>
+                  <TableHead className="text-right whitespace-nowrap">Amount</TableHead>
+                  <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                 ) : paginatedRecords.length === 0 ? (
-                  <TableRow><TableCell colSpan={6} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
                 ) : (
                   paginatedRecords.map((record: any) => (
                     <TableRow key={record.id}>
@@ -382,7 +393,12 @@ export default function Finance() {
                           <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 gap-1 pr-2"><RefreshCcw size={12} /> Renewal</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="text-right pr-4 sm:pr-6 font-bold text-foreground whitespace-nowrap">৳{record.price.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-bold text-foreground whitespace-nowrap">৳{record.price.toFixed(2)}</TableCell>
+                      <TableCell className="text-right pr-4 sm:pr-6">
+                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0" onClick={() => handleDeleteRecord(record.id)}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))
                 )}

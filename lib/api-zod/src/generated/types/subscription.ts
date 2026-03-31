@@ -12,6 +12,7 @@ export interface Subscription {
   gmail: string;
   profileName: string;
   deviceName: string;
+  accountPassword: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;

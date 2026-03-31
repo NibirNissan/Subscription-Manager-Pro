@@ -47,6 +47,7 @@ export interface Subscription {
   gmail: string;
   profileName: string;
   deviceName: string;
+  accountPassword: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;
@@ -75,6 +76,7 @@ export interface CreateSubscriptionRequest {
   gmail?: string;
   profileName?: string;
   deviceName?: string;
+  accountPassword?: string;
   customerName: string;
   whatsappNumber: string;
   startDate: string;
@@ -87,6 +89,7 @@ export interface UpdateSubscriptionRequest {
   gmail?: string;
   profileName?: string;
   deviceName?: string;
+  accountPassword?: string;
   customerName?: string;
   whatsappNumber?: string;
   startDate?: string;

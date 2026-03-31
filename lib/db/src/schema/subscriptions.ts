@@ -8,6 +8,7 @@ export const subscriptionsTable = pgTable("subscriptions", {
   gmail: text("gmail").notNull().default(""),
   profileName: text("profile_name").notNull().default(""),
   deviceName: text("device_name").notNull().default(""),
+  accountPassword: text("account_password").notNull().default(""),
   customerName: text("customer_name").notNull(),
   whatsappNumber: text("whatsapp_number").notNull(),
   startDate: timestamp("start_date", { withTimezone: true }).notNull(),

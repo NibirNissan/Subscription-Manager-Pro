@@ -92,9 +92,9 @@
   --popover-foreground: 222 47% 11%;
   --popover-border: 214 32% 91%;
 
-  /* Golden/Amber Primary */
-  --primary: 43 96% 58%;
-  --primary-foreground: 24 10% 10%;
+  /* Blue-Indigo Primary */
+  --primary: 226 71% 50%;
+  --primary-foreground: 0 0% 100%;
 
   /* Teal Secondary */
   --secondary: 174 85% 30%;
@@ -129,8 +129,8 @@
   --sidebar: 222 47% 11%;
   --sidebar-foreground: 210 40% 98%;
   --sidebar-border: 217 33% 17%;
-  --sidebar-primary: 43 96% 58%;
-  --sidebar-primary-foreground: 24 10% 10%;
+  --sidebar-primary: 226 71% 50%;
+  --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 217 33% 17%;
   --sidebar-accent-foreground: 210 40% 98%;
   --sidebar-ring: 217 33% 17%;
@@ -159,8 +159,8 @@
   --popover-foreground: 210 40% 98%;
   --popover-border: 217 33% 17%;
 
-  --primary: 43 96% 58%;
-  --primary-foreground: 24 10% 10%;
+  --primary: 226 71% 50%;
+  --primary-foreground: 0 0% 100%;
 
   --secondary: 174 85% 30%;
   --secondary-foreground: 0 0% 100%;
@@ -193,8 +193,8 @@
   --sidebar: 222 47% 11%;
   --sidebar-foreground: 210 40% 98%;
   --sidebar-border: 217 33% 17%;
-  --sidebar-primary: 43 96% 58%;
-  --sidebar-primary-foreground: 24 10% 10%;
+  --sidebar-primary: 226 71% 50%;
+  --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 217 33% 17%;
   --sidebar-accent-foreground: 210 40% 98%;
   --sidebar-ring: 217 33% 17%;

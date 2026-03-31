@@ -64,6 +64,7 @@ export const GetSubscriptionsResponse = zod.object({
           gmail: zod.string(),
           profileName: zod.string(),
           deviceName: zod.string(),
+          accountPassword: zod.string(),
           customerName: zod.string(),
           whatsappNumber: zod.string(),
           startDate: zod.string(),
@@ -85,6 +86,7 @@ export const GetSubscriptionsResponse = zod.object({
       gmail: zod.string(),
       profileName: zod.string(),
       deviceName: zod.string(),
+      accountPassword: zod.string(),
       customerName: zod.string(),
       whatsappNumber: zod.string(),
       startDate: zod.string(),
@@ -105,6 +107,7 @@ export const CreateSubscriptionBody = zod.object({
   gmail: zod.string().optional(),
   profileName: zod.string().optional(),
   deviceName: zod.string().optional(),
+  accountPassword: zod.string().optional(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -124,6 +127,7 @@ export const UpdateSubscriptionBody = zod.object({
   gmail: zod.string().optional(),
   profileName: zod.string().optional(),
   deviceName: zod.string().optional(),
+  accountPassword: zod.string().optional(),
   customerName: zod.string().optional(),
   whatsappNumber: zod.string().optional(),
   startDate: zod.string().optional(),
@@ -137,6 +141,7 @@ export const UpdateSubscriptionResponse = zod.object({
   gmail: zod.string(),
   profileName: zod.string(),
   deviceName: zod.string(),
+  accountPassword: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -176,6 +181,7 @@ export const RenewSubscriptionResponse = zod.object({
   gmail: zod.string(),
   profileName: zod.string(),
   deviceName: zod.string(),
+  accountPassword: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -203,6 +209,7 @@ export const AddExtraDaysResponse = zod.object({
   gmail: zod.string(),
   profileName: zod.string(),
   deviceName: zod.string(),
+  accountPassword: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -231,6 +238,7 @@ export const ShiftSubscriptionResponse = zod.object({
   gmail: zod.string(),
   profileName: zod.string(),
   deviceName: zod.string(),
+  accountPassword: zod.string(),
   customerName: zod.string(),
   whatsappNumber: zod.string(),
   startDate: zod.string(),
@@ -294,6 +302,17 @@ export const CreateExpenseBody = zod.object({
   category: zod.string().optional(),
   amount: zod.number(),
   date: zod.string().optional(),
+});
+
+/**
+ * @summary Delete a finance transaction record
+ */
+export const DeleteFinanceRecordParams = zod.object({
+  id: zod.coerce.number(),
+});
+
+export const DeleteFinanceRecordResponse = zod.object({
+  message: zod.string(),
 });
 
 /**

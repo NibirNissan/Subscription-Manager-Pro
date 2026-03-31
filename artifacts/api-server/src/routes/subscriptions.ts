@@ -32,6 +32,7 @@ function formatSubscription(sub: any) {
     gmail: sub.gmail || "",
     profileName: sub.profileName || "",
     deviceName: sub.deviceName || "",
+    accountPassword: sub.accountPassword || "",
     customerName: sub.customerName,
     whatsappNumber: sub.whatsappNumber,
     startDate: new Date(sub.startDate).toISOString(),
@@ -115,7 +116,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
-  const { product, gmail, profileName, deviceName, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
 
   if (!customerName || !whatsappNumber || !startDate) {
     res.status(400).json({ error: "Customer name, WhatsApp number, and start date are required" });
@@ -152,6 +153,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
       gmail: gmail || "",
       profileName: profileName || "",
       deviceName: deviceName || "",
+      accountPassword: accountPassword || "",
       customerName,
       whatsappNumber,
       startDate: start,
@@ -181,7 +183,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const id = parseInt(rawId, 10);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { profileName, deviceName, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
 
   const [existing] = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.id, id));
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -194,6 +196,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (price !== undefined) updateData.price = price;
   if (gmail !== undefined) updateData.gmail = gmail;
   if (product !== undefined) updateData.product = product;
+  if (accountPassword !== undefined) updateData.accountPassword = accountPassword;
 
   if (startDate !== undefined || durationMonths !== undefined) {
     const newStart = startDate ? new Date(startDate) : existing.startDate;

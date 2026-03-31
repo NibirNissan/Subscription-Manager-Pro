@@ -25,6 +25,7 @@ import { format } from "date-fns";
 
 const PRODUCT_OPTIONS = [
   "Netflix",
+  "Netflix Crack",
   "Prime Video",
   "Canva Pro",
   "ChatGPT",
@@ -40,11 +41,14 @@ const SHARED_PRODUCTS: Record<string, number> = {
   "Prime Video": 6,
 };
 
+const INDIVIDUAL_WITH_ACCOUNT = ["Netflix Crack"];
+
 const formSchema = z.object({
   product: z.string().min(1, "Product is required"),
   gmail: z.string().optional(),
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
+  accountPassword: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().min(1, "WhatsApp number is required"),
   startDate: z.string().min(1, "Start date is required"),
@@ -71,6 +75,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       gmail: "",
       profileName: "",
       deviceName: "",
+      accountPassword: "",
       customerName: "",
       whatsappNumber: "",
       startDate: format(new Date(), "yyyy-MM-dd"),
@@ -81,6 +86,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
 
   const selectedProduct = form.watch("product");
   const isShared = selectedProduct in SHARED_PRODUCTS;
+  const isIndividualWithAccount = INDIVIDUAL_WITH_ACCOUNT.includes(selectedProduct);
   const maxSlots = SHARED_PRODUCTS[selectedProduct] || 1;
 
   const onSubmit = async (data: FormValues) => {
@@ -104,9 +110,10 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       await createMutation.mutateAsync({
         data: {
           product: data.product,
-          gmail: isShared ? data.gmail : "",
+          gmail: (isShared || isIndividualWithAccount) ? (data.gmail || "") : "",
           profileName: isShared ? (data.profileName || "") : "",
           deviceName: data.deviceName || "",
+          accountPassword: data.accountPassword || "",
           customerName: data.customerName,
           whatsappNumber: data.whatsappNumber,
           startDate: data.startDate,
@@ -169,6 +176,19 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             />
             <FormField
               control={form.control}
+              name="accountPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Password</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Master password for this account" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
               name="profileName"
               render={({ field }) => (
                 <FormItem>
@@ -181,6 +201,68 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               )}
             />
           </>
+        )}
+
+        {isIndividualWithAccount && (
+          <>
+            <FormField
+              control={form.control}
+              name="gmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Email</FormLabel>
+                  <FormControl>
+                    <Input placeholder="user@email.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="accountPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Password</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Password for this account" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </>
+        )}
+
+        {!isShared && !isIndividualWithAccount && (
+          <div className="grid grid-cols-2 gap-4">
+            <FormField
+              control={form.control}
+              name="gmail"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Email (optional)</FormLabel>
+                  <FormControl>
+                    <Input placeholder="user@email.com" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="accountPassword"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Account Password (optional)</FormLabel>
+                  <FormControl>
+                    <Input placeholder="Password" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </div>
         )}
 
         <div className="grid grid-cols-2 gap-4">
