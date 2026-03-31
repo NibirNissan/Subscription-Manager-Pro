@@ -1,5 +1,6 @@
 {
   "version": 2,
+  "buildCommand": "pnpm --filter @workspace/api-server run build",
   "builds": [
     {
       "src": "artifacts/api-server/dist/index.mjs",
