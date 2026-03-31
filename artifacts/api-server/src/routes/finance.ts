@@ -39,7 +39,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     revenueByMonth[mk] = 0;
   }
 
-  const formatted = records.map((r) => {
+  const formatted = records.map((r: any) => {
     totalRevenue += r.price;
     if (new Date(r.date) >= startOfMonth) monthlyRevenue += r.price;
 
@@ -61,7 +61,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     };
   });
 
-  const formattedExpenses = expenses.map((e) => {
+  const formattedExpenses = expenses.map((e: any) => {
     totalExpenses += e.amount;
     if (new Date(e.date) >= startOfMonth) monthlyExpenses += e.amount;
     return {

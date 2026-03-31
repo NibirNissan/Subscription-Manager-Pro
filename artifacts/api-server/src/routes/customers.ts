@@ -20,7 +20,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     subsByNumber[sub.whatsappNumber].push(sub);
   }
 
-  const result = customers.map((c) => {
+  const result = customers.map((c: any) => {
     const customerSubs = subsByNumber[c.whatsappNumber] || [];
     let computedStatus = "expired";
     for (const sub of customerSubs) {
