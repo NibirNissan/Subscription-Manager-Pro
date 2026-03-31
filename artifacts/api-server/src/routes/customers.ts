@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import mongoose from "mongoose";
 import { Customer } from "../models/Customer";
 import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
@@ -47,6 +48,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
 
 router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
   const customer = await Customer.findByIdAndDelete(id);
   if (!customer) { res.status(404).json({ error: "Customer not found" }); return; }
   res.json({ message: "Customer deleted successfully" });

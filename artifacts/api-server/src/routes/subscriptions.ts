@@ -1,10 +1,15 @@
 import { Router, type IRouter } from "express";
+import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
 import { FinanceRecord } from "../models/FinanceRecord";
 import { Customer } from "../models/Customer";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
+
+function isValidId(id: string): boolean {
+  return mongoose.Types.ObjectId.isValid(id);
+}
 
 const SHARED_PRODUCTS: Record<string, number> = {
   "Netflix": 5,
@@ -190,6 +195,7 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
 
 router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
 
@@ -234,6 +240,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
 
 router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const sub = await Subscription.findByIdAndDelete(id);
   if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -248,6 +255,7 @@ router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void>
 
 router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { price, durationMonths } = req.body;
   if (price === undefined || price === null) { res.status(400).json({ error: "Price is required for renewal" }); return; }
@@ -285,6 +293,7 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
 
 router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { days } = req.body;
   if (!days || days <= 0) { res.status(400).json({ error: "Days must be a positive number" }); return; }
@@ -309,6 +318,7 @@ router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req
 
 router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { newGmail, newProfileName } = req.body;
   if (!newGmail) { res.status(400).json({ error: "New Gmail account is required" }); return; }

@@ -10,9 +10,9 @@ A full-stack subscription business management web app for managing family accoun
 - **Node.js version**: 24
 - **Package manager**: pnpm
 - **TypeScript version**: 5.9
-- **API framework**: Express 5 with Bearer token auth (in-memory token store)
-- **Database**: PostgreSQL + Drizzle ORM
-- **Validation**: Zod (`zod/v4`), `drizzle-zod`
+- **API framework**: Express 5 with Bearer token auth (MongoDB-backed sessions)
+- **Database**: MongoDB Atlas + Mongoose (connected via `MONGO_URI` env var)
+- **Validation**: Zod (`zod/v4`)
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
 - **Frontend**: React + Vite + Tailwind CSS + shadcn/ui
@@ -29,8 +29,7 @@ artifacts-monorepo/
 ├── lib/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
-│   ├── api-zod/            # Generated Zod schemas from OpenAPI
-│   └── db/                 # Drizzle ORM schema + DB connection
+│   └── api-zod/            # Generated Zod schemas from OpenAPI
 ├── scripts/
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
@@ -77,14 +76,18 @@ artifacts-monorepo/
 20. **Admin**: Full access to all pages
 21. **Employee**: Dashboard + add subscriptions only
 
-## Database Schema
+## Database (MongoDB)
 
-- `users` — Login accounts with role (admin/employee)
-- `subscriptions` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths, accountPassword
-- `finance_records` — Sales log with product field for every transaction
-- `expenses` — Cost/expense tracking (ad costs, account buying, tools, etc.)
-- `customers` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
-- `sessions` — Database-backed auth token storage (persists across server restarts/autoscale)
+Models in `artifacts/api-server/src/models/`:
+- `User` — Login accounts with role (admin/employee)
+- `Subscription` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths, accountPassword
+- `FinanceRecord` — Sales log with product field for every transaction
+- `Expense` — Cost/expense tracking (ad costs, account buying, tools, etc.)
+- `Customer` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
+- `Session` — Database-backed auth token storage (persists across server restarts/autoscale)
+
+Connection: `artifacts/api-server/src/models/db.ts` — uses `process.env.MONGO_URI` with TLS enabled
+IDs: MongoDB ObjectId strings (not numeric)
 
 ## Theme
 - **Primary color**: Purple-rose `#BA5370` (`hsl(343, 43%, 53%)`) with white foreground

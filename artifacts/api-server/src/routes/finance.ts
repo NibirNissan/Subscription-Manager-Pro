@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import mongoose from "mongoose";
 import { FinanceRecord } from "../models/FinanceRecord";
 import { Expense } from "../models/Expense";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
@@ -116,6 +117,7 @@ router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Pr
 
 router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid record id" }); return; }
   const record = await FinanceRecord.findByIdAndDelete(id);
   if (!record) { res.status(404).json({ error: "Finance record not found" }); return; }
   res.json({ message: "Finance record deleted successfully" });
@@ -123,6 +125,7 @@ router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res
 
 router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const id = req.params.id;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid expense id" }); return; }
   const expense = await Expense.findByIdAndDelete(id);
   if (!expense) { res.status(404).json({ error: "Expense not found" }); return; }
   res.json({ message: "Expense deleted successfully" });
