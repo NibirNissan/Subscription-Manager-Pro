@@ -4,6 +4,7 @@ import { useAuth, clearAuthToken } from "@/lib/auth";
 import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
+import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
 interface LayoutProps {
   children: ReactNode;
@@ -49,12 +50,10 @@ export function Layout({ children }: LayoutProps) {
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800/50">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 bg-gradient-primary rounded-lg flex items-center justify-center shadow-lg shadow-indigo-500/20">
-              <span className="font-bold text-white text-sm">SP</span>
-            </div>
+          <Link href="/" className="flex items-center gap-2.5">
+            <img src={logoImg} alt="The Subspot Pro" className="w-9 h-9 rounded-lg object-contain" />
             <span className="text-lg font-bold text-white tracking-tight">Subspot Pro</span>
-          </div>
+          </Link>
           <Button
             variant="ghost"
             size="icon"
@@ -91,6 +90,10 @@ export function Layout({ children }: LayoutProps) {
             </Button>
           </div>
         </div>
+
+        <div className="px-4 py-3 border-t border-slate-800/30 text-center">
+          <p className="text-[10px] text-slate-600 leading-relaxed">&copy; 2026 The Subspot Pro | Powered by Nibir Nissan</p>
+        </div>
       </aside>
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -103,12 +106,10 @@ export function Layout({ children }: LayoutProps) {
           >
             <Menu size={20} />
           </Button>
-          <div className="flex items-center gap-2 ml-3">
-            <div className="w-7 h-7 bg-gradient-primary rounded-lg flex items-center justify-center shadow-md shadow-indigo-500/20">
-              <span className="font-bold text-white text-xs">SP</span>
-            </div>
+          <Link href="/" className="flex items-center gap-2 ml-3">
+            <img src={logoImg} alt="The Subspot Pro" className="w-7 h-7 rounded-lg object-contain" />
             <span className="font-semibold text-white">Subspot Pro</span>
-          </div>
+          </Link>
         </header>
 
         <main className="flex-1 overflow-y-auto">

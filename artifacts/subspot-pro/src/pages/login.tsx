@@ -15,6 +15,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { setAuthToken } from "@/lib/auth";
+import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -62,9 +63,7 @@ export default function Login() {
 
       <div className="w-full max-w-md relative z-10">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 bg-gradient-primary rounded-2xl flex items-center justify-center mb-4 shadow-xl shadow-indigo-500/30">
-            <span className="font-extrabold text-white text-2xl tracking-tight">SP</span>
-          </div>
+          <img src={logoImg} alt="The Subspot Pro" className="w-20 h-20 rounded-2xl object-contain mb-4 shadow-xl shadow-indigo-500/20" />
           <h1 className="text-3xl font-bold tracking-tight text-white">The Subspot Pro</h1>
           <p className="text-slate-400 mt-2">Sign in to your account</p>
         </div>
@@ -110,8 +109,9 @@ export default function Login() {
               </Button>
             </form>
           </Form>
-
         </div>
+
+        <p className="text-center text-[11px] text-slate-600 mt-8">&copy; 2026 The Subspot Pro | Powered by Nibir Nissan</p>
       </div>
     </div>
   );
