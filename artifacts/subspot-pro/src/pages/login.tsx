@@ -111,10 +111,6 @@ export default function Login() {
             </form>
           </Form>
 
-          <div className="mt-8 pt-6 border-t border-slate-700/40 text-center text-sm text-slate-500">
-            <p>Admin: admin / admin</p>
-            <p>Employee: emp / emp</p>
-          </div>
         </div>
       </div>
     </div>
