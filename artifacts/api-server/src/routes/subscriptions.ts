@@ -392,4 +392,107 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
   res.json(formatSubscription(sub));
 });
 
+router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
+
+  const { rows } = req.body;
+
+  if (!Array.isArray(rows) || rows.length === 0) {
+    res.status(400).json({ error: "No rows provided" });
+    return;
+  }
+
+  const succeeded: number[] = [];
+  const failed: Array<{ row: number; reason: string }> = [];
+
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    try {
+      const whatsappNumber = (row.whatsappNumber || row.whatsapp_number || row.phone || "").toString().trim();
+      const customerName = (row.customerName || row.customer_name || row.name || "").toString().trim();
+      const product = (row.product || row.productName || row.product_name || "Netflix").toString().trim();
+      const gmail = (row.gmail || row.accountEmail || row.account_email || row.email || "").toString().trim();
+      const profileName = (row.profileName || row.profile_name || row.profile || "").toString().trim();
+      const deviceName = (row.deviceName || row.device_name || row.device || "").toString().trim();
+      const accountPassword = (row.accountPassword || row.account_password || row.password || "").toString().trim();
+      const priceRaw = parseFloat(row.price || row.amount || "0");
+      const price = isNaN(priceRaw) ? 0 : priceRaw;
+      const durationMonths = parseInt(row.durationMonths || row.duration_months || row.duration || "1") || 1;
+
+      if (!whatsappNumber || whatsappNumber.length < 6) {
+        failed.push({ row: i + 1, reason: "Missing or invalid whatsappNumber" });
+        continue;
+      }
+      if (!product) {
+        failed.push({ row: i + 1, reason: "Missing product" });
+        continue;
+      }
+      if (!customerName) {
+        failed.push({ row: i + 1, reason: "Missing customerName" });
+        continue;
+      }
+
+      let startDate: Date;
+      let expiryDate: Date;
+
+      if (row.startDate || row.start_date) {
+        startDate = new Date(row.startDate || row.start_date);
+        if (isNaN(startDate.getTime())) startDate = new Date();
+      } else {
+        startDate = new Date();
+      }
+
+      if (row.expiryDate || row.expiry_date || row.expiry) {
+        expiryDate = new Date(row.expiryDate || row.expiry_date || row.expiry);
+        if (isNaN(expiryDate.getTime())) {
+          expiryDate = new Date(startDate);
+          expiryDate.setDate(expiryDate.getDate() + durationMonths * 30);
+        }
+      } else {
+        expiryDate = new Date(startDate);
+        expiryDate.setDate(expiryDate.getDate() + durationMonths * 30);
+      }
+
+      await Sub.create({
+        product,
+        gmail,
+        profileName,
+        deviceName,
+        accountPassword,
+        customerName,
+        whatsappNumber,
+        startDate,
+        expiryDate,
+        durationMonths,
+        price,
+      });
+
+      await Finance.create({
+        customerName,
+        gmail,
+        profileName,
+        product,
+        price,
+        type: "new",
+        date: startDate,
+      });
+
+      await upsertCustomer(db, whatsappNumber, customerName, product);
+
+      succeeded.push(i + 1);
+    } catch (err: any) {
+      failed.push({ row: i + 1, reason: err?.message || "Unknown error" });
+    }
+  }
+
+  res.json({
+    total: rows.length,
+    succeeded: succeeded.length,
+    failed: failed.length,
+    errors: failed,
+  });
+});
+
 export default router;

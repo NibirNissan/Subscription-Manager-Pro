@@ -148,3 +148,4 @@ IDs: MongoDB ObjectId strings (not numeric)
 - `GET /api/customers` — Customer list with purchaseCount, lastProduct (admin only)
 - `DELETE /api/customers/:id` — Delete customer (admin only)
 - `GET /api/dashboard/summary` — Stats with productCounts breakdown
+- `POST /api/subscriptions/bulk-import` — Bulk CSV import (admin only); accepts `{ rows: [] }`, returns `{ total, succeeded, failed, errors }`

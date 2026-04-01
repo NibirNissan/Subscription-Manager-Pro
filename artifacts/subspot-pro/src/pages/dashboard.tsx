@@ -1,6 +1,7 @@
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
+import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -13,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -47,6 +48,7 @@ function exportCSV(records: any[], filename: string) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -343,6 +345,15 @@ export default function Dashboard() {
               >
                 {portalLinkCopied ? <Check size={16} className="text-emerald-400" /> : <Link2 size={16} />}
                 {portalLinkCopied ? "Copied!" : "Copy Portal Link"}
+              </Button>
+            )}
+            {user.role === "admin" && (
+              <Button
+                variant="outline"
+                className="gap-2 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:border-emerald-400/60 w-full sm:w-auto"
+                onClick={() => setLocation("/admin/import")}
+              >
+                <Upload size={16} /> Import CSV
               </Button>
             )}
             <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
