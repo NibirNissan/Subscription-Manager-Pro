@@ -9,6 +9,7 @@ import {
   Clock, Loader2, ShoppingBag, MessageCircle, Zap, Flame,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
+import { PWAInstallBanner } from "@/components/pwa-install-banner";
 
 interface SubResult {
   product: string;
@@ -458,6 +459,8 @@ export default function CustomerPortal() {
           &copy; 2026 The Subspot Pro | Powered by Nibir Nissan
         </p>
       </main>
+
+      <PWAInstallBanner />
 
       {/* Floating WhatsApp Support Button */}
       <a

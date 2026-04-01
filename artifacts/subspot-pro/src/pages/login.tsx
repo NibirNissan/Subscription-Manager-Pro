@@ -18,6 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { setAuthToken } from "@/lib/auth";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { ArrowLeft, Loader2, Phone, ShieldCheck } from "lucide-react";
+import { PWAInstallBanner } from "@/components/pwa-install-banner";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -194,6 +195,8 @@ export default function Login() {
 
         <p className="text-center text-[11px] text-slate-600 mt-8">&copy; 2026 The Subspot Pro | Powered by Nibir Nissan</p>
       </div>
+
+      <PWAInstallBanner />
     </div>
   );
 }
