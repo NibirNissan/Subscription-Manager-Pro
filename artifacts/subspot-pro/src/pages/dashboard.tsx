@@ -500,9 +500,21 @@ export default function Dashboard() {
                               <Pencil size={14} />
                             </Button>
                           )}
-                          <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="font-mono">
-                            {account.usedSlots}/{account.totalSlots}
-                          </Badge>
+                          {isSharedProduct ? (
+                            <Badge
+                              className={`font-mono text-xs px-2 py-0.5 border ${
+                                isFull
+                                  ? "bg-red-500/15 text-red-400 border-red-500/40"
+                                  : "bg-indigo-500/15 text-indigo-400 border-indigo-500/40"
+                              }`}
+                            >
+                              {account.usedSlots}/{account.totalSlots} {isFull ? "Full" : "Available"}
+                            </Badge>
+                          ) : (
+                            <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="font-mono">
+                              {account.usedSlots}/{account.totalSlots}
+                            </Badge>
+                          )}
                         </div>
                       </div>
                     </CardHeader>
