@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import {
   LogOut, ShieldCheck, Tag, Sparkles, AlertCircle,
-  Clock, Loader2, ShoppingBag, MessageCircle, Zap, Flame,
+  Clock, Loader2, ShoppingBag, MessageCircle, Zap, Flame, RefreshCw,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { PWAInstallBanner } from "@/components/pwa-install-banner";
@@ -15,6 +15,8 @@ interface SubResult {
   product: string;
   profileName: string;
   customerName: string;
+  gmail: string;
+  deviceName: string;
   startDate: string;
   expiryDate: string;
   daysLeft: number;
@@ -45,6 +47,21 @@ function getApiBase() {
 function buildWhatsAppUrl(productName: string, price: number): string {
   const msg = `Hello Bhai, I am interested in buying ${productName} for ৳${price}. Please guide me with the payment.`;
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
+}
+
+function buildRenewUrl(sub: SubResult): string {
+  const lines = [
+    "Hello The Subspot Pro, I want to renew my subscription.",
+    "",
+    "Details:",
+    `- Product: ${sub.product}`,
+    sub.profileName ? `- Profile: ${sub.profileName}` : null,
+    sub.gmail ? `- Account/Gmail: ${sub.gmail}` : null,
+    sub.deviceName ? `- Device: ${sub.deviceName}` : null,
+    "",
+    "Please provide payment instructions.",
+  ].filter((l) => l !== null).join("\n");
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(lines)}`;
 }
 
 interface ServiceBrand {
@@ -266,7 +283,7 @@ export default function CustomerPortal() {
                     {getDaysLeftBadge(sub.daysLeft)}
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
                     <div>
                       <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
                       <p className="text-sm text-slate-300">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
@@ -293,6 +310,29 @@ export default function CustomerPortal() {
                         )}
                       </div>
                     </div>
+                  </div>
+
+                  {/* Renew button */}
+                  <div className="pt-3 border-t border-slate-800/60">
+                    <a
+                      href={buildRenewUrl(sub)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block"
+                    >
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className={`w-full gap-2 font-semibold text-xs transition-all duration-200 ${
+                          sub.isExpired
+                            ? "border-red-500/40 text-red-400 hover:bg-red-500/10 hover:border-red-400/60"
+                            : "border-amber-500/35 text-amber-400 hover:bg-amber-500/10 hover:border-amber-400/55"
+                        }`}
+                      >
+                        <RefreshCw size={13} />
+                        {sub.isExpired ? "Renew Subscription" : "Renew Now"}
+                      </Button>
+                    </a>
                   </div>
                 </CardContent>
               </Card>

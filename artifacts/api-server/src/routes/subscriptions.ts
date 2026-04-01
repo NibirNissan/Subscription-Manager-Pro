@@ -98,6 +98,8 @@ router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
       product: sub.product || "Netflix",
       profileName: sub.profileName || "",
       customerName: sub.customerName,
+      gmail: sub.gmail || "",
+      deviceName: sub.deviceName || "",
       startDate: new Date(sub.startDate).toISOString(),
       expiryDate: expiryDate.toISOString(),
       daysLeft,
