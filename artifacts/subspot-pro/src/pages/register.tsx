@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, Building2, Database, User, Phone, Lock, Users } from "lucide-react";
+import { Loader2, Building2, Database, User, Phone, Lock, Users, Mail } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { setAuthToken } from "@/lib/auth";
 
@@ -20,6 +20,7 @@ export default function Register() {
   const [form, setForm] = useState({
     username: "",
     password: "",
+    email: "",
     displayName: "",
     businessName: "",
     phone: "",
@@ -43,6 +44,7 @@ export default function Register() {
         body: JSON.stringify({
           username: form.username,
           password: form.password,
+          email: form.email.trim().toLowerCase(),
           displayName: form.displayName || form.businessName,
           businessName: form.businessName,
           phone: form.phone,
@@ -84,6 +86,16 @@ export default function Register() {
             )}
 
             <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <Label className="text-slate-300 text-xs uppercase tracking-wider mb-1.5 block">
+                  <Mail size={12} className="inline mr-1.5" />Email Address *
+                </Label>
+                <Input type="email" value={form.email} onChange={(e) => update("email", e.target.value)}
+                  placeholder="your@email.com" required
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 focus:border-indigo-500" />
+                <p className="text-slate-500 text-xs mt-1">Used for password recovery</p>
+              </div>
+
               <div>
                 <Label className="text-slate-300 text-xs uppercase tracking-wider mb-1.5 block">
                   <User size={12} className="inline mr-1.5" />Username

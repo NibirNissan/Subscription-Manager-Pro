@@ -18765,14 +18765,14 @@ var require_etag = __commonJS({
   "../../node_modules/.pnpm/etag@1.8.1/node_modules/etag/index.js"(exports, module) {
     "use strict";
     module.exports = etag;
-    var crypto3 = __require("crypto");
+    var crypto4 = __require("crypto");
     var Stats = __require("fs").Stats;
     var toString = Object.prototype.toString;
     function entitytag(entity) {
       if (entity.length === 0) {
         return '"0-2jmj7l5rSw0yVb/vlWAYkK/YBwk"';
       }
-      var hash = crypto3.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
+      var hash = crypto4.createHash("sha1").update(entity, "utf8").digest("base64").substring(0, 27);
       var len = typeof entity === "string" ? Buffer.byteLength(entity, "utf8") : entity.length;
       return '"' + len.toString(16) + "-" + hash + '"';
     }
@@ -22187,17 +22187,17 @@ var require_content_disposition = __commonJS({
 // ../../node_modules/.pnpm/cookie-signature@1.2.2/node_modules/cookie-signature/index.js
 var require_cookie_signature = __commonJS({
   "../../node_modules/.pnpm/cookie-signature@1.2.2/node_modules/cookie-signature/index.js"(exports) {
-    var crypto3 = __require("crypto");
+    var crypto4 = __require("crypto");
     exports.sign = function(val, secret) {
       if ("string" != typeof val) throw new TypeError("Cookie value must be provided as a string.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
-      return val + "." + crypto3.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
+      return val + "." + crypto4.createHmac("sha256", secret).update(val).digest("base64").replace(/\=+$/, "");
     };
     exports.unsign = function(input, secret) {
       if ("string" != typeof input) throw new TypeError("Signed cookie string must be provided.");
       if (null == secret) throw new TypeError("Secret key must be provided.");
       var tentativeValue = input.slice(0, input.lastIndexOf(".")), expectedInput = exports.sign(tentativeValue, secret), expectedBuffer = Buffer.from(expectedInput), inputBuffer = Buffer.from(input);
-      return expectedBuffer.length === inputBuffer.length && crypto3.timingSafeEqual(expectedBuffer, inputBuffer) ? tentativeValue : false;
+      return expectedBuffer.length === inputBuffer.length && crypto4.timingSafeEqual(expectedBuffer, inputBuffer) ? tentativeValue : false;
     };
   }
 });
@@ -28576,8 +28576,8 @@ var require_bson = __commonJS({
       return crypto.getRandomValues(nodeJsByteUtils.allocate(byteLength));
     }
     var nodejsRandomBytes = (() => {
-      const { crypto: crypto3 } = globalThis;
-      if (crypto3 != null && typeof crypto3.getRandomValues === "function") {
+      const { crypto: crypto4 } = globalThis;
+      if (crypto4 != null && typeof crypto4.getRandomValues === "function") {
         return nodejsSecureRandomBytes;
       } else {
         return nodejsMathRandomBytes;
@@ -28682,10 +28682,10 @@ var require_bson = __commonJS({
       return webByteUtils.fromNumberArray(Array.from({ length: byteLength }, () => Math.floor(Math.random() * 256)));
     }
     var webRandomBytes = (() => {
-      const { crypto: crypto3 } = globalThis;
-      if (crypto3 != null && typeof crypto3.getRandomValues === "function") {
+      const { crypto: crypto4 } = globalThis;
+      if (crypto4 != null && typeof crypto4.getRandomValues === "function") {
         return (byteLength) => {
-          return crypto3.getRandomValues(webByteUtils.allocate(byteLength));
+          return crypto4.getRandomValues(webByteUtils.allocate(byteLength));
         };
       } else {
         if (isReactNative()) {
@@ -34490,7 +34490,7 @@ var require_utils4 = __commonJS({
     exports.decorateDecryptionResult = decorateDecryptionResult;
     exports.addAbortListener = addAbortListener;
     exports.abortable = abortable;
-    var crypto3 = __require("crypto");
+    var crypto4 = __require("crypto");
     var fs_1 = __require("fs");
     var http = __require("http");
     var process2 = __require("process");
@@ -34650,7 +34650,7 @@ var require_utils4 = __commonJS({
       }
     }
     function uuidV4() {
-      const result = crypto3.randomBytes(16);
+      const result = crypto4.randomBytes(16);
       result[6] = result[6] & 15 | 64;
       result[8] = result[8] & 63 | 128;
       return result;
@@ -35202,7 +35202,7 @@ var require_utils4 = __commonJS({
     }
     var randomBytes = (size) => {
       return new Promise((resolve, reject) => {
-        crypto3.randomBytes(size, (error, buf) => {
+        crypto4.randomBytes(size, (error, buf) => {
           if (error)
             return reject(error);
           resolve(buf);
@@ -56817,7 +56817,7 @@ var require_scram = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.ScramSHA256 = exports.ScramSHA1 = void 0;
     var saslprep_1 = require_node2();
-    var crypto3 = __require("crypto");
+    var crypto4 = __require("crypto");
     var bson_1 = require_bson2();
     var error_1 = require_error();
     var utils_1 = require_utils4();
@@ -56970,9 +56970,9 @@ var require_scram = __commonJS({
       }
       let md5;
       try {
-        md5 = crypto3.createHash("md5");
+        md5 = crypto4.createHash("md5");
       } catch (err) {
-        if (crypto3.getFips()) {
+        if (crypto4.getFips()) {
           throw new Error("Auth mechanism SCRAM-SHA-1 is not supported in FIPS mode");
         }
         throw err;
@@ -56995,10 +56995,10 @@ var require_scram = __commonJS({
       return Buffer.from(res).toString("base64");
     }
     function H(method, text) {
-      return crypto3.createHash(method).update(text).digest();
+      return crypto4.createHash(method).update(text).digest();
     }
     function HMAC(method, key, text) {
-      return crypto3.createHmac(method, key).update(text).digest();
+      return crypto4.createHmac(method, key).update(text).digest();
     }
     var _hiCache = {};
     var _hiCacheCount = 0;
@@ -57015,7 +57015,7 @@ var require_scram = __commonJS({
       if (_hiCache[key] != null) {
         return _hiCache[key];
       }
-      const saltedData = crypto3.pbkdf2Sync(data, salt, iterations, hiLengthMap[cryptoMethod], cryptoMethod);
+      const saltedData = crypto4.pbkdf2Sync(data, salt, iterations, hiLengthMap[cryptoMethod], cryptoMethod);
       if (_hiCacheCount >= 200) {
         _hiCachePurge();
       }
@@ -57027,8 +57027,8 @@ var require_scram = __commonJS({
       if (lhs.length !== rhs.length) {
         return false;
       }
-      if (typeof crypto3.timingSafeEqual === "function") {
-        return crypto3.timingSafeEqual(lhs, rhs);
+      if (typeof crypto4.timingSafeEqual === "function") {
+        return crypto4.timingSafeEqual(lhs, rhs);
       }
       let result = 0;
       for (let i = 0; i < lhs.length; i++) {
@@ -93207,12 +93207,14 @@ var health_default = router;
 
 // src/routes/auth.ts
 var import_express2 = __toESM(require_express2(), 1);
+import crypto3 from "crypto";
 
 // src/models/Seller.ts
 var import_mongoose = __toESM(require_mongoose2(), 1);
 var sellerSchema = new import_mongoose.default.Schema({
   username: { type: String, required: true, unique: true },
   password: { type: String, required: true },
+  email: { type: String, default: "" },
   displayName: { type: String, required: true },
   businessName: { type: String, required: true },
   phone: { type: String, default: "" },
@@ -93220,6 +93222,9 @@ var sellerSchema = new import_mongoose.default.Schema({
   estimatedCustomers: { type: Number, default: 0 },
   tenantMongoUri: { type: String, required: true },
   isSuperAdmin: { type: Boolean, default: false },
+  otpCode: { type: String, default: "" },
+  otpExpiry: { type: Date, default: null },
+  otpUsed: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -93356,6 +93361,54 @@ function getProductModel(conn) {
   return conn.models["Product"] || conn.model("Product", productSchema);
 }
 
+// src/lib/mailer.ts
+import nodemailer from "nodemailer";
+function getTransporter() {
+  const email = process.env.SMTP_EMAIL;
+  const password = process.env.SMTP_PASSWORD;
+  if (!email || !password) {
+    throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
+  }
+  return nodemailer.createTransport({
+    service: "gmail",
+    auth: { user: email, pass: password }
+  });
+}
+async function sendOtpEmail(to, otp, businessName) {
+  const transporter = getTransporter();
+  const from = process.env.SMTP_EMAIL;
+  const subject = "Your Password Reset OTP \u2013 The Subspot Pro";
+  const html = `
+    <div style="font-family: 'Segoe UI', Arial, sans-serif; background: #0B0F1A; color: #e2e8f0; padding: 40px 20px; max-width: 480px; margin: 0 auto; border-radius: 16px;">
+      <div style="text-align: center; margin-bottom: 32px;">
+        <h1 style="color: #6366f1; font-size: 24px; margin: 0 0 4px;">The Subspot Pro</h1>
+        <p style="color: #64748b; font-size: 13px; margin: 0;">Password Reset Request</p>
+      </div>
+
+      <p style="color: #94a3b8; font-size: 15px; line-height: 1.6;">
+        Hi${businessName ? ` <strong style="color: #e2e8f0;">${businessName}</strong>` : ""},<br/>
+        We received a request to reset your password. Use the OTP below to continue.
+      </p>
+
+      <div style="background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 32px; text-align: center; margin: 28px 0;">
+        <p style="color: #64748b; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; margin: 0 0 12px;">Your One-Time Password</p>
+        <div style="font-size: 42px; font-weight: 800; letter-spacing: 16px; color: #6366f1; font-family: 'Courier New', monospace;">${otp}</div>
+        <p style="color: #64748b; font-size: 12px; margin: 16px 0 0;">Expires in <strong style="color: #f59e0b;">10 minutes</strong></p>
+      </div>
+
+      <p style="color: #64748b; font-size: 13px; line-height: 1.6;">
+        If you did not request a password reset, please ignore this email. Your account is safe.
+      </p>
+
+      <hr style="border: none; border-top: 1px solid #1e293b; margin: 28px 0;" />
+      <p style="color: #475569; font-size: 11px; text-align: center; margin: 0;">
+        &copy; ${(/* @__PURE__ */ new Date()).getFullYear()} The Subspot Pro &nbsp;|&nbsp; Powered by Nibir Nissan
+      </p>
+    </div>
+  `;
+  await transporter.sendMail({ from, to, subject, html });
+}
+
 // src/routes/auth.ts
 var router2 = (0, import_express2.Router)();
 router2.post("/auth/login", async (req, res) => {
@@ -93405,7 +93458,7 @@ router2.post("/auth/login", async (req, res) => {
   res.status(401).json({ error: "Invalid username or password" });
 });
 router2.post("/auth/register", async (req, res) => {
-  const { username, password, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
+  const { username, password, email, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
   if (!username || !password || !businessName || !tenantMongoUri) {
     res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
     return;
@@ -93424,6 +93477,7 @@ router2.post("/auth/register", async (req, res) => {
   const seller = await Seller.create({
     username,
     password,
+    email: email || "",
     displayName: displayName || businessName,
     businessName,
     phone: phone || "",
@@ -93443,6 +93497,89 @@ router2.post("/auth/register", async (req, res) => {
     token,
     message: "Registration successful"
   });
+});
+router2.post("/auth/forgot-password", async (req, res) => {
+  const { email } = req.body;
+  if (!email) {
+    res.status(400).json({ error: "Email is required." });
+    return;
+  }
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) {
+    res.status(404).json({ error: "No account found with this email address." });
+    return;
+  }
+  const otp = Math.floor(1e5 + Math.random() * 9e5).toString();
+  const expiry = new Date(Date.now() + 10 * 60 * 1e3);
+  await Seller.updateOne(
+    { _id: seller._id },
+    { otpCode: otp, otpExpiry: expiry, otpUsed: false }
+  );
+  try {
+    await sendOtpEmail(email.trim().toLowerCase(), otp, seller.businessName);
+  } catch (err) {
+    console.error("Failed to send OTP email:", err);
+    res.status(500).json({ error: "Failed to send OTP email. Please verify your SMTP configuration." });
+    return;
+  }
+  res.json({ message: "OTP sent successfully." });
+});
+router2.post("/auth/verify-otp", async (req, res) => {
+  const { email, otp } = req.body;
+  if (!email || !otp) {
+    res.status(400).json({ error: "Email and OTP are required." });
+    return;
+  }
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) {
+    res.status(404).json({ error: "Account not found." });
+    return;
+  }
+  const s = seller;
+  if (!s.otpCode || s.otpUsed) {
+    res.status(400).json({ error: "OTP has already been used or does not exist." });
+    return;
+  }
+  if (/* @__PURE__ */ new Date() > new Date(s.otpExpiry)) {
+    res.status(400).json({ error: "OTP has expired. Please request a new one." });
+    return;
+  }
+  if (s.otpCode !== otp.trim()) {
+    res.status(400).json({ error: "Invalid OTP. Please double-check and try again." });
+    return;
+  }
+  const resetToken = crypto3.randomBytes(32).toString("hex");
+  await Seller.updateOne(
+    { _id: seller._id },
+    { otpUsed: true, otpCode: resetToken }
+  );
+  res.json({ message: "OTP verified.", resetToken });
+});
+router2.post("/auth/reset-password", async (req, res) => {
+  const { email, resetToken, newPassword } = req.body;
+  if (!email || !resetToken || !newPassword) {
+    res.status(400).json({ error: "Email, reset token, and new password are required." });
+    return;
+  }
+  if (newPassword.length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters." });
+    return;
+  }
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) {
+    res.status(404).json({ error: "Account not found." });
+    return;
+  }
+  const s = seller;
+  if (!s.otpUsed || s.otpCode !== resetToken) {
+    res.status(400).json({ error: "Invalid or expired reset token. Please start over." });
+    return;
+  }
+  await Seller.updateOne(
+    { _id: seller._id },
+    { password: newPassword, otpCode: "", otpExpiry: null, otpUsed: false }
+  );
+  res.json({ message: "Password reset successfully." });
 });
 router2.post("/auth/logout", async (req, res) => {
   const authHeader = req.headers.authorization;
