@@ -373,6 +373,20 @@ export default function CustomerPortal() {
           &copy; 2026 The Subspot Pro | Powered by Nibir Nissan
         </p>
       </main>
+
+      {/* Floating WhatsApp Support Button */}
+      <a
+        href={`https://wa.me/8801334241515?text=${encodeURIComponent("Hi The Subspot Pro, I need help with my current subscription.")}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        title="Chat with us on WhatsApp"
+        className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-200 hover:scale-110 active:scale-95"
+        style={{ background: "#25D366", boxShadow: "0 4px 24px 0 rgba(37,211,102,0.45)" }}
+      >
+        <svg viewBox="0 0 32 32" width="30" height="30" fill="white" xmlns="http://www.w3.org/2000/svg">
+          <path d="M16 2C8.268 2 2 8.268 2 16c0 2.478.677 4.797 1.854 6.785L2 30l7.405-1.824A13.94 13.94 0 0 0 16 30c7.732 0 14-6.268 14-14S23.732 2 16 2zm0 25.6a11.54 11.54 0 0 1-5.88-1.607l-.42-.25-4.394 1.082 1.115-4.28-.273-.44A11.558 11.558 0 0 1 4.4 16C4.4 9.593 9.593 4.4 16 4.4S27.6 9.593 27.6 16 22.407 27.6 16 27.6zm6.34-8.62c-.347-.174-2.055-1.014-2.374-1.13-.319-.115-.551-.174-.783.174-.232.347-.899 1.13-1.102 1.362-.203.231-.405.26-.752.086-.347-.174-1.465-.54-2.79-1.72-1.031-.918-1.727-2.051-1.93-2.398-.202-.347-.021-.535.152-.707.156-.156.347-.405.52-.608.174-.202.232-.347.347-.579.116-.232.058-.434-.029-.608-.087-.174-.783-1.89-1.073-2.587-.282-.678-.57-.587-.783-.597l-.666-.012a1.277 1.277 0 0 0-.926.434c-.318.347-1.217 1.189-1.217 2.9 0 1.71 1.246 3.362 1.42 3.594.174.231 2.453 3.745 5.944 5.252.831.359 1.48.573 1.986.733.834.265 1.594.228 2.194.138.669-.1 2.055-.84 2.345-1.652.29-.812.29-1.508.203-1.652-.086-.145-.318-.232-.666-.405z" />
+        </svg>
+      </a>
     </div>
   );
 }
