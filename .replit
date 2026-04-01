@@ -48,11 +48,12 @@ name = "Start application"
 author = "agent"
 
 [workflows.workflow.metadata]
-outputType = "console"
+outputType = "webview"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "echo 'Replaced by artifacts/subspot-pro: web'"
+args = "PORT=5000 BASE_PATH=/ pnpm --filter @workspace/subspot-pro run dev"
+waitForPort = 5000
 
 [agent]
 stack = "PNPM_WORKSPACE"
