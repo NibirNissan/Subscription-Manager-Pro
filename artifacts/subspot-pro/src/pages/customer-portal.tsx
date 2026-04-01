@@ -51,7 +51,7 @@ function buildWhatsAppUrl(productName: string, price: number): string {
 
 function buildRenewUrl(sub: SubResult): string {
   const lines = [
-    "Hello The Subspot Pro, I want to renew my subscription.",
+    "Hello Bhai, I want to renew my subscription.",
     "",
     "Details:",
     `- Product: ${sub.product}`,
