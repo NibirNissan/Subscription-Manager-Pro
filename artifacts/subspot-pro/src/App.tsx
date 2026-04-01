@@ -19,6 +19,9 @@ import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
 import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
+import ForgotPassword from "@/pages/forgot-password";
+import VerifyOtp from "@/pages/verify-otp";
+import ResetPassword from "@/pages/reset-password";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -30,6 +33,9 @@ function Router() {
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/register" component={Register} />
+      <Route path="/forgot-password" component={ForgotPassword} />
+      <Route path="/verify-otp" component={VerifyOtp} />
+      <Route path="/reset-password" component={ResetPassword} />
       <Route path="/check-status" component={CheckStatus} />
       <Route path="/status" component={CheckStatus} />
       <Route path="/customer-portal" component={CustomerPortal} />

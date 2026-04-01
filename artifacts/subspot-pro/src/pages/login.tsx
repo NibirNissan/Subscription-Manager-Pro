@@ -115,16 +115,25 @@ export default function Login() {
             </form>
           </Form>
 
-          <p className="text-center text-xs text-slate-600 mt-6">
-            New seller?{" "}
+          <div className="flex flex-col items-center gap-2 mt-6">
             <button
               type="button"
-              onClick={() => setLocation("/register")}
-              className="text-indigo-400 hover:text-indigo-300 font-medium"
+              onClick={() => setLocation("/forgot-password")}
+              className="text-indigo-400 hover:text-indigo-300 text-xs font-medium transition-colors"
             >
-              Create an account
+              Forgot your password?
             </button>
-          </p>
+            <p className="text-center text-xs text-slate-600">
+              New seller?{" "}
+              <button
+                type="button"
+                onClick={() => setLocation("/register")}
+                className="text-indigo-400 hover:text-indigo-300 font-medium"
+              >
+                Create an account
+              </button>
+            </p>
+          </div>
         </div>
 
         <p className="text-center text-[11px] text-slate-600 mt-8">

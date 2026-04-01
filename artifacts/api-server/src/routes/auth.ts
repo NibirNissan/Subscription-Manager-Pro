@@ -1,8 +1,10 @@
 import { Router, type IRouter } from "express";
+import crypto from "crypto";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { createToken, deleteToken, getSessionFromToken } from "../lib/tokens";
 import { getTenantConnection } from "../lib/tenantDb";
+import { sendOtpEmail } from "../lib/mailer";
 
 const router: IRouter = Router();
 
@@ -57,7 +59,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
 });
 
 router.post("/auth/register", async (req, res): Promise<void> => {
-  const { username, password, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
+  const { username, password, email, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
 
   if (!username || !password || !businessName || !tenantMongoUri) {
     res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
@@ -80,6 +82,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   const seller = await Seller.create({
     username,
     password,
+    email: email || "",
     displayName: displayName || businessName,
     businessName,
     phone: phone || "",
@@ -100,6 +103,79 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     token,
     message: "Registration successful",
   });
+});
+
+router.post("/auth/forgot-password", async (req, res): Promise<void> => {
+  const { email } = req.body;
+  if (!email) { res.status(400).json({ error: "Email is required." }); return; }
+
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) { res.status(404).json({ error: "No account found with this email address." }); return; }
+
+  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const expiry = new Date(Date.now() + 10 * 60 * 1000);
+
+  await Seller.updateOne(
+    { _id: seller._id },
+    { otpCode: otp, otpExpiry: expiry, otpUsed: false }
+  );
+
+  try {
+    await sendOtpEmail(email.trim().toLowerCase(), otp, (seller as any).businessName);
+  } catch (err) {
+    console.error("Failed to send OTP email:", err);
+    res.status(500).json({ error: "Failed to send OTP email. Please verify your SMTP configuration." });
+    return;
+  }
+
+  res.json({ message: "OTP sent successfully." });
+});
+
+router.post("/auth/verify-otp", async (req, res): Promise<void> => {
+  const { email, otp } = req.body;
+  if (!email || !otp) { res.status(400).json({ error: "Email and OTP are required." }); return; }
+
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) { res.status(404).json({ error: "Account not found." }); return; }
+
+  const s = seller as any;
+
+  if (!s.otpCode || s.otpUsed) { res.status(400).json({ error: "OTP has already been used or does not exist." }); return; }
+  if (new Date() > new Date(s.otpExpiry)) { res.status(400).json({ error: "OTP has expired. Please request a new one." }); return; }
+  if (s.otpCode !== otp.trim()) { res.status(400).json({ error: "Invalid OTP. Please double-check and try again." }); return; }
+
+  const resetToken = crypto.randomBytes(32).toString("hex");
+  await Seller.updateOne(
+    { _id: seller._id },
+    { otpUsed: true, otpCode: resetToken }
+  );
+
+  res.json({ message: "OTP verified.", resetToken });
+});
+
+router.post("/auth/reset-password", async (req, res): Promise<void> => {
+  const { email, resetToken, newPassword } = req.body;
+  if (!email || !resetToken || !newPassword) {
+    res.status(400).json({ error: "Email, reset token, and new password are required." });
+    return;
+  }
+  if (newPassword.length < 6) { res.status(400).json({ error: "Password must be at least 6 characters." }); return; }
+
+  const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
+  if (!seller) { res.status(404).json({ error: "Account not found." }); return; }
+
+  const s = seller as any;
+  if (!s.otpUsed || s.otpCode !== resetToken) {
+    res.status(400).json({ error: "Invalid or expired reset token. Please start over." });
+    return;
+  }
+
+  await Seller.updateOne(
+    { _id: seller._id },
+    { password: newPassword, otpCode: "", otpExpiry: null, otpUsed: false }
+  );
+
+  res.json({ message: "Password reset successfully." });
 });
 
 router.post("/auth/logout", async (req, res): Promise<void> => {
