@@ -46,6 +46,60 @@ function buildWhatsAppUrl(productName: string, price: number): string {
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
 }
 
+interface ServiceBrand {
+  label: string;
+  bg: string;
+  fg: string;
+  ring: string;
+}
+
+const SERVICE_MAP: Array<{ keys: string[]; brand: ServiceBrand }> = [
+  { keys: ["netflix"], brand: { label: "N", bg: "#E50914", fg: "#fff", ring: "#E50914" } },
+  { keys: ["spotify"], brand: { label: "♪", bg: "#1DB954", fg: "#fff", ring: "#1DB954" } },
+  { keys: ["youtube", "yt premium", "youtube premium"], brand: { label: "▶", bg: "#FF0000", fg: "#fff", ring: "#FF0000" } },
+  { keys: ["disney", "disney+", "hotstar"], brand: { label: "D+", bg: "#003DA5", fg: "#fff", ring: "#003DA5" } },
+  { keys: ["amazon", "prime video", "prime"], brand: { label: "a", bg: "#00A8E0", fg: "#fff", ring: "#00A8E0" } },
+  { keys: ["canva"], brand: { label: "C", bg: "#00C4CC", fg: "#fff", ring: "#00C4CC" } },
+  { keys: ["chatgpt", "openai", "gpt"], brand: { label: "AI", bg: "#10A37F", fg: "#fff", ring: "#10A37F" } },
+  { keys: ["grammarly"], brand: { label: "G", bg: "#15C39A", fg: "#fff", ring: "#15C39A" } },
+  { keys: ["adobe", "photoshop", "illustrator", "premiere"], brand: { label: "Ai", bg: "#FF0000", fg: "#fff", ring: "#FF0000" } },
+  { keys: ["figma"], brand: { label: "Fi", bg: "#F24E1E", fg: "#fff", ring: "#F24E1E" } },
+  { keys: ["notion"], brand: { label: "N", bg: "#FFFFFF", fg: "#000", ring: "#d1d5db" } },
+  { keys: ["github", "copilot"], brand: { label: "GH", bg: "#24292F", fg: "#fff", ring: "#4B5563" } },
+  { keys: ["microsoft", "office", "ms365", "m365"], brand: { label: "MS", bg: "#D83B01", fg: "#fff", ring: "#D83B01" } },
+  { keys: ["hbo", "max"], brand: { label: "HBO", bg: "#5822A9", fg: "#fff", ring: "#5822A9" } },
+  { keys: ["hulu"], brand: { label: "Hu", bg: "#1CE783", fg: "#000", ring: "#1CE783" } },
+  { keys: ["apple", "apple tv", "apple one"], brand: { label: "TV", bg: "#000000", fg: "#fff", ring: "#4B5563" } },
+  { keys: ["google", "google one", "google drive"], brand: { label: "G", bg: "#4285F4", fg: "#fff", ring: "#4285F4" } },
+  { keys: ["telegram", "tg premium"], brand: { label: "TG", bg: "#2CA5E0", fg: "#fff", ring: "#2CA5E0" } },
+  { keys: ["nord", "nordvpn", "vpn"], brand: { label: "VPN", bg: "#4687FF", fg: "#fff", ring: "#4687FF" } },
+  { keys: ["capcut"], brand: { label: "CC", bg: "#000000", fg: "#fff", ring: "#374151" } },
+  { keys: ["envato", "elements"], brand: { label: "EE", bg: "#82B541", fg: "#fff", ring: "#82B541" } },
+  { keys: ["duolingo"], brand: { label: "Du", bg: "#58CC02", fg: "#fff", ring: "#58CC02" } },
+  { keys: ["coursera"], brand: { label: "Co", bg: "#0056D2", fg: "#fff", ring: "#0056D2" } },
+  { keys: ["udemy"], brand: { label: "Ud", bg: "#A435F0", fg: "#fff", ring: "#A435F0" } },
+  { keys: ["linkedin", "linkedin premium"], brand: { label: "in", bg: "#0077B5", fg: "#fff", ring: "#0077B5" } },
+];
+
+function getServiceBrand(productName: string): ServiceBrand {
+  const lower = productName.toLowerCase();
+  for (const { keys, brand } of SERVICE_MAP) {
+    if (keys.some((k) => lower.includes(k))) return brand;
+  }
+  const colors = ["#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
+  const idx = productName.charCodeAt(0) % colors.length;
+  return { label: productName.charAt(0).toUpperCase(), bg: colors[idx], fg: "#fff", ring: colors[idx] };
+}
+
+const AVATAR_COLORS = [
+  "#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#0EA5E9","#14B8A6",
+];
+
+function avatarColor(name: string): string {
+  if (!name) return AVATAR_COLORS[0];
+  return AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length];
+}
+
 export default function CustomerPortal() {
   const [, setLocation] = useLocation();
   const [subscriptions, setSubscriptions] = useState<SubResult[]>([]);
@@ -112,9 +166,22 @@ export default function CustomerPortal() {
           </div>
           <div className="flex items-center gap-3">
             {customerName && (
-              <span className="text-slate-400 text-sm hidden sm:inline">
-                Hi, <span className="text-white font-medium">{customerName}</span>
-              </span>
+              <div className="flex items-center gap-2">
+                {/* Profile avatar */}
+                <div
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ring-2 ring-offset-1 ring-offset-slate-900"
+                  style={{
+                    background: `linear-gradient(135deg, ${avatarColor(customerName)}, ${avatarColor(customerName)}99)`,
+                    ringColor: avatarColor(customerName),
+                    boxShadow: `0 0 10px 0 ${avatarColor(customerName)}55`,
+                  }}
+                >
+                  <span style={{ color: "#fff" }}>{customerName.charAt(0).toUpperCase()}</span>
+                </div>
+                <span className="text-slate-400 text-sm hidden sm:inline">
+                  Hi, <span className="text-white font-medium">{customerName}</span>
+                </span>
+              </div>
             )}
             <Button
               variant="outline"
@@ -169,13 +236,31 @@ export default function CustomerPortal() {
               >
                 <CardContent className="p-4 sm:p-5">
                   <div className="flex items-start justify-between gap-3 mb-4">
-                    <div className="flex items-center gap-2 flex-wrap min-w-0">
-                      <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs shrink-0">
-                        {sub.product}
-                      </Badge>
-                      {sub.profileName && (
-                        <span className="text-white font-medium text-sm truncate">{sub.profileName}</span>
-                      )}
+                    <div className="flex items-center gap-3 min-w-0">
+                      {/* Service brand icon */}
+                      {(() => {
+                        const brand = getServiceBrand(sub.product);
+                        return (
+                          <div
+                            className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 shadow-md"
+                            style={{
+                              background: brand.bg,
+                              color: brand.fg,
+                              boxShadow: `0 0 14px 0 ${brand.ring}55`,
+                              border: `1px solid ${brand.ring}44`,
+                              letterSpacing: "-0.02em",
+                            }}
+                          >
+                            {brand.label}
+                          </div>
+                        );
+                      })()}
+                      <div className="min-w-0">
+                        <p className="font-semibold text-white text-sm leading-tight truncate">{sub.product}</p>
+                        {sub.profileName && (
+                          <p className="text-slate-400 text-xs truncate mt-0.5">{sub.profileName}</p>
+                        )}
+                      </div>
                     </div>
                     {getDaysLeftBadge(sub.daysLeft)}
                   </div>
