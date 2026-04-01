@@ -26,6 +26,8 @@ export function Layout({ children }: LayoutProps) {
     window.location.href = "/login";
   };
 
+  if (!user) return null;
+
   const isSuperAdmin = (user as any).isSuperAdmin;
 
   const navItems = [
@@ -37,8 +39,6 @@ export function Layout({ children }: LayoutProps) {
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"] },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"] }] : []),
   ];
-
-  if (!user) return null;
 
   return (
     <div className="flex h-screen bg-background">
