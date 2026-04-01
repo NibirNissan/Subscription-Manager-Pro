@@ -12,6 +12,7 @@ import Customers from "@/pages/customers";
 import CheckStatus from "@/pages/check-status";
 import ManagePricing from "@/pages/manage-pricing";
 import CustomerPortal from "@/pages/customer-portal";
+import ShopManager from "@/pages/shop-manager";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -29,6 +30,7 @@ function Router() {
       <Route path="/customers" component={Customers} />
       <Route path="/manage-pricing" component={ManagePricing} />
       <Route path="/customer-portal" component={CustomerPortal} />
+      <Route path="/shop-manager" component={ShopManager} />
       <Route component={NotFound} />
     </Switch>
   );

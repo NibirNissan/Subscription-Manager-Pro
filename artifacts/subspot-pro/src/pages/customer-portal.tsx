@@ -4,7 +4,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
-import { LogOut, ShieldCheck, Tag, Sparkles, AlertCircle, Clock, Loader2 } from "lucide-react";
+import {
+  LogOut, ShieldCheck, Tag, Sparkles, AlertCircle,
+  Clock, Loader2, ShoppingBag, MessageCircle,
+} from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
 interface SubResult {
@@ -24,14 +27,30 @@ interface PriceItem {
   details: string;
 }
 
+interface ShopProduct {
+  id: string;
+  productName: string;
+  description: string;
+  price: number;
+  category: string;
+}
+
+const WHATSAPP_NUMBER = "8801334241515";
+
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+function buildWhatsAppUrl(productName: string, price: number): string {
+  const msg = `Hello Bhai, I am interested in buying ${productName} for ৳${price}. Please guide me with the payment.`;
+  return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
 }
 
 export default function CustomerPortal() {
   const [, setLocation] = useLocation();
   const [subscriptions, setSubscriptions] = useState<SubResult[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
+  const [shopProducts, setShopProducts] = useState<ShopProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [customerName, setCustomerName] = useState("");
 
@@ -50,10 +69,12 @@ export default function CustomerPortal() {
     Promise.all([
       fetch(`${base}/api/subscriptions/check-status?phone=${encodeURIComponent(phone)}`).then(r => r.json()),
       fetch(`${base}/api/pricelist`).then(r => r.json()),
+      fetch(`${base}/api/products`).then(r => r.json()),
     ])
-      .then(([subData, priceData]) => {
+      .then(([subData, priceData, productData]) => {
         if (subData.found) setSubscriptions(subData.subscriptions || []);
         setPriceList(Array.isArray(priceData) ? priceData : []);
+        setShopProducts(Array.isArray(productData) ? productData : []);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
@@ -79,10 +100,11 @@ export default function CustomerPortal() {
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
         <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-indigo-600/8 rounded-full blur-3xl" />
         <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-violet-600/6 rounded-full blur-3xl" />
+        <div className="absolute top-2/3 left-1/5 w-64 h-64 bg-emerald-600/4 rounded-full blur-3xl" />
       </div>
 
       {/* Top bar */}
-      <header className="relative z-10 border-b border-slate-800/50 bg-slate-900/70 backdrop-blur-md">
+      <header className="relative z-10 border-b border-slate-800/50 bg-slate-900/70 backdrop-blur-md sticky top-0">
         <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <img src={logoImg} alt="The Subspot Pro" className="w-8 h-8 rounded-lg object-contain" />
@@ -107,7 +129,7 @@ export default function CustomerPortal() {
       </header>
 
       {/* Main content */}
-      <main className="relative z-10 max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-8">
+      <main className="relative z-10 max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-10">
 
         {/* Welcome */}
         <div className="flex items-center gap-3">
@@ -118,7 +140,7 @@ export default function CustomerPortal() {
             <h1 className="text-lg sm:text-xl font-bold text-white">
               {customerName ? `Welcome, ${customerName}` : "My Subscriptions"}
             </h1>
-            <p className="text-slate-500 text-xs sm:text-sm">Read-only view of your active subscriptions</p>
+            <p className="text-slate-500 text-xs sm:text-sm">Your subscription portal</p>
           </div>
         </div>
 
@@ -138,7 +160,7 @@ export default function CustomerPortal() {
         ) : (
           <div className="space-y-3">
             <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold px-1">
-              {subscriptions.length} subscription{subscriptions.length !== 1 ? "s" : ""} found
+              My Active Subscriptions ({subscriptions.length})
             </p>
             {subscriptions.map((sub, i) => (
               <Card
@@ -146,7 +168,6 @@ export default function CustomerPortal() {
                 className={`border-slate-800 transition-colors ${sub.isExpired ? "border-red-500/40 bg-red-500/5" : "border-indigo-500/25 bg-indigo-500/5"}`}
               >
                 <CardContent className="p-4 sm:p-5">
-                  {/* Header row */}
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="flex items-center gap-2 flex-wrap min-w-0">
                       <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs shrink-0">
@@ -159,7 +180,6 @@ export default function CustomerPortal() {
                     {getDaysLeftBadge(sub.daysLeft)}
                   </div>
 
-                  {/* Details grid */}
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
                     <div>
                       <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
@@ -203,7 +223,7 @@ export default function CustomerPortal() {
               </div>
               <div>
                 <h2 className="text-base font-bold text-white leading-tight">Our Services & Pricing</h2>
-                <p className="text-slate-500 text-xs">Renew or upgrade your subscription</p>
+                <p className="text-slate-500 text-xs">Current plans available for subscription</p>
               </div>
             </div>
 
@@ -235,7 +255,75 @@ export default function CustomerPortal() {
           </div>
         )}
 
-        <p className="text-center text-[10px] text-slate-600 pt-4">
+        {/* Available Offers — Shop Products */}
+        {!loading && shopProducts.length > 0 && (
+          <div>
+            <div className="flex items-center gap-2.5 mb-4">
+              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center shrink-0">
+                <ShoppingBag size={15} className="text-emerald-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white leading-tight">Available Offers</h2>
+                <p className="text-slate-500 text-xs">Tap "Order via WhatsApp" to get started instantly</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {shopProducts.map((product) => (
+                <div
+                  key={product.id}
+                  className="relative rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden group hover:border-indigo-500/50 transition-all duration-300"
+                  style={{ boxShadow: "0 0 0 0 rgba(99,102,241,0)" }}
+                >
+                  {/* Glow layer */}
+                  <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/8 via-transparent to-violet-500/8 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
+                  {/* Top accent bar */}
+                  <div className="h-0.5 w-full bg-gradient-to-r from-indigo-500/60 via-violet-500/40 to-transparent" />
+
+                  <div className="relative p-5">
+                    {/* Category badge + price */}
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <Badge className="bg-slate-800 text-slate-400 border-slate-700 text-[10px] px-2">
+                        {product.category}
+                      </Badge>
+                      <div className="text-right shrink-0">
+                        <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
+                        <p className="text-xl font-bold font-mono leading-none text-white">
+                          ৳<span className="text-indigo-400">{product.price}</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Product name */}
+                    <h3 className="font-bold text-white text-sm mb-1.5 leading-snug">{product.productName}</h3>
+
+                    {/* Description */}
+                    {product.description && (
+                      <p className="text-slate-500 text-xs leading-relaxed mb-4 line-clamp-3">{product.description}</p>
+                    )}
+
+                    {/* WhatsApp Order Button */}
+                    <a
+                      href={buildWhatsAppUrl(product.productName, product.price)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <Button
+                        className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border-0 shadow-lg shadow-emerald-900/40 group-hover:shadow-emerald-700/30 transition-all font-semibold"
+                        size="sm"
+                      >
+                        <MessageCircle size={15} />
+                        Order via WhatsApp
+                      </Button>
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        <p className="text-center text-[10px] text-slate-600 pt-2">
           &copy; 2026 The Subspot Pro | Powered by Nibir Nissan
         </p>
       </main>

@@ -6,6 +6,7 @@ import financeRouter from "./finance";
 import customersRouter from "./customers";
 import dashboardRouter from "./dashboard";
 import priceListRouter from "./pricelist";
+import productsRouter from "./products";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(financeRouter);
 router.use(customersRouter);
 router.use(dashboardRouter);
 router.use(priceListRouter);
+router.use(productsRouter);
 
 export default router;
