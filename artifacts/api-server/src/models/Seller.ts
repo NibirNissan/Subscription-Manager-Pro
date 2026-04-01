@@ -6,6 +6,7 @@ const sellerSchema = new mongoose.Schema({
   displayName: { type: String, required: true },
   businessName: { type: String, required: true },
   phone: { type: String, default: "" },
+  logoUrl: { type: String, default: "" },
   estimatedCustomers: { type: Number, default: 0 },
   tenantMongoUri: { type: String, required: true },
   isSuperAdmin: { type: Boolean, default: false },

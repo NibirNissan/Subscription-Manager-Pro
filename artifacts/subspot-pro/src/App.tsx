@@ -17,6 +17,7 @@ import ShopManager from "@/pages/shop-manager";
 import ManageEmployees from "@/pages/manage-employees";
 import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
+import BrandingSettings from "@/pages/branding-settings";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -39,6 +40,7 @@ function Router() {
       <Route path="/shop-manager" component={ShopManager} />
       <Route path="/manage-employees" component={ManageEmployees} />
       <Route path="/saas-network" component={SaasNetwork} />
+      <Route path="/branding-settings" component={BrandingSettings} />
       <Route component={NotFound} />
     </Switch>
   );

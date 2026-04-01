@@ -93216,6 +93216,7 @@ var sellerSchema = new import_mongoose.default.Schema({
   displayName: { type: String, required: true },
   businessName: { type: String, required: true },
   phone: { type: String, default: "" },
+  logoUrl: { type: String, default: "" },
   estimatedCustomers: { type: Number, default: 0 },
   tenantMongoUri: { type: String, required: true },
   isSuperAdmin: { type: Boolean, default: false },
@@ -93372,6 +93373,9 @@ router2.post("/auth/login", async (req, res) => {
         username: seller.username,
         role: "admin",
         displayName: seller.displayName,
+        businessName: seller.businessName || "",
+        logoUrl: seller.logoUrl || "",
+        phone: seller.phone || "",
         isSuperAdmin: seller.isSuperAdmin || false
       },
       token,
@@ -93388,6 +93392,9 @@ router2.post("/auth/login", async (req, res) => {
         username: employee.username,
         role: "employee",
         displayName: employee.displayName,
+        businessName: "",
+        logoUrl: "",
+        phone: "",
         isSuperAdmin: false
       },
       token,
@@ -93466,6 +93473,9 @@ router2.get("/auth/me", async (req, res) => {
       username: seller.username,
       role: "admin",
       displayName: seller.displayName,
+      businessName: seller.businessName || "",
+      logoUrl: seller.logoUrl || "",
+      phone: seller.phone || "",
       isSuperAdmin: seller.isSuperAdmin || false
     });
   } else {
@@ -93479,6 +93489,9 @@ router2.get("/auth/me", async (req, res) => {
       username: employee.username,
       role: "employee",
       displayName: employee.displayName,
+      businessName: "",
+      logoUrl: "",
+      phone: "",
       isSuperAdmin: false
     });
   }
@@ -94471,6 +94484,41 @@ var employees_default = router9;
 // src/routes/sellers.ts
 var import_express10 = __toESM(require_express2(), 1);
 var router10 = (0, import_express10.Router)();
+router10.patch("/sellers/branding", requireAuth, async (req, res) => {
+  const currentUser = req.currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can update branding" });
+    return;
+  }
+  const { businessName, logoUrl, phone } = req.body;
+  if (!businessName || businessName.trim() === "") {
+    res.status(400).json({ error: "Business name is required" });
+    return;
+  }
+  const seller = await Seller.findByIdAndUpdate(
+    currentUser.id,
+    {
+      businessName: businessName.trim(),
+      logoUrl: (logoUrl || "").trim(),
+      phone: (phone || "").trim()
+    },
+    { new: true }
+  );
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  res.json({
+    id: seller._id,
+    username: seller.username,
+    role: "admin",
+    displayName: seller.displayName,
+    businessName: seller.businessName,
+    logoUrl: seller.logoUrl || "",
+    phone: seller.phone || "",
+    isSuperAdmin: seller.isSuperAdmin || false
+  });
+});
 router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) => {
   const sellers = await Seller.find().sort({ createdAt: -1 });
   const result = await Promise.all(

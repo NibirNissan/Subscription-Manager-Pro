@@ -7,6 +7,9 @@ interface User {
   username: string;
   role: string;
   displayName: string;
+  businessName: string;
+  logoUrl: string;
+  phone: string;
 }
 
 interface AuthContextType {

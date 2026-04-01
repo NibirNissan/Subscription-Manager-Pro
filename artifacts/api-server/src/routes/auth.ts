@@ -22,6 +22,9 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         username: (seller as any).username,
         role: "admin",
         displayName: (seller as any).displayName,
+        businessName: (seller as any).businessName || "",
+        logoUrl: (seller as any).logoUrl || "",
+        phone: (seller as any).phone || "",
         isSuperAdmin: (seller as any).isSuperAdmin || false,
       },
       token,
@@ -39,6 +42,9 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         username: (employee as any).username,
         role: "employee",
         displayName: (employee as any).displayName,
+        businessName: "",
+        logoUrl: "",
+        phone: "",
         isSuperAdmin: false,
       },
       token,
@@ -125,6 +131,9 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       username: (seller as any).username,
       role: "admin",
       displayName: (seller as any).displayName,
+      businessName: (seller as any).businessName || "",
+      logoUrl: (seller as any).logoUrl || "",
+      phone: (seller as any).phone || "",
       isSuperAdmin: (seller as any).isSuperAdmin || false,
     });
   } else {
@@ -135,6 +144,9 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       username: (employee as any).username,
       role: "employee",
       displayName: (employee as any).displayName,
+      businessName: "",
+      logoUrl: "",
+      phone: "",
       isSuperAdmin: false,
     });
   }

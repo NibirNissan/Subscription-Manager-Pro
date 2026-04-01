@@ -1,7 +1,7 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken } from "@/lib/auth";
-import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe } from "lucide-react";
+import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
@@ -29,6 +29,8 @@ export function Layout({ children }: LayoutProps) {
   if (!user) return null;
 
   const isSuperAdmin = (user as any).isSuperAdmin;
+  const businessName = user.businessName || "Subspot Pro";
+  const logoUrl = user.logoUrl || "";
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"] },
@@ -38,6 +40,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"] },
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"] },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"] }] : []),
+    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"] },
   ];
 
   return (
@@ -56,14 +59,18 @@ export function Layout({ children }: LayoutProps) {
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800/50">
-          <Link href="/" className="flex items-center gap-2.5">
-            <img src={logoImg} alt="The Subspot Pro" className="w-9 h-9 rounded-lg object-contain" />
-            <span className="text-lg font-bold text-white tracking-tight">Subspot Pro</span>
+          <Link href="/" className="flex items-center gap-2.5 min-w-0">
+            {logoUrl ? (
+              <img src={logoUrl} alt={businessName} className="w-9 h-9 rounded-lg object-contain shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+            ) : (
+              <img src={logoImg} alt={businessName} className="w-9 h-9 rounded-lg object-contain shrink-0" />
+            )}
+            <span className="text-base font-bold text-white tracking-tight truncate">{businessName}</span>
           </Link>
           <Button
             variant="ghost"
             size="icon"
-            className="lg:hidden text-slate-400 hover:text-white hover:bg-slate-800/50 h-8 w-8"
+            className="lg:hidden text-slate-400 hover:text-white hover:bg-slate-800/50 h-8 w-8 shrink-0"
             onClick={() => setSidebarOpen(false)}
           >
             <X size={18} />
@@ -98,7 +105,7 @@ export function Layout({ children }: LayoutProps) {
         </div>
 
         <div className="px-4 py-3 border-t border-slate-800/30 text-center">
-          <p className="text-[10px] text-slate-600 leading-relaxed">&copy; 2026 The Subspot Pro | Powered by Nibir Nissan</p>
+          <p className="text-[10px] text-slate-600 leading-relaxed">&copy; {new Date().getFullYear()} {businessName}</p>
         </div>
       </aside>
 
@@ -112,9 +119,13 @@ export function Layout({ children }: LayoutProps) {
           >
             <Menu size={20} />
           </Button>
-          <Link href="/" className="flex items-center gap-2 ml-3">
-            <img src={logoImg} alt="The Subspot Pro" className="w-7 h-7 rounded-lg object-contain" />
-            <span className="font-semibold text-white">Subspot Pro</span>
+          <Link href="/" className="flex items-center gap-2 ml-3 min-w-0">
+            {logoUrl ? (
+              <img src={logoUrl} alt={businessName} className="w-7 h-7 rounded-lg object-contain shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+            ) : (
+              <img src={logoImg} alt={businessName} className="w-7 h-7 rounded-lg object-contain shrink-0" />
+            )}
+            <span className="font-semibold text-white truncate">{businessName}</span>
           </Link>
         </header>
 
