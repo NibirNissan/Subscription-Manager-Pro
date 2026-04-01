@@ -78,6 +78,36 @@ async function upsertCustomer(whatsappNumber: string, customerName: string, prod
   }
 }
 
+router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
+  const phone = (req.query.phone as string || "").replace(/\s+/g, "");
+  if (!phone || phone.length < 6) {
+    res.status(400).json({ error: "Please provide a valid WhatsApp number" });
+    return;
+  }
+
+  const subs = await Subscription.find({ whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } });
+  if (subs.length === 0) {
+    res.json({ found: false, subscriptions: [] });
+    return;
+  }
+
+  const results = subs.map((sub: any) => {
+    const expiryDate = new Date(sub.expiryDate);
+    const daysLeft = calcDaysLeft(expiryDate);
+    return {
+      product: sub.product || "Netflix",
+      profileName: sub.profileName || "",
+      customerName: sub.customerName,
+      startDate: new Date(sub.startDate).toISOString(),
+      expiryDate: expiryDate.toISOString(),
+      daysLeft,
+      isExpired: daysLeft <= 0,
+    };
+  });
+
+  res.json({ found: true, subscriptions: results });
+});
+
 router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const subs = await Subscription.find().sort({ gmail: 1 });
 
