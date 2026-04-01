@@ -93370,7 +93370,9 @@ function getTransporter() {
     throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
   }
   return nodemailer.createTransport({
-    service: "gmail",
+    host: "smtp.hostinger.com",
+    port: 465,
+    secure: true,
     auth: { user: email, pass: password }
   });
 }
