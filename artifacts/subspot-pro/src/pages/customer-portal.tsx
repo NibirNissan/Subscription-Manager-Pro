@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import {
   LogOut, ShieldCheck, Tag, Sparkles, AlertCircle,
-  Clock, Loader2, ShoppingBag, MessageCircle,
+  Clock, Loader2, ShoppingBag, MessageCircle, Zap, Flame,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
@@ -214,111 +214,157 @@ export default function CustomerPortal() {
           </div>
         )}
 
-        {/* Services & Pricing */}
+        {/* ── Services & Pricing ── */}
         {!loading && priceList.length > 0 && (
           <div>
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/20 flex items-center justify-center shrink-0">
-                <Sparkles size={15} className="text-indigo-400" />
+            {/* Section heading */}
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                <Sparkles size={16} className="text-indigo-400" />
               </div>
               <div>
-                <h2 className="text-base font-bold text-white leading-tight">Our Services & Pricing</h2>
-                <p className="text-slate-500 text-xs">Current plans available for subscription</p>
+                <h2 className="text-base font-bold text-white leading-tight">Our Services &amp; Pricing</h2>
+                <p className="text-slate-500 text-xs">Standard subscription rates — for reference only</p>
               </div>
             </div>
+            <p className="text-[10px] uppercase tracking-wider text-slate-600 font-semibold px-0.5 mb-3 mt-2">
+              Regular Plans
+            </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {priceList.map((item) => (
                 <div
                   key={item.id}
-                  className="relative rounded-2xl border border-slate-800 bg-slate-900/60 p-5 hover:border-indigo-500/40 transition-all group overflow-hidden"
+                  className="relative rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-700"
                 >
-                  <div className="absolute inset-0 rounded-2xl bg-gradient-to-br from-indigo-500/5 to-violet-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
-                  <div className="relative">
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0">
-                        <Tag size={16} className="text-indigo-400" />
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                        <Tag size={13} className="text-slate-400" />
                       </div>
-                      <div className="flex flex-col items-end">
-                        <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">per month</span>
-                        <span className="text-xl font-bold text-white font-mono leading-none">
-                          ৳<span className="text-indigo-400">{item.price}</span>
-                        </span>
-                      </div>
+                      <h3 className="font-semibold text-slate-200 text-sm truncate">{item.productName}</h3>
                     </div>
-                    <h3 className="font-semibold text-white text-sm mb-1">{item.productName}</h3>
-                    {item.details && <p className="text-slate-500 text-xs leading-relaxed">{item.details}</p>}
+                    <span className="text-lg font-bold text-white font-mono shrink-0">
+                      ৳<span className="text-slate-300">{item.price}</span>
+                    </span>
                   </div>
+                  {item.details && (
+                    <p className="text-slate-600 text-xs leading-relaxed pl-9">{item.details}</p>
+                  )}
                 </div>
               ))}
             </div>
           </div>
         )}
 
-        {/* Available Offers — Shop Products */}
+        {/* Divider between sections */}
+        {!loading && priceList.length > 0 && shopProducts.length > 0 && (
+          <div className="relative flex items-center gap-4 py-2">
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-700/60 to-transparent" />
+            <span className="text-[10px] uppercase tracking-widest text-slate-600 font-semibold shrink-0">
+              Special Deals Below
+            </span>
+            <div className="flex-1 h-px bg-gradient-to-r from-transparent via-slate-700/60 to-transparent" />
+          </div>
+        )}
+
+        {/* ── Available Offers ── */}
         {!loading && shopProducts.length > 0 && (
           <div>
-            <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/20 flex items-center justify-center shrink-0">
-                <ShoppingBag size={15} className="text-emerald-400" />
+            {/* Section heading */}
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                <Flame size={16} className="text-orange-400" />
               </div>
               <div>
                 <h2 className="text-base font-bold text-white leading-tight">Available Offers</h2>
-                <p className="text-slate-500 text-xs">Tap "Order via WhatsApp" to get started instantly</p>
+                <p className="text-slate-500 text-xs">Exclusive deals — order directly via WhatsApp</p>
               </div>
             </div>
+            <p className="text-[10px] uppercase tracking-wider text-emerald-600/80 font-semibold px-0.5 mb-3 mt-2">
+              Limited Time Offers
+            </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {shopProducts.map((product) => (
-                <div
-                  key={product.id}
-                  className="relative rounded-2xl border border-slate-800 bg-slate-900/60 overflow-hidden group hover:border-indigo-500/50 transition-all duration-300"
-                  style={{ boxShadow: "0 0 0 0 rgba(99,102,241,0)" }}
-                >
-                  {/* Glow layer */}
-                  <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/8 via-transparent to-violet-500/8 opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" />
-                  {/* Top accent bar */}
-                  <div className="h-0.5 w-full bg-gradient-to-r from-indigo-500/60 via-violet-500/40 to-transparent" />
+              {shopProducts.map((product, idx) => {
+                const isHot = idx % 2 === 0;
+                const dealLabel = isHot ? "🔥 Hot Deal" : "⚡ Limited Time";
+                const dealClass = isHot
+                  ? "bg-orange-500/15 text-orange-400 border-orange-500/30"
+                  : "bg-violet-500/15 text-violet-400 border-violet-500/30";
 
-                  <div className="relative p-5">
-                    {/* Category badge + price */}
-                    <div className="flex items-start justify-between gap-2 mb-3">
-                      <Badge className="bg-slate-800 text-slate-400 border-slate-700 text-[10px] px-2">
-                        {product.category}
-                      </Badge>
-                      <div className="text-right shrink-0">
-                        <p className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
-                        <p className="text-xl font-bold font-mono leading-none text-white">
-                          ৳<span className="text-indigo-400">{product.price}</span>
-                        </p>
+                return (
+                  <div
+                    key={product.id}
+                    className="relative rounded-2xl overflow-hidden group transition-all duration-300"
+                    style={{
+                      border: "1px solid rgba(99,102,241,0.25)",
+                      boxShadow: "0 0 18px -4px rgba(99,102,241,0.12)",
+                    }}
+                    onMouseEnter={(e) => {
+                      (e.currentTarget as HTMLElement).style.boxShadow =
+                        "0 0 28px -4px rgba(99,102,241,0.35), 0 0 14px -6px rgba(16,185,129,0.2)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.55)";
+                    }}
+                    onMouseLeave={(e) => {
+                      (e.currentTarget as HTMLElement).style.boxShadow =
+                        "0 0 18px -4px rgba(99,102,241,0.12)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.25)";
+                    }}
+                  >
+                    {/* Animated background gradient */}
+                    <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/80 via-slate-900/90 to-emerald-950/60 pointer-events-none" />
+                    {/* Top shimmer bar */}
+                    <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-indigo-500 via-emerald-400 to-violet-500 opacity-70" />
+                    {/* Corner glow */}
+                    <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
+
+                    <div className="relative p-5">
+                      {/* Top row: category + deal badge */}
+                      <div className="flex items-center justify-between gap-2 mb-3">
+                        <Badge className="bg-slate-800/80 text-slate-400 border-slate-700 text-[10px] px-2">
+                          {product.category}
+                        </Badge>
+                        <Badge className={`text-[10px] px-2 font-semibold border ${dealClass}`}>
+                          {dealLabel}
+                        </Badge>
                       </div>
-                    </div>
 
-                    {/* Product name */}
-                    <h3 className="font-bold text-white text-sm mb-1.5 leading-snug">{product.productName}</h3>
+                      {/* Product name + price */}
+                      <div className="flex items-start justify-between gap-3 mb-2">
+                        <h3 className="font-bold text-white text-sm leading-snug flex-1">{product.productName}</h3>
+                        <div className="text-right shrink-0">
+                          <p className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
+                          <p className="text-xl font-bold font-mono leading-none">
+                            <span className="text-indigo-400">৳</span>
+                            <span className="text-white">{product.price}</span>
+                          </p>
+                        </div>
+                      </div>
 
-                    {/* Description */}
-                    {product.description && (
-                      <p className="text-slate-500 text-xs leading-relaxed mb-4 line-clamp-3">{product.description}</p>
-                    )}
+                      {/* Description */}
+                      {product.description && (
+                        <p className="text-slate-500 text-xs leading-relaxed mb-4 line-clamp-2">{product.description}</p>
+                      )}
 
-                    {/* WhatsApp Order Button */}
-                    <a
-                      href={buildWhatsAppUrl(product.productName, product.price)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Button
-                        className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border-0 shadow-lg shadow-emerald-900/40 group-hover:shadow-emerald-700/30 transition-all font-semibold"
-                        size="sm"
+                      {/* WhatsApp Order Button */}
+                      <a
+                        href={buildWhatsAppUrl(product.productName, product.price)}
+                        target="_blank"
+                        rel="noopener noreferrer"
                       >
-                        <MessageCircle size={15} />
-                        Order via WhatsApp
-                      </Button>
-                    </a>
+                        <Button
+                          className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border-0 font-semibold transition-all duration-200 shadow-md shadow-emerald-900/50 hover:shadow-lg hover:shadow-emerald-700/40"
+                          size="sm"
+                        >
+                          <MessageCircle size={14} />
+                          Order via WhatsApp
+                        </Button>
+                      </a>
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         )}
