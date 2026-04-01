@@ -41,20 +41,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  useEffect(() => {
-    if (!token && location !== "/login") {
-      setLocation("/login");
-    }
-  }, [token, location, setLocation]);
+  const isPublicRoute = location === "/login" || location === "/check-status";
 
   useEffect(() => {
-    if (!isLoading && error && location !== "/login") {
+    if (!token && !isPublicRoute) {
+      setLocation("/login");
+    }
+  }, [token, isPublicRoute, setLocation]);
+
+  useEffect(() => {
+    if (!isLoading && error && !isPublicRoute) {
       clearAuthToken();
       setLocation("/login");
     }
-  }, [isLoading, error, location, setLocation]);
+  }, [isLoading, error, isPublicRoute, setLocation]);
 
-  if (!token && location !== "/login") {
+  if (!token && !isPublicRoute) {
     return null;
   }
 
