@@ -164,40 +164,58 @@ export default function Dashboard() {
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];
   const generalSubs = (subsData as any)?.generalSubscriptions || [];
 
-  const normalizedSearch = searchQuery.replace(/\s+/g, "").toLowerCase();
-  const matchingNumbers = new Set<string>();
-  if (normalizedSearch) {
-    const allP = [...sharedAccounts.flatMap((a: any) => a.profiles), ...generalSubs];
-    allP.forEach((p: any) => {
-      const num = p.whatsappNumber.replace(/\s+/g, "").toLowerCase();
-      if (num.includes(normalizedSearch)) matchingNumbers.add(p.whatsappNumber);
-    });
-  }
+  const q = searchQuery.trim().toLowerCase();
 
-  const highlightedGmails = new Set<string>();
-  if (matchingNumbers.size > 0) {
-    sharedAccounts.forEach((acc: any) => {
-      acc.profiles.forEach((p: any) => {
-        if (matchingNumbers.has(p.whatsappNumber)) highlightedGmails.add(acc.gmail);
-      });
-    });
-  }
+  const matchesSub = (sub: any, accountGmail?: string): boolean => {
+    if (!q) return true;
+    try {
+      const name = (sub.customerName || "").toLowerCase();
+      const phone = (sub.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
+      const gmail = (accountGmail || sub.gmail || "").toLowerCase();
+      const qNorm = q.replace(/\s+/g, "");
+      return name.includes(q) || phone.includes(qNorm) || gmail.includes(q);
+    } catch {
+      return false;
+    }
+  };
 
-  const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles), ...generalSubs];
-  const expiredProfiles = allProfiles.filter((p: any) => p.daysLeft <= 0);
+  const searchedSharedAccounts: any[] = q
+    ? sharedAccounts
+        .map((acc: any) => {
+          try {
+            const gmailMatch = (acc.gmail || "").toLowerCase().includes(q);
+            const matchedProfiles = (acc.profiles || []).filter((p: any) => matchesSub(p, acc.gmail));
+            if (!gmailMatch && matchedProfiles.length === 0) return null;
+            return { ...acc, profiles: gmailMatch ? acc.profiles : matchedProfiles };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean)
+    : sharedAccounts;
+
+  const searchedGeneralSubs: any[] = q
+    ? generalSubs.filter((s: any) => matchesSub(s))
+    : generalSubs;
+
+  const searchHasResults = !q || searchedSharedAccounts.length > 0 || searchedGeneralSubs.length > 0;
+
+  const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles || []), ...generalSubs];
+  const searchedAllProfiles = [...searchedSharedAccounts.flatMap((a: any) => a.profiles || []), ...searchedGeneralSubs];
+  const expiredProfiles = searchedAllProfiles.filter((p: any) => p.daysLeft <= 0);
 
   const todayReminders = useMemo(() => {
     return allProfiles.filter((p: any) => p.daysLeft <= 3);
   }, [allProfiles]);
 
-  const netflixCrackSubs = generalSubs.filter((s: any) => s.product === "Netflix Crack");
-  const nonCrackGeneralSubs = generalSubs.filter((s: any) => s.product !== "Netflix Crack");
+  const netflixCrackSubs = searchedGeneralSubs.filter((s: any) => s.product === "Netflix Crack");
+  const nonCrackGeneralSubs = searchedGeneralSubs.filter((s: any) => s.product !== "Netflix Crack");
 
   const filteredShared = activeTab === "All"
-    ? sharedAccounts
+    ? searchedSharedAccounts
     : activeTab === "General Tools" || activeTab === "Today's Reminders" || activeTab === "Netflix Crack"
       ? []
-      : sharedAccounts.filter((a: any) => a.product === activeTab);
+      : searchedSharedAccounts.filter((a: any) => a.product === activeTab);
 
   const showGeneral = activeTab === "All" || activeTab === "General Tools";
   const showNetflixCrack = activeTab === "All" || activeTab === "Netflix Crack";
@@ -225,9 +243,8 @@ export default function Dashboard() {
   if (!user) return null;
 
   const renderProfileRow = (sub: any, showProduct = false) => {
-    const isProfileHighlighted = matchingNumbers.has(sub.whatsappNumber);
     return (
-      <div key={sub.id} className={`px-4 sm:px-6 py-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''} ${isProfileHighlighted ? 'bg-primary/5 ring-1 ring-inset ring-primary/30' : ''}`}>
+      <div key={sub.id} className={`px-4 sm:px-6 py-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''}`}>
         <div className="flex flex-col lg:flex-row justify-between gap-4">
           <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
             <div className="min-w-0 w-40 shrink-0">
@@ -324,9 +341,15 @@ export default function Dashboard() {
 
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-          <Input placeholder="Search by phone number..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
-          {searchQuery && matchingNumbers.size === 0 && <p className="text-xs text-muted-foreground mt-1">No matching profiles found.</p>}
-          {matchingNumbers.size > 0 && <p className="text-xs text-emerald-600 mt-1">Found — highlighted below.</p>}
+          <Input placeholder="Search by name, phone number, or Gmail…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
+          {q && !searchHasResults && (
+            <p className="text-xs text-slate-500 mt-1.5 pl-1">No results found for "<span className="text-slate-300">{searchQuery}</span>".</p>
+          )}
+          {q && searchHasResults && (
+            <p className="text-xs text-emerald-500 mt-1.5 pl-1">
+              {searchedAllProfiles.length} record{searchedAllProfiles.length !== 1 ? "s" : ""} found.
+            </p>
+          )}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -473,13 +496,12 @@ export default function Dashboard() {
             )}
             <div className="grid grid-cols-1 gap-4 sm:gap-6">
               {filteredShared.map((account: any) => {
-                const isHighlighted = highlightedGmails.has(account.gmail);
                 const isFull = (account.product === "Netflix" && account.usedSlots >= 5) || (account.product === "Prime Video" && account.usedSlots >= 6);
                 const isSharedProduct = account.product === "Netflix" || account.product === "Prime Video";
                 const slotBorderClass = isSharedProduct ? (isFull ? "border-red-500" : "border-indigo-500") : "";
                 return (
-                  <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass} ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
-                    <CardHeader className={`border-b border-border py-3 px-3 sm:px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
+                  <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass}`}>
+                    <CardHeader className="border-b border-border py-3 px-3 sm:px-6 bg-muted/30">
                       <div className="flex justify-between items-center">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
@@ -571,6 +593,16 @@ export default function Dashboard() {
             <CardContent className="p-12 text-center text-muted-foreground">
               <p>No subscriptions found.</p>
               <Button variant="link" onClick={() => setIsAddOpen(true)} className="mt-2 text-primary">Add your first subscription</Button>
+            </CardContent>
+          </Card>
+        )}
+
+        {!isLoadingAccounts && q && !searchHasResults && (sharedAccounts.length > 0 || generalSubs.length > 0) && (
+          <Card className="border-slate-800">
+            <CardContent className="p-12 text-center">
+              <Search size={32} className="mx-auto text-slate-600 mb-3" />
+              <p className="text-slate-300 font-medium">No results for "{searchQuery}"</p>
+              <p className="text-slate-500 text-sm mt-1">Try searching by a different name, phone number, or Gmail address.</p>
             </CardContent>
           </Card>
         )}

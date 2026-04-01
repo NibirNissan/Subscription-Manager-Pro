@@ -80,9 +80,16 @@ export default function Customers() {
   };
 
   const filteredCustomers = (customers || []).filter((c: any) => {
-    if (!searchQuery) return true;
-    const q = searchQuery.toLowerCase();
-    return c.name.toLowerCase().includes(q) || c.whatsappNumber.includes(q) || (c.lastProduct || "").toLowerCase().includes(q);
+    if (!searchQuery.trim()) return true;
+    try {
+      const q = searchQuery.trim().toLowerCase();
+      const name = (c.name || "").toLowerCase();
+      const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
+      const product = (c.lastProduct || "").toLowerCase();
+      return name.includes(q) || phone.includes(q.replace(/\s+/g, "")) || product.includes(q);
+    } catch {
+      return false;
+    }
   });
 
   const getStatusBadge = (status: string) => {
@@ -116,7 +123,7 @@ export default function Customers() {
 
         <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-          <Input placeholder="Search by name, phone, or product..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
+          <Input placeholder="Search by name, phone number, or product…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
 
         <Card>
