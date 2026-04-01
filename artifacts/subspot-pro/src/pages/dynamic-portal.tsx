@@ -104,9 +104,13 @@ export default function DynamicPortal() {
     <div className="min-h-screen bg-[#0B0F1A]">
       <div className="max-w-lg mx-auto px-4 py-6 space-y-5">
         <div className="flex flex-col items-center py-4">
-          <img src={logoImg} alt="Logo" className="w-14 h-14 rounded-2xl object-contain mb-3 shadow-xl shadow-indigo-500/20" />
-          <h1 className="text-xl font-bold text-white">{businessName}</h1>
-          <p className="text-slate-400 text-sm mt-0.5">Customer Portal</p>
+          <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mb-3 shadow-xl shadow-indigo-500/20">
+            <img src={logoImg} alt="Logo" className="w-10 h-10 rounded-xl object-contain" />
+          </div>
+          <h1 className="text-xl font-bold text-white text-center">{businessName}</h1>
+          <span className="mt-1.5 px-3 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 text-xs font-medium">
+            Customer Portal
+          </span>
         </div>
 
         <div className="flex rounded-xl overflow-hidden border border-slate-800 bg-slate-900/40">

@@ -171,6 +171,12 @@ export default function Login() {
                 </div>
               </div>
 
+              <div className="rounded-lg bg-amber-500/8 border border-amber-500/20 px-3 py-2.5">
+                <p className="text-amber-400/90 text-xs leading-relaxed">
+                  <span className="font-semibold">Default portal only.</span> If your seller sent you a custom link (e.g. <span className="font-mono">/portal/their-name</span>), use that link instead.
+                </p>
+              </div>
+
               <div className="space-y-1.5">
                 <label className="text-slate-300 text-sm font-medium">WhatsApp Number</label>
                 <Input

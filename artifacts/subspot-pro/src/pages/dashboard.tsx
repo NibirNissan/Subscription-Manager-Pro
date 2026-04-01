@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -62,6 +62,7 @@ export default function Dashboard() {
   const [shiftSub, setShiftSub] = useState<any | null>(null);
   const [shiftGmail, setShiftGmail] = useState("");
   const [shiftProfile, setShiftProfile] = useState("");
+  const [portalLinkCopied, setPortalLinkCopied] = useState(false);
 
   const { data: summary } = useGetDashboardSummary({
     query: { queryKey: getGetDashboardSummaryQueryKey() }
@@ -326,17 +327,36 @@ export default function Dashboard() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
             <p className="text-muted-foreground mt-1 text-sm sm:text-base">Overview of your subscriptions across all products.</p>
           </div>
-          <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-            <DialogTrigger asChild>
-              <Button className="gap-2 shadow-md w-full sm:w-auto">
-                <Plus size={16} /> Add Subscription
+          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+            {user.role === "admin" && (
+              <Button
+                variant="outline"
+                className="gap-2 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/60 w-full sm:w-auto"
+                onClick={() => {
+                  const portalUrl = `${window.location.origin}/portal/${(user as any).username}`;
+                  navigator.clipboard.writeText(portalUrl).then(() => {
+                    setPortalLinkCopied(true);
+                    toast({ title: "Portal link copied!", description: portalUrl });
+                    setTimeout(() => setPortalLinkCopied(false), 2500);
+                  });
+                }}
+              >
+                {portalLinkCopied ? <Check size={16} className="text-emerald-400" /> : <Link2 size={16} />}
+                {portalLinkCopied ? "Copied!" : "Copy Portal Link"}
               </Button>
-            </DialogTrigger>
-            <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-              <DialogHeader><DialogTitle>Add New Subscription</DialogTitle></DialogHeader>
-              <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
-            </DialogContent>
-          </Dialog>
+            )}
+            <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+              <DialogTrigger asChild>
+                <Button className="gap-2 shadow-md w-full sm:w-auto">
+                  <Plus size={16} /> Add Subscription
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+                <DialogHeader><DialogTitle>Add New Subscription</DialogTitle></DialogHeader>
+                <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
+              </DialogContent>
+            </Dialog>
+          </div>
         </div>
 
         <div className="relative">
