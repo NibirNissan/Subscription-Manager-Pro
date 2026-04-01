@@ -3,7 +3,13 @@ import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { Loader2, CheckCircle2, XCircle, Clock, Phone, ShoppingBag, Star, Search } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { format } from "date-fns";
+import {
+  Loader2, CheckCircle2, XCircle, Clock, Phone, ShoppingBag,
+  Search, ShieldCheck, Sparkles, AlertCircle, Tag, Flame,
+  MessageCircle, RefreshCw, Zap,
+} from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
 function getApiBase() {
@@ -26,6 +32,7 @@ interface SellerInfo {
   username: string;
   businessName: string;
   displayName: string;
+  phone: string;
 }
 
 interface PriceItem {
@@ -35,33 +42,116 @@ interface PriceItem {
   details: string;
 }
 
+interface ShopProduct {
+  id: string;
+  productName: string;
+  description: string;
+  price: number;
+  category: string;
+}
+
+interface ServiceBrand {
+  label: string;
+  bg: string;
+  fg: string;
+  ring: string;
+}
+
+const SERVICE_MAP: Array<{ keys: string[]; brand: ServiceBrand }> = [
+  { keys: ["netflix"], brand: { label: "N", bg: "#E50914", fg: "#fff", ring: "#E50914" } },
+  { keys: ["spotify"], brand: { label: "♪", bg: "#1DB954", fg: "#fff", ring: "#1DB954" } },
+  { keys: ["youtube", "yt premium", "youtube premium"], brand: { label: "▶", bg: "#FF0000", fg: "#fff", ring: "#FF0000" } },
+  { keys: ["disney", "disney+", "hotstar"], brand: { label: "D+", bg: "#003DA5", fg: "#fff", ring: "#003DA5" } },
+  { keys: ["amazon", "prime video", "prime"], brand: { label: "a", bg: "#00A8E0", fg: "#fff", ring: "#00A8E0" } },
+  { keys: ["canva"], brand: { label: "C", bg: "#00C4CC", fg: "#fff", ring: "#00C4CC" } },
+  { keys: ["chatgpt", "openai", "gpt"], brand: { label: "AI", bg: "#10A37F", fg: "#fff", ring: "#10A37F" } },
+  { keys: ["grammarly"], brand: { label: "G", bg: "#15C39A", fg: "#fff", ring: "#15C39A" } },
+  { keys: ["adobe", "photoshop", "illustrator", "premiere"], brand: { label: "Ai", bg: "#FF0000", fg: "#fff", ring: "#FF0000" } },
+  { keys: ["figma"], brand: { label: "Fi", bg: "#F24E1E", fg: "#fff", ring: "#F24E1E" } },
+  { keys: ["notion"], brand: { label: "N", bg: "#FFFFFF", fg: "#000", ring: "#d1d5db" } },
+  { keys: ["github", "copilot"], brand: { label: "GH", bg: "#24292F", fg: "#fff", ring: "#4B5563" } },
+  { keys: ["microsoft", "office", "ms365", "m365"], brand: { label: "MS", bg: "#D83B01", fg: "#fff", ring: "#D83B01" } },
+  { keys: ["hbo", "max"], brand: { label: "HBO", bg: "#5822A9", fg: "#fff", ring: "#5822A9" } },
+  { keys: ["hulu"], brand: { label: "Hu", bg: "#1CE783", fg: "#000", ring: "#1CE783" } },
+  { keys: ["apple", "apple tv", "apple one"], brand: { label: "TV", bg: "#000000", fg: "#fff", ring: "#4B5563" } },
+  { keys: ["google", "google one", "google drive"], brand: { label: "G", bg: "#4285F4", fg: "#fff", ring: "#4285F4" } },
+  { keys: ["telegram", "tg premium"], brand: { label: "TG", bg: "#2CA5E0", fg: "#fff", ring: "#2CA5E0" } },
+  { keys: ["nord", "nordvpn", "vpn"], brand: { label: "VPN", bg: "#4687FF", fg: "#fff", ring: "#4687FF" } },
+  { keys: ["capcut"], brand: { label: "CC", bg: "#000000", fg: "#fff", ring: "#374151" } },
+  { keys: ["envato", "elements"], brand: { label: "EE", bg: "#82B541", fg: "#fff", ring: "#82B541" } },
+  { keys: ["duolingo"], brand: { label: "Du", bg: "#58CC02", fg: "#fff", ring: "#58CC02" } },
+  { keys: ["coursera"], brand: { label: "Co", bg: "#0056D2", fg: "#fff", ring: "#0056D2" } },
+  { keys: ["udemy"], brand: { label: "Ud", bg: "#A435F0", fg: "#fff", ring: "#A435F0" } },
+  { keys: ["linkedin", "linkedin premium"], brand: { label: "in", bg: "#0077B5", fg: "#fff", ring: "#0077B5" } },
+];
+
+function getServiceBrand(name: string): ServiceBrand {
+  const lower = name.toLowerCase();
+  for (const { keys, brand } of SERVICE_MAP) {
+    if (keys.some((k) => lower.includes(k))) return brand;
+  }
+  const colors = ["#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
+  const idx = name.charCodeAt(0) % colors.length;
+  return { label: name.charAt(0).toUpperCase(), bg: colors[idx], fg: "#fff", ring: colors[idx] };
+}
+
+function getDaysLeftBadge(days: number) {
+  if (days <= 0)
+    return <Badge className="bg-red-500/15 text-red-400 border-red-500/30 font-mono text-xs">Expired {Math.abs(days)}d ago</Badge>;
+  if (days <= 7)
+    return <Badge className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-xs">{days}d left</Badge>;
+  return <Badge className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
+}
+
+function normalizePhone(phone: string): string {
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("0")) return "880" + digits.slice(1);
+  if (!digits.startsWith("880")) return "880" + digits;
+  return digits;
+}
+
 export default function DynamicPortal() {
   const params = useParams<{ sellerUsername: string }>();
   const sellerUsername = params.sellerUsername;
 
   const [phone, setPhone] = useState(sessionStorage.getItem(`portal_phone_${sellerUsername}`) || "");
   const [loading, setLoading] = useState(false);
+  const [pageLoading, setPageLoading] = useState(true);
   const [error, setError] = useState("");
   const [subscriptions, setSubscriptions] = useState<SubInfo[] | null>(null);
   const [sellerInfo, setSellerInfo] = useState<SellerInfo | null>(null);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
-  const [activeTab, setActiveTab] = useState<"status" | "pricing">("status");
+  const [shopProducts, setShopProducts] = useState<ShopProduct[]>([]);
+  const [activeTab, setActiveTab] = useState<"status" | "services" | "offers">("status");
 
   useEffect(() => {
-    async function loadSellerInfo() {
+    async function loadAll() {
+      const [infoResult, priceResult, productResult] = await Promise.allSettled([
+        fetch(`${getApiBase()}/api/portal/${sellerUsername}/info`),
+        fetch(`${getApiBase()}/api/portal/${sellerUsername}/pricelist`),
+        fetch(`${getApiBase()}/api/portal/${sellerUsername}/products`),
+      ]);
+
       try {
-        const res = await fetch(`${getApiBase()}/api/portal/${sellerUsername}/info`);
-        if (res.ok) setSellerInfo(await res.json());
+        if (infoResult.status === "fulfilled" && infoResult.value.ok)
+          setSellerInfo(await infoResult.value.json());
       } catch {}
-    }
-    async function loadPricing() {
       try {
-        const res = await fetch(`${getApiBase()}/api/portal/${sellerUsername}/pricelist`);
-        if (res.ok) setPriceList(await res.json());
+        if (priceResult.status === "fulfilled" && priceResult.value.ok) {
+          const p = await priceResult.value.json();
+          setPriceList(Array.isArray(p) ? p : []);
+        }
       } catch {}
+      try {
+        if (productResult.status === "fulfilled" && productResult.value.ok) {
+          const pr = await productResult.value.json();
+          setShopProducts(Array.isArray(pr) ? pr : []);
+        }
+      } catch {}
+
+      setPageLoading(false);
     }
-    loadSellerInfo();
-    loadPricing();
+    loadAll();
   }, [sellerUsername]);
 
   async function checkStatus() {
@@ -90,50 +180,128 @@ export default function DynamicPortal() {
     }
   }
 
-  function buildWhatsAppMsg(sub: SubInfo) {
-    const expiry = new Date(sub.expiryDate).toLocaleDateString("en-BD");
-    const status = sub.isExpired ? "⚠️ EXPIRED" : `✅ ${sub.daysLeft} days left`;
-    return encodeURIComponent(
-      `Hello Bhai, I need to renew my ${sub.product} subscription.\n\nName: ${sub.customerName}\nProduct: ${sub.product}${sub.profileName ? `\nProfile: ${sub.profileName}` : ""}${sub.deviceName ? `\nDevice: ${sub.deviceName}` : ""}\nExpiry: ${expiry}\nStatus: ${status}\n\nPlease confirm renewal. 🙏`
+  const businessName = sellerInfo?.businessName || sellerInfo?.displayName || "Subscription Portal";
+  const waNumber = sellerInfo?.phone ? normalizePhone(sellerInfo.phone) : "";
+
+  function buildRenewUrl(sub: SubInfo): string {
+    const lines = [
+      `Hello ${businessName}, I want to renew my subscription.`,
+      "",
+      "Details:",
+      `- Product: ${sub.product}`,
+      sub.profileName ? `- Profile: ${sub.profileName}` : null,
+      sub.gmail ? `- Account/Gmail: ${sub.gmail}` : null,
+      sub.deviceName ? `- Device: ${sub.deviceName}` : null,
+      "",
+      "Please provide payment instructions.",
+    ].filter((l) => l !== null).join("\n");
+    return waNumber
+      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(lines)}`
+      : "#";
+  }
+
+  function buildOrderUrl(productName: string, price: number): string {
+    const msg = `Hello ${businessName}, I want to order ${productName} for ৳${price}.`;
+    return waNumber
+      ? `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}`
+      : "#";
+  }
+
+  if (pageLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 size={32} className="animate-spin text-indigo-400" />
+      </div>
     );
   }
 
-  const businessName = sellerInfo?.businessName || sellerInfo?.displayName || "Subscription Portal";
+  if (!sellerInfo) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center px-4">
+        <Card className="border-slate-800 max-w-sm w-full">
+          <CardContent className="p-10 text-center">
+            <XCircle size={36} className="mx-auto text-red-500 mb-3" />
+            <p className="text-white font-semibold">Portal Not Found</p>
+            <p className="text-slate-500 text-sm mt-1">This vendor portal does not exist.</p>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  const tabs: Array<{ id: "status" | "services" | "offers"; label: string; icon: typeof Search }> = [
+    { id: "status", label: "Check Status", icon: Search },
+    { id: "services", label: "Our Services", icon: Tag },
+    { id: "offers", label: "Offers", icon: Flame },
+  ];
 
   return (
-    <div className="min-h-screen bg-[#0B0F1A]">
-      <div className="max-w-lg mx-auto px-4 py-6 space-y-5">
-        <div className="flex flex-col items-center py-4">
-          <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center mb-3 shadow-xl shadow-indigo-500/20">
-            <img src={logoImg} alt="Logo" className="w-10 h-10 rounded-xl object-contain" />
+    <div className="min-h-screen bg-background relative overflow-hidden">
+      {/* Background blobs */}
+      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+        <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-indigo-600/8 rounded-full blur-3xl" />
+        <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-violet-600/6 rounded-full blur-3xl" />
+        <div className="absolute top-2/3 left-1/5 w-64 h-64 bg-emerald-600/4 rounded-full blur-3xl" />
+      </div>
+
+      {/* Sticky Header */}
+      <header className="relative z-10 border-b border-slate-800/50 bg-slate-900/70 backdrop-blur-md sticky top-0">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
+              <img src={logoImg} alt={businessName} className="w-5 h-5 rounded object-contain" />
+            </div>
+            <span className="font-bold text-white tracking-tight truncate max-w-[180px] sm:max-w-none">{businessName}</span>
           </div>
-          <h1 className="text-xl font-bold text-white text-center">{businessName}</h1>
-          <span className="mt-1.5 px-3 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 text-xs font-medium">
+          <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 text-xs font-medium shrink-0">
             Customer Portal
           </span>
         </div>
+      </header>
 
-        <div className="flex rounded-xl overflow-hidden border border-slate-800 bg-slate-900/40">
-          <button
-            onClick={() => setActiveTab("status")}
-            className={`flex-1 py-2.5 text-sm font-medium transition-colors ${activeTab === "status" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"}`}
-          >
-            <Search size={14} className="inline mr-1.5" />Check Status
-          </button>
-          <button
-            onClick={() => setActiveTab("pricing")}
-            className={`flex-1 py-2.5 text-sm font-medium transition-colors ${activeTab === "pricing" ? "bg-indigo-600 text-white" : "text-slate-400 hover:text-white"}`}
-          >
-            <Star size={14} className="inline mr-1.5" />Pricing
-          </button>
+      {/* Main */}
+      <main className="relative z-10 max-w-2xl mx-auto px-4 py-8 sm:py-10 space-y-8">
+
+        {/* Welcome hero */}
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center shrink-0">
+            <ShieldCheck size={20} className="text-indigo-400" />
+          </div>
+          <div>
+            <h1 className="text-lg sm:text-xl font-bold text-white">Welcome to {businessName}</h1>
+            <p className="text-slate-500 text-xs sm:text-sm">Check your subscription status or browse services</p>
+          </div>
         </div>
 
+        {/* Tab bar */}
+        <div className="flex rounded-xl overflow-hidden border border-slate-800 bg-slate-900/40">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-1 py-2.5 text-xs sm:text-sm font-medium transition-colors flex items-center justify-center gap-1.5 ${
+                  activeTab === tab.id
+                    ? "bg-indigo-600 text-white"
+                    : "text-slate-400 hover:text-white"
+                }`}
+              >
+                <Icon size={13} />
+                <span className="hidden sm:inline">{tab.label}</span>
+                <span className="sm:hidden">{tab.label.split(" ")[0]}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* ── Check Status Tab ── */}
         {activeTab === "status" && (
           <div className="space-y-4">
             <Card className="bg-slate-900/60 border-slate-800">
               <CardContent className="p-4 space-y-3">
                 <label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
-                  <Phone size={13} /> Your WhatsApp Number
+                  <Phone size={13} className="text-indigo-400" /> Your WhatsApp Number
                 </label>
                 <div className="flex gap-2">
                   <Input
@@ -143,93 +311,326 @@ export default function DynamicPortal() {
                     placeholder="e.g. 01712345678"
                     className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 flex-1"
                   />
-                  <Button onClick={checkStatus} disabled={loading} className="bg-indigo-600 hover:bg-indigo-500 text-white">
+                  <Button
+                    onClick={checkStatus}
+                    disabled={loading}
+                    className="bg-indigo-600 hover:bg-indigo-500 text-white px-4"
+                  >
                     {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
                   </Button>
                 </div>
-                {error && <p className="text-red-400 text-xs">{error}</p>}
+                {error && (
+                  <div className="flex items-center gap-2 text-red-400 text-xs">
+                    <AlertCircle size={12} /> {error}
+                  </div>
+                )}
               </CardContent>
             </Card>
 
             {subscriptions && subscriptions.length > 0 && (
               <div className="space-y-3">
-                {subscriptions.map((sub, idx) => (
-                  <Card key={idx} className={`border ${sub.isExpired ? "bg-red-950/20 border-red-900/50" : "bg-slate-900/60 border-slate-800"}`}>
-                    <CardContent className="p-4 space-y-3">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <p className="text-white font-semibold">{sub.product}</p>
-                          {sub.profileName && <p className="text-slate-400 text-xs">{sub.profileName}</p>}
-                          {sub.deviceName && <p className="text-slate-500 text-xs">{sub.deviceName}</p>}
+                <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold px-1">
+                  My Active Subscriptions ({subscriptions.length})
+                </p>
+                {subscriptions.map((sub, i) => {
+                  const brand = getServiceBrand(sub.product);
+                  return (
+                    <Card
+                      key={i}
+                      className={`border transition-colors ${
+                        sub.isExpired
+                          ? "border-red-500/40 bg-red-500/5"
+                          : "border-indigo-500/25 bg-indigo-500/5"
+                      }`}
+                    >
+                      <CardContent className="p-4 sm:p-5">
+                        <div className="flex items-start justify-between gap-3 mb-4">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <div
+                              className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 shadow-md"
+                              style={{
+                                background: brand.bg,
+                                color: brand.fg,
+                                boxShadow: `0 0 14px 0 ${brand.ring}55`,
+                                border: `1px solid ${brand.ring}44`,
+                              }}
+                            >
+                              {brand.label}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white text-sm leading-tight truncate">{sub.product}</p>
+                              {sub.profileName && (
+                                <p className="text-slate-400 text-xs truncate mt-0.5">{sub.profileName}</p>
+                              )}
+                            </div>
+                          </div>
+                          {getDaysLeftBadge(sub.daysLeft)}
                         </div>
-                        <span className={`flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full ${sub.isExpired ? "bg-red-500/15 text-red-400" : sub.daysLeft <= 5 ? "bg-amber-500/15 text-amber-400" : "bg-green-500/15 text-green-400"}`}>
-                          {sub.isExpired ? <XCircle size={11} /> : sub.daysLeft <= 5 ? <Clock size={11} /> : <CheckCircle2 size={11} />}
-                          {sub.isExpired ? "Expired" : `${sub.daysLeft}d left`}
-                        </span>
-                      </div>
 
-                      <div className="grid grid-cols-2 gap-2 text-xs">
-                        <div>
-                          <p className="text-slate-500">Start Date</p>
-                          <p className="text-slate-300">{new Date(sub.startDate).toLocaleDateString("en-BD")}</p>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
+                            <p className="text-sm text-slate-300">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Expiry Date</p>
+                            <p className={`text-sm font-semibold ${sub.isExpired ? "text-red-400" : "text-white"}`}>
+                              {format(new Date(sub.expiryDate), "MMM d, yyyy")}
+                            </p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Status</p>
+                            <div className="flex items-center gap-1.5">
+                              {sub.daysLeft > 0 ? (
+                                <>
+                                  <Clock size={12} className="text-emerald-400" />
+                                  <span className="text-emerald-400 text-sm font-medium">{sub.daysLeft}d remaining</span>
+                                </>
+                              ) : (
+                                <>
+                                  <AlertCircle size={12} className="text-red-400" />
+                                  <span className="text-red-400 text-sm font-medium">Expired</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-slate-500">Expiry Date</p>
-                          <p className={sub.isExpired ? "text-red-400" : "text-slate-300"}>{new Date(sub.expiryDate).toLocaleDateString("en-BD")}</p>
-                        </div>
-                      </div>
 
-                      <a
-                        href={`https://wa.me/+8801334241515?text=${buildWhatsAppMsg(sub)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={`block w-full text-center py-2 px-4 rounded-lg text-sm font-semibold transition-colors ${sub.isExpired ? "bg-red-600 hover:bg-red-500 text-white" : "border border-amber-500/50 text-amber-400 hover:bg-amber-500/10"}`}
-                      >
-                        🔄 Renew Now
-                      </a>
-                    </CardContent>
-                  </Card>
-                ))}
+                        <div className="pt-3 border-t border-slate-800/60">
+                          <a
+                            href={buildRenewUrl(sub)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="block"
+                          >
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className={`w-full gap-2 font-semibold text-xs transition-all duration-200 ${
+                                sub.isExpired
+                                  ? "border-red-500/40 text-red-400 hover:bg-red-500/10 hover:border-red-400/60"
+                                  : "border-amber-500/35 text-amber-400 hover:bg-amber-500/10 hover:border-amber-400/55"
+                              }`}
+                            >
+                              <RefreshCw size={13} />
+                              {sub.isExpired ? "Renew Subscription" : "Renew Now"}
+                            </Button>
+                          </a>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
               </div>
             )}
 
             {subscriptions && subscriptions.length === 0 && !error && (
-              <Card className="bg-slate-900/60 border-slate-800">
-                <CardContent className="p-6 text-center text-slate-400 text-sm">
-                  No subscriptions found for this number.
+              <Card className="border-slate-800">
+                <CardContent className="p-10 text-center">
+                  <AlertCircle size={32} className="mx-auto text-slate-600 mb-3" />
+                  <p className="text-slate-400">No active subscriptions found.</p>
+                  <p className="text-slate-600 text-xs mt-1">Contact your seller if you believe this is an error.</p>
                 </CardContent>
               </Card>
             )}
           </div>
         )}
 
-        {activeTab === "pricing" && (
-          <div className="space-y-3">
+        {/* ── Our Services Tab ── */}
+        {activeTab === "services" && (
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center shrink-0">
+                <Sparkles size={16} className="text-indigo-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white leading-tight">Our Services &amp; Pricing</h2>
+                <p className="text-slate-500 text-xs">Standard subscription rates</p>
+              </div>
+            </div>
+            <p className="text-[10px] uppercase tracking-wider text-slate-600 font-semibold px-0.5 mb-3 mt-2">
+              Regular Plans
+            </p>
+
             {priceList.length === 0 ? (
-              <Card className="bg-slate-900/60 border-slate-800">
-                <CardContent className="p-6 text-center text-slate-400 text-sm">
-                  <ShoppingBag size={28} className="mx-auto mb-2 opacity-30" />
-                  <p>No pricing available.</p>
+              <Card className="border-slate-800">
+                <CardContent className="p-10 text-center">
+                  <ShoppingBag size={28} className="mx-auto text-slate-600 mb-2 opacity-40" />
+                  <p className="text-slate-400 text-sm">No services listed yet.</p>
                 </CardContent>
               </Card>
             ) : (
-              priceList.map((item) => (
-                <Card key={item.id} className="bg-slate-900/60 border-slate-800">
-                  <CardContent className="p-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-white font-medium">{item.productName}</p>
-                      {item.details && <p className="text-slate-400 text-xs mt-0.5">{item.details}</p>}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {priceList.map((item) => {
+                  const brand = getServiceBrand(item.productName);
+                  return (
+                    <div
+                      key={item.id}
+                      className="relative rounded-xl border border-slate-800 bg-slate-900/50 p-4 transition-colors hover:border-slate-700 flex flex-col gap-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className="w-8 h-8 rounded-lg flex items-center justify-center text-[10px] font-black shrink-0"
+                            style={{
+                              background: brand.bg,
+                              color: brand.fg,
+                              boxShadow: `0 0 10px 0 ${brand.ring}44`,
+                              border: `1px solid ${brand.ring}33`,
+                            }}
+                          >
+                            {brand.label}
+                          </div>
+                          <h3 className="font-semibold text-slate-200 text-sm truncate">{item.productName}</h3>
+                        </div>
+                        <span className="text-lg font-bold text-white font-mono shrink-0">
+                          ৳<span className="text-slate-300">{item.price}</span>
+                        </span>
+                      </div>
+                      {item.details && (
+                        <p className="text-slate-600 text-xs leading-relaxed">{item.details}</p>
+                      )}
+                      {waNumber && (
+                        <a
+                          href={buildOrderUrl(item.productName, item.price)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <Button
+                            className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border-0 font-semibold transition-all duration-200 shadow-md shadow-emerald-900/50 hover:shadow-lg hover:shadow-emerald-700/40"
+                            size="sm"
+                          >
+                            <MessageCircle size={13} />
+                            Order via WhatsApp
+                          </Button>
+                        </a>
+                      )}
                     </div>
-                    <span className="text-indigo-400 font-bold text-lg">৳{item.price}</span>
-                  </CardContent>
-                </Card>
-              ))
+                  );
+                })}
+              </div>
             )}
           </div>
         )}
 
-        <p className="text-center text-[11px] text-slate-600 pb-4">&copy; 2026 {businessName} | Powered by Subspot Pro</p>
-      </div>
+        {/* ── Offers Tab ── */}
+        {activeTab === "offers" && (
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500/20 to-emerald-500/20 border border-indigo-500/30 flex items-center justify-center shrink-0">
+                <Flame size={16} className="text-orange-400" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-white leading-tight">Available Offers</h2>
+                <p className="text-slate-500 text-xs">Exclusive deals — order directly via WhatsApp</p>
+              </div>
+            </div>
+            <p className="text-[10px] uppercase tracking-wider text-emerald-600/80 font-semibold px-0.5 mb-3 mt-2">
+              Limited Time Offers
+            </p>
+
+            {shopProducts.length === 0 ? (
+              <Card className="border-slate-800">
+                <CardContent className="p-10 text-center">
+                  <Zap size={28} className="mx-auto text-slate-600 mb-2 opacity-40" />
+                  <p className="text-slate-400 text-sm">No special offers right now.</p>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {shopProducts.map((product, idx) => {
+                  const isHot = idx % 2 === 0;
+                  const dealLabel = isHot ? "🔥 Hot Deal" : "⚡ Limited Time";
+                  const dealClass = isHot
+                    ? "bg-orange-500/15 text-orange-400 border-orange-500/30"
+                    : "bg-violet-500/15 text-violet-400 border-violet-500/30";
+
+                  return (
+                    <div
+                      key={product.id}
+                      className="relative rounded-2xl overflow-hidden group transition-all duration-300"
+                      style={{
+                        border: "1px solid rgba(99,102,241,0.25)",
+                        boxShadow: "0 0 18px -4px rgba(99,102,241,0.12)",
+                      }}
+                      onMouseEnter={(e) => {
+                        (e.currentTarget as HTMLElement).style.boxShadow =
+                          "0 0 28px -4px rgba(99,102,241,0.35), 0 0 14px -6px rgba(16,185,129,0.2)";
+                        (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.55)";
+                      }}
+                      onMouseLeave={(e) => {
+                        (e.currentTarget as HTMLElement).style.boxShadow =
+                          "0 0 18px -4px rgba(99,102,241,0.12)";
+                        (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.25)";
+                      }}
+                    >
+                      <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/80 via-slate-900/90 to-emerald-950/60 pointer-events-none" />
+                      <div className="absolute top-0 left-0 right-0 h-[2px] bg-gradient-to-r from-indigo-500 via-emerald-400 to-violet-500 opacity-70" />
+                      <div className="absolute top-0 right-0 w-24 h-24 bg-indigo-500/10 rounded-full blur-2xl pointer-events-none" />
+
+                      <div className="relative p-5">
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <Badge className="bg-slate-800/80 text-slate-400 border-slate-700 text-[10px] px-2">
+                            {product.category}
+                          </Badge>
+                          <Badge className={`text-[10px] px-2 font-semibold border ${dealClass}`}>
+                            {dealLabel}
+                          </Badge>
+                        </div>
+
+                        <div className="flex items-start justify-between gap-3 mb-2">
+                          <h3 className="font-bold text-white text-sm leading-snug flex-1">{product.productName}</h3>
+                          <div className="text-right shrink-0">
+                            <p className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
+                            <p className="text-xl font-bold font-mono leading-none">
+                              <span className="text-indigo-400">৳</span>
+                              <span className="text-white">{product.price}</span>
+                            </p>
+                          </div>
+                        </div>
+
+                        {product.description && (
+                          <p className="text-slate-500 text-xs leading-relaxed mb-4 line-clamp-2">{product.description}</p>
+                        )}
+
+                        {waNumber ? (
+                          <a
+                            href={buildOrderUrl(product.productName, product.price)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <Button
+                              className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white border-0 font-semibold transition-all duration-200 shadow-md shadow-emerald-900/50 hover:shadow-lg hover:shadow-emerald-700/40"
+                              size="sm"
+                            >
+                              <MessageCircle size={14} />
+                              Order via WhatsApp
+                            </Button>
+                          </a>
+                        ) : (
+                          <Button
+                            className="w-full gap-2 bg-slate-700 text-slate-400 border-0 font-semibold cursor-not-allowed"
+                            size="sm"
+                            disabled
+                          >
+                            <MessageCircle size={14} />
+                            Order via WhatsApp
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Footer */}
+        <p className="text-center text-[11px] text-slate-600 pb-4">
+          &copy; {new Date().getFullYear()} {businessName} &nbsp;|&nbsp; Powered by {businessName}
+        </p>
+      </main>
     </div>
   );
 }

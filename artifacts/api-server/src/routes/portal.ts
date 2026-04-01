@@ -105,6 +105,7 @@ router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
     username: (seller as any).username,
     businessName: (seller as any).businessName,
     displayName: (seller as any).displayName,
+    phone: (seller as any).phone || "",
   });
 });
 

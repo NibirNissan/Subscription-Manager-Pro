@@ -94592,7 +94592,8 @@ router11.get("/portal/:sellerUsername/info", async (req, res) => {
   res.json({
     username: seller.username,
     businessName: seller.businessName,
-    displayName: seller.displayName
+    displayName: seller.displayName,
+    phone: seller.phone || ""
   });
 });
 var portal_default = router11;
