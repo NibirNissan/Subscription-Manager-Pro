@@ -474,8 +474,11 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 gap-4 sm:gap-6">
               {filteredShared.map((account: any) => {
                 const isHighlighted = highlightedGmails.has(account.gmail);
+                const isFull = (account.product === "Netflix" && account.usedSlots >= 5) || (account.product === "Prime Video" && account.usedSlots >= 6);
+                const isSharedProduct = account.product === "Netflix" || account.product === "Prime Video";
+                const slotBorderClass = isSharedProduct ? (isFull ? "border-red-500" : "border-indigo-500") : "";
                 return (
-                  <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
+                  <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass} ${isHighlighted ? 'ring-2 ring-primary shadow-lg shadow-primary/20' : ''}`}>
                     <CardHeader className={`border-b border-border py-3 px-3 sm:px-6 ${isHighlighted ? 'bg-primary/10' : 'bg-muted/30'}`}>
                       <div className="flex justify-between items-center">
                         <div className="min-w-0 flex-1">
