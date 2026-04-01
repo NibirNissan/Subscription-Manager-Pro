@@ -1,7 +1,7 @@
 import { Layout } from "@/components/layout";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Loader2, Building2, Users, Database, Globe, Crown } from "lucide-react";
+import { Loader2, Building2, Users, Database, Globe, Crown, Mail } from "lucide-react";
 import { getAuthToken } from "@/lib/auth";
 
 function getApiBase() {
@@ -23,6 +23,7 @@ interface Seller {
   username: string;
   displayName: string;
   businessName: string;
+  email: string;
   phone: string;
   estimatedCustomers: number;
   isSuperAdmin: boolean;
@@ -120,6 +121,7 @@ export default function SaasNetwork() {
                     <tr className="text-slate-500 border-b border-slate-800">
                       <th className="text-left pb-2 font-medium">Business</th>
                       <th className="text-left pb-2 font-medium">Username</th>
+                      <th className="text-left pb-2 font-medium">Email</th>
                       <th className="text-left pb-2 font-medium">Phone</th>
                       <th className="text-right pb-2 font-medium">Employees</th>
                       <th className="text-right pb-2 font-medium">Est. Customers</th>
@@ -136,6 +138,16 @@ export default function SaasNetwork() {
                           </div>
                         </td>
                         <td className="py-2.5 text-slate-400">@{seller.username}</td>
+                        <td className="py-2.5">
+                          {seller.email ? (
+                            <div className="flex items-center gap-1.5 text-slate-400">
+                              <Mail size={11} className="text-indigo-400 shrink-0" />
+                              <span className="text-xs">{seller.email}</span>
+                            </div>
+                          ) : (
+                            <span className="text-slate-600 text-xs">—</span>
+                          )}
+                        </td>
                         <td className="py-2.5 text-slate-400">{seller.phone || "—"}</td>
                         <td className="py-2.5 text-right text-slate-300">{seller.employeeCount}</td>
                         <td className="py-2.5 text-right text-slate-300">{(seller.estimatedCustomers || 0).toLocaleString()}</td>

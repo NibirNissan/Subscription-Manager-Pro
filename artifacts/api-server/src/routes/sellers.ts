@@ -56,6 +56,7 @@ router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): P
         username: s.username,
         displayName: s.displayName,
         businessName: s.businessName,
+        email: s.email || "",
         phone: s.phone,
         estimatedCustomers: s.estimatedCustomers,
         isSuperAdmin: s.isSuperAdmin,

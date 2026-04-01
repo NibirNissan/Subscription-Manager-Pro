@@ -93463,9 +93463,24 @@ router2.post("/auth/register", async (req, res) => {
     res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
     return;
   }
+  if (!email || !email.trim()) {
+    res.status(400).json({ error: "Email address is required" });
+    return;
+  }
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const normalizedEmail = email.trim().toLowerCase();
+  if (!emailRegex.test(normalizedEmail)) {
+    res.status(400).json({ error: "Please enter a valid email address" });
+    return;
+  }
   const existing = await Seller.findOne({ username });
   if (existing) {
     res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+  const emailTaken = await Seller.findOne({ email: normalizedEmail });
+  if (emailTaken) {
+    res.status(400).json({ error: "An account with this email already exists" });
     return;
   }
   try {
@@ -93477,7 +93492,7 @@ router2.post("/auth/register", async (req, res) => {
   const seller = await Seller.create({
     username,
     password,
-    email: email || "",
+    email: normalizedEmail,
     displayName: displayName || businessName,
     businessName,
     phone: phone || "",
@@ -94755,6 +94770,7 @@ router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) 
         username: s.username,
         displayName: s.displayName,
         businessName: s.businessName,
+        email: s.email || "",
         phone: s.phone,
         estimatedCustomers: s.estimatedCustomers,
         isSuperAdmin: s.isSuperAdmin,
