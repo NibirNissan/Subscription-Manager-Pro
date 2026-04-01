@@ -22,6 +22,7 @@ function Router() {
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/check-status" component={CheckStatus} />
+      <Route path="/status" component={CheckStatus} />
       <Route path="/" component={Dashboard} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />

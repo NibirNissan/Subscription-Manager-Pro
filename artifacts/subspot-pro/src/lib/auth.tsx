@@ -41,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const isPublicRoute = location === "/login" || location === "/check-status";
+  const isPublicRoute = location === "/login" || location === "/check-status" || location === "/status";
 
   useEffect(() => {
     if (!token && !isPublicRoute) {
