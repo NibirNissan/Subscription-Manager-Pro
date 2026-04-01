@@ -1,7 +1,8 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDB } from "./models/db";
-import { User } from "./models/User";
+import { Seller } from "./models/Seller";
+import { Employee } from "./models/Employee";
 
 const rawPort = process.env["PORT"];
 
@@ -18,16 +19,35 @@ if (Number.isNaN(port) || port <= 0) {
 }
 
 async function seedDefaultUsers() {
-  const defaults = [
-    { username: "admin", password: "admin", role: "admin" as const, displayName: "Admin Owner" },
-    { username: "emp", password: "emp", role: "employee" as const, displayName: "Employee" },
-  ];
-  for (const u of defaults) {
-    const existing = await User.findOne({ username: u.username });
-    if (!existing) {
-      await User.create(u);
-      logger.info({ username: u.username }, "Seeded default user");
-    }
+  const mongoUri = process.env.MONGO_URI!;
+
+  let adminSeller = await Seller.findOne({ username: "admin" });
+  if (!adminSeller) {
+    adminSeller = await Seller.create({
+      username: "admin",
+      password: "admin",
+      displayName: "Admin Owner",
+      businessName: "The Subspot Pro",
+      phone: "",
+      estimatedCustomers: 0,
+      tenantMongoUri: mongoUri,
+      isSuperAdmin: true,
+    });
+    logger.info({ username: "admin" }, "Seeded default admin seller");
+  } else if (!(adminSeller as any).isSuperAdmin) {
+    await Seller.updateOne({ username: "admin" }, { $set: { isSuperAdmin: true, tenantMongoUri: mongoUri } });
+    logger.info({ username: "admin" }, "Upgraded admin seller to superAdmin");
+  }
+
+  const existingEmp = await Employee.findOne({ username: "emp" });
+  if (!existingEmp) {
+    await Employee.create({
+      username: "emp",
+      password: "emp",
+      displayName: "Employee",
+      sellerId: (adminSeller as any)._id,
+    });
+    logger.info({ username: "emp" }, "Seeded default employee");
   }
 }
 

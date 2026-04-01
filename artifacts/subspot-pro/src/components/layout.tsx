@@ -1,7 +1,7 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken } from "@/lib/auth";
-import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag } from "lucide-react";
+import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
@@ -26,12 +26,16 @@ export function Layout({ children }: LayoutProps) {
     window.location.href = "/login";
   };
 
+  const isSuperAdmin = (user as any).isSuperAdmin;
+
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"] },
     { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"] },
     { href: "/customers", label: "Customers", icon: Users, roles: ["admin"] },
     { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"] },
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"] },
+    { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"] },
+    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"] }] : []),
   ];
 
   if (!user) return null;

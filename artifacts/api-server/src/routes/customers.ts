@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { getSubscriptionModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -11,7 +11,8 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const subs = await Subscription.find().sort({ createdAt: -1 });
+  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const subs = await Sub.find().sort({ createdAt: -1 });
 
   const customerMap: Record<string, {
     id: string;
@@ -73,9 +74,10 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
 });
 
 router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
-  const sub = await Subscription.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndDelete(id);
   if (!sub) { res.status(404).json({ error: "Customer not found" }); return; }
   res.json({ message: "Customer deleted successfully" });
 });

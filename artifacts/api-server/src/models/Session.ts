@@ -2,7 +2,8 @@ import mongoose from "mongoose";
 
 const sessionSchema = new mongoose.Schema({
   token: { type: String, required: true, unique: true },
-  userId: { type: mongoose.Schema.Types.ObjectId, required: true, ref: "User" },
+  userId: { type: String, required: true },
+  userType: { type: String, required: true, default: "seller" },
   createdAt: { type: Date, default: Date.now },
 });
 

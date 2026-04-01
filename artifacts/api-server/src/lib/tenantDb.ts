@@ -1,0 +1,103 @@
+import mongoose from "mongoose";
+
+const connections = new Map<string, mongoose.Connection>();
+
+export async function getTenantConnection(uri: string): Promise<mongoose.Connection> {
+  const existing = connections.get(uri);
+  if (existing && existing.readyState === 1) return existing;
+
+  const conn = mongoose.createConnection(uri, {
+    bufferCommands: false,
+    serverSelectionTimeoutMS: 10000,
+    connectTimeoutMS: 10000,
+  });
+  await conn.asPromise();
+  connections.set(uri, conn);
+  return conn;
+}
+
+const subscriptionSchema = new mongoose.Schema({
+  product: { type: String, required: true, default: "Netflix" },
+  gmail: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  deviceName: { type: String, default: "" },
+  accountPassword: { type: String, default: "" },
+  customerName: { type: String, required: true },
+  whatsappNumber: { type: String, required: true },
+  startDate: { type: Date, required: true },
+  expiryDate: { type: Date, required: true },
+  durationMonths: { type: Number, default: 1 },
+  price: { type: Number, default: 0 },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+const customerSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  whatsappNumber: { type: String, required: true },
+  firstSeen: { type: Date, default: Date.now },
+  lastSeen: { type: Date, default: Date.now },
+  status: { type: String, default: "active" },
+  isActive: { type: Boolean, default: true },
+  purchaseCount: { type: Number, default: 1 },
+  lastProduct: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now },
+});
+
+const financeRecordSchema = new mongoose.Schema({
+  date: { type: Date, required: true, default: Date.now },
+  customerName: { type: String, required: true },
+  gmail: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  product: { type: String, default: "Netflix" },
+  price: { type: Number, required: true },
+  type: { type: String, default: "new" },
+  createdAt: { type: Date, default: Date.now },
+});
+
+const expenseSchema = new mongoose.Schema({
+  description: { type: String, required: true },
+  category: { type: String, default: "other" },
+  amount: { type: Number, required: true },
+  date: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now },
+});
+
+const priceListSchema = new mongoose.Schema({
+  productName: { type: String, required: true },
+  price: { type: Number, required: true },
+  details: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now },
+});
+
+const productSchema = new mongoose.Schema({
+  productName: { type: String, required: true },
+  description: { type: String, default: "" },
+  price: { type: Number, required: true },
+  category: { type: String, default: "General" },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export function getSubscriptionModel(conn: mongoose.Connection) {
+  return conn.models["Subscription"] || conn.model("Subscription", subscriptionSchema);
+}
+
+export function getCustomerModel(conn: mongoose.Connection) {
+  return conn.models["Customer"] || conn.model("Customer", customerSchema);
+}
+
+export function getFinanceRecordModel(conn: mongoose.Connection) {
+  return conn.models["FinanceRecord"] || conn.model("FinanceRecord", financeRecordSchema);
+}
+
+export function getExpenseModel(conn: mongoose.Connection) {
+  return conn.models["Expense"] || conn.model("Expense", expenseSchema);
+}
+
+export function getPriceListModel(conn: mongoose.Connection) {
+  return conn.models["PriceList"] || conn.model("PriceList", priceListSchema);
+}
+
+export function getProductModel(conn: mongoose.Connection) {
+  return conn.models["Product"] || conn.model("Product", productSchema);
+}

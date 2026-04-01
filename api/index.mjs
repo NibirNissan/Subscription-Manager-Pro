@@ -20481,27 +20481,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router10;
+    module.exports = Router13;
     module.exports.Route = Route;
-    function Router10(options) {
-      if (!(this instanceof Router10)) {
-        return new Router10(options);
+    function Router13(options) {
+      if (!(this instanceof Router13)) {
+        return new Router13(options);
       }
       const opts = options || {};
-      function router10(req, res, next) {
-        router10.handle(req, res, next);
+      function router13(req, res, next) {
+        router13.handle(req, res, next);
       }
-      Object.setPrototypeOf(router10, this);
-      router10.caseSensitive = opts.caseSensitive;
-      router10.mergeParams = opts.mergeParams;
-      router10.params = {};
-      router10.strict = opts.strict;
-      router10.stack = [];
-      return router10;
+      Object.setPrototypeOf(router13, this);
+      router13.caseSensitive = opts.caseSensitive;
+      router13.mergeParams = opts.mergeParams;
+      router13.params = {};
+      router13.strict = opts.strict;
+      router13.stack = [];
+      return router13;
     }
-    Router10.prototype = function() {
+    Router13.prototype = function() {
     };
-    Router10.prototype.param = function param(name, fn) {
+    Router13.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -20521,7 +20521,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router10.prototype.handle = function handle(req, res, callback) {
+    Router13.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20648,7 +20648,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router10.prototype.use = function use(handler2) {
+    Router13.prototype.use = function use(handler2) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler2 !== "function") {
@@ -20681,7 +20681,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router10.prototype.route = function route(path2) {
+    Router13.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -20696,7 +20696,7 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router10.prototype[method] = function(path2) {
+      Router13.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -20879,13 +20879,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router10 = require_router();
+    var Router13 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports = module.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router10 = null;
+      var router13 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -20894,13 +20894,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router10 === null) {
-            router10 = new Router10({
+          if (router13 === null) {
+            router13 = new Router13({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router10;
+          return router13;
         }
       });
     };
@@ -20971,15 +20971,15 @@ var require_application = __commonJS({
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router10 = this.router;
+      var router13 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router10.use(path2, fn2);
+          return router13.use(path2, fn2);
         }
         debug(".use app under %s", path2);
         fn2.mountpath = path2;
         fn2.parent = this;
-        router10.use(path2, function mounted_app(req, res, next) {
+        router13.use(path2, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -23506,7 +23506,7 @@ var require_express = __commonJS({
     var EventEmitter = __require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router10 = require_router();
+    var Router13 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23528,8 +23528,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router10.Route;
-    exports.Router = Router10;
+    exports.Route = Router13.Route;
+    exports.Router = Router13;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -93188,14 +93188,14 @@ var require_mongoose2 = __commonJS({
 });
 
 // src/app.ts
-var import_express10 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_pino_http = __toESM(require_logger(), 1);
 import path from "path";
 import { fileURLToPath } from "url";
 
 // src/routes/index.ts
-var import_express9 = __toESM(require_express2(), 1);
+var import_express12 = __toESM(require_express2(), 1);
 
 // src/routes/health.ts
 var import_express = __toESM(require_express2(), 1);
@@ -93208,41 +93208,151 @@ var health_default = router;
 // src/routes/auth.ts
 var import_express2 = __toESM(require_express2(), 1);
 
-// src/models/User.ts
+// src/models/Seller.ts
 var import_mongoose = __toESM(require_mongoose2(), 1);
-var userSchema = new import_mongoose.default.Schema({
+var sellerSchema = new import_mongoose.default.Schema({
   username: { type: String, required: true, unique: true },
   password: { type: String, required: true },
-  role: { type: String, required: true, default: "employee" },
   displayName: { type: String, required: true },
+  businessName: { type: String, required: true },
+  phone: { type: String, default: "" },
+  estimatedCustomers: { type: Number, default: 0 },
+  tenantMongoUri: { type: String, required: true },
+  isSuperAdmin: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
-var User = import_mongoose.default.models.User || import_mongoose.default.model("User", userSchema);
+var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
+
+// src/models/Employee.ts
+var import_mongoose2 = __toESM(require_mongoose2(), 1);
+var employeeSchema = new import_mongoose2.default.Schema({
+  username: { type: String, required: true, unique: true },
+  password: { type: String, required: true },
+  displayName: { type: String, required: true },
+  sellerId: { type: import_mongoose2.default.Schema.Types.ObjectId, required: true, ref: "Seller" },
+  createdAt: { type: Date, default: Date.now }
+});
+var Employee = import_mongoose2.default.models.Employee || import_mongoose2.default.model("Employee", employeeSchema);
 
 // src/lib/tokens.ts
 import crypto2 from "crypto";
 
 // src/models/Session.ts
-var import_mongoose2 = __toESM(require_mongoose2(), 1);
-var sessionSchema = new import_mongoose2.default.Schema({
+var import_mongoose3 = __toESM(require_mongoose2(), 1);
+var sessionSchema = new import_mongoose3.default.Schema({
   token: { type: String, required: true, unique: true },
-  userId: { type: import_mongoose2.default.Schema.Types.ObjectId, required: true, ref: "User" },
+  userId: { type: String, required: true },
+  userType: { type: String, required: true, default: "seller" },
   createdAt: { type: Date, default: Date.now }
 });
-var Session = import_mongoose2.default.models.Session || import_mongoose2.default.model("Session", sessionSchema);
+var Session = import_mongoose3.default.models.Session || import_mongoose3.default.model("Session", sessionSchema);
 
 // src/lib/tokens.ts
-async function createToken(userId) {
+async function createToken(userId, userType = "seller") {
   const token = crypto2.randomBytes(32).toString("hex");
-  await Session.create({ token, userId });
+  await Session.create({ token, userId, userType });
   return token;
 }
-async function getUserIdFromToken(token) {
+async function getSessionFromToken(token) {
   const session = await Session.findOne({ token });
-  return session?.userId?.toString() ?? null;
+  if (!session) return null;
+  return {
+    userId: session.userId.toString(),
+    userType: session.userType || "seller"
+  };
 }
 async function deleteToken(token) {
   await Session.deleteOne({ token });
+}
+
+// src/lib/tenantDb.ts
+var import_mongoose4 = __toESM(require_mongoose2(), 1);
+var connections = /* @__PURE__ */ new Map();
+async function getTenantConnection(uri) {
+  const existing = connections.get(uri);
+  if (existing && existing.readyState === 1) return existing;
+  const conn = import_mongoose4.default.createConnection(uri, {
+    bufferCommands: false,
+    serverSelectionTimeoutMS: 1e4,
+    connectTimeoutMS: 1e4
+  });
+  await conn.asPromise();
+  connections.set(uri, conn);
+  return conn;
+}
+var subscriptionSchema = new import_mongoose4.default.Schema({
+  product: { type: String, required: true, default: "Netflix" },
+  gmail: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  deviceName: { type: String, default: "" },
+  accountPassword: { type: String, default: "" },
+  customerName: { type: String, required: true },
+  whatsappNumber: { type: String, required: true },
+  startDate: { type: Date, required: true },
+  expiryDate: { type: Date, required: true },
+  durationMonths: { type: Number, default: 1 },
+  price: { type: Number, default: 0 },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now }
+});
+var customerSchema = new import_mongoose4.default.Schema({
+  name: { type: String, required: true },
+  whatsappNumber: { type: String, required: true },
+  firstSeen: { type: Date, default: Date.now },
+  lastSeen: { type: Date, default: Date.now },
+  status: { type: String, default: "active" },
+  isActive: { type: Boolean, default: true },
+  purchaseCount: { type: Number, default: 1 },
+  lastProduct: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now }
+});
+var financeRecordSchema = new import_mongoose4.default.Schema({
+  date: { type: Date, required: true, default: Date.now },
+  customerName: { type: String, required: true },
+  gmail: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  product: { type: String, default: "Netflix" },
+  price: { type: Number, required: true },
+  type: { type: String, default: "new" },
+  createdAt: { type: Date, default: Date.now }
+});
+var expenseSchema = new import_mongoose4.default.Schema({
+  description: { type: String, required: true },
+  category: { type: String, default: "other" },
+  amount: { type: Number, required: true },
+  date: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now }
+});
+var priceListSchema = new import_mongoose4.default.Schema({
+  productName: { type: String, required: true },
+  price: { type: Number, required: true },
+  details: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now }
+});
+var productSchema = new import_mongoose4.default.Schema({
+  productName: { type: String, required: true },
+  description: { type: String, default: "" },
+  price: { type: Number, required: true },
+  category: { type: String, default: "General" },
+  createdAt: { type: Date, default: Date.now }
+});
+function getSubscriptionModel(conn) {
+  return conn.models["Subscription"] || conn.model("Subscription", subscriptionSchema);
+}
+function getCustomerModel(conn) {
+  return conn.models["Customer"] || conn.model("Customer", customerSchema);
+}
+function getFinanceRecordModel(conn) {
+  return conn.models["FinanceRecord"] || conn.model("FinanceRecord", financeRecordSchema);
+}
+function getExpenseModel(conn) {
+  return conn.models["Expense"] || conn.model("Expense", expenseSchema);
+}
+function getPriceListModel(conn) {
+  return conn.models["PriceList"] || conn.model("PriceList", priceListSchema);
+}
+function getProductModel(conn) {
+  return conn.models["Product"] || conn.model("Product", productSchema);
 }
 
 // src/routes/auth.ts
@@ -93253,21 +93363,78 @@ router2.post("/auth/login", async (req, res) => {
     res.status(400).json({ error: "Username and password are required" });
     return;
   }
-  const user = await User.findOne({ username });
-  if (!user || user.password !== password) {
-    res.status(401).json({ error: "Invalid username or password" });
+  const seller = await Seller.findOne({ username });
+  if (seller && seller.password === password) {
+    const token = await createToken(seller._id.toString(), "seller");
+    res.json({
+      user: {
+        id: seller._id,
+        username: seller.username,
+        role: "admin",
+        displayName: seller.displayName,
+        isSuperAdmin: seller.isSuperAdmin || false
+      },
+      token,
+      message: "Login successful"
+    });
     return;
   }
-  const token = await createToken(user._id.toString());
-  res.json({
+  const employee = await Employee.findOne({ username });
+  if (employee && employee.password === password) {
+    const token = await createToken(employee._id.toString(), "employee");
+    res.json({
+      user: {
+        id: employee._id,
+        username: employee.username,
+        role: "employee",
+        displayName: employee.displayName,
+        isSuperAdmin: false
+      },
+      token,
+      message: "Login successful"
+    });
+    return;
+  }
+  res.status(401).json({ error: "Invalid username or password" });
+});
+router2.post("/auth/register", async (req, res) => {
+  const { username, password, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
+  if (!username || !password || !businessName || !tenantMongoUri) {
+    res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
+    return;
+  }
+  const existing = await Seller.findOne({ username });
+  if (existing) {
+    res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+  try {
+    await getTenantConnection(tenantMongoUri);
+  } catch {
+    res.status(400).json({ error: "Could not connect to the provided MongoDB URI. Please verify it and try again." });
+    return;
+  }
+  const seller = await Seller.create({
+    username,
+    password,
+    displayName: displayName || businessName,
+    businessName,
+    phone: phone || "",
+    estimatedCustomers: estimatedCustomers || 0,
+    tenantMongoUri,
+    isSuperAdmin: false
+  });
+  const token = await createToken(seller._id.toString(), "seller");
+  res.status(201).json({
     user: {
-      id: user._id,
-      username: user.username,
-      role: user.role,
-      displayName: user.displayName
+      id: seller._id,
+      username: seller.username,
+      role: "admin",
+      displayName: seller.displayName,
+      isSuperAdmin: false
     },
     token,
-    message: "Login successful"
+    message: "Registration successful"
   });
 });
 router2.post("/auth/logout", async (req, res) => {
@@ -93283,22 +93450,38 @@ router2.get("/auth/me", async (req, res) => {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
-  const userId = await getUserIdFromToken(authHeader.slice(7));
-  if (!userId) {
+  const session = await getSessionFromToken(authHeader.slice(7));
+  if (!session) {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
-  const user = await User.findById(userId);
-  if (!user) {
-    res.status(401).json({ error: "User not found" });
-    return;
+  if (session.userType === "seller") {
+    const seller = await Seller.findById(session.userId);
+    if (!seller) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json({
+      id: seller._id,
+      username: seller.username,
+      role: "admin",
+      displayName: seller.displayName,
+      isSuperAdmin: seller.isSuperAdmin || false
+    });
+  } else {
+    const employee = await Employee.findById(session.userId);
+    if (!employee) {
+      res.status(404).json({ error: "User not found" });
+      return;
+    }
+    res.json({
+      id: employee._id,
+      username: employee.username,
+      role: "employee",
+      displayName: employee.displayName,
+      isSuperAdmin: false
+    });
   }
-  res.json({
-    id: user._id,
-    username: user.username,
-    role: user.role,
-    displayName: user.displayName
-  });
 });
 var auth_default = router2;
 
@@ -93307,8 +93490,8 @@ var import_express3 = __toESM(require_express2(), 1);
 var import_mongoose6 = __toESM(require_mongoose2(), 1);
 
 // src/models/Subscription.ts
-var import_mongoose3 = __toESM(require_mongoose2(), 1);
-var subscriptionSchema = new import_mongoose3.default.Schema({
+var import_mongoose5 = __toESM(require_mongoose2(), 1);
+var subscriptionSchema2 = new import_mongoose5.default.Schema({
   product: { type: String, required: true, default: "Netflix" },
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
@@ -93323,39 +93506,10 @@ var subscriptionSchema = new import_mongoose3.default.Schema({
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
-subscriptionSchema.pre("save", function() {
+subscriptionSchema2.pre("save", function() {
   this.updatedAt = /* @__PURE__ */ new Date();
 });
-var Subscription = import_mongoose3.default.models.Subscription || import_mongoose3.default.model("Subscription", subscriptionSchema);
-
-// src/models/FinanceRecord.ts
-var import_mongoose4 = __toESM(require_mongoose2(), 1);
-var financeRecordSchema = new import_mongoose4.default.Schema({
-  date: { type: Date, required: true, default: Date.now },
-  customerName: { type: String, required: true },
-  gmail: { type: String, default: "" },
-  profileName: { type: String, default: "" },
-  product: { type: String, default: "Netflix" },
-  price: { type: Number, required: true },
-  type: { type: String, default: "new" },
-  createdAt: { type: Date, default: Date.now }
-});
-var FinanceRecord = import_mongoose4.default.models.FinanceRecord || import_mongoose4.default.model("FinanceRecord", financeRecordSchema);
-
-// src/models/Customer.ts
-var import_mongoose5 = __toESM(require_mongoose2(), 1);
-var customerSchema = new import_mongoose5.default.Schema({
-  name: { type: String, required: true },
-  whatsappNumber: { type: String, required: true },
-  firstSeen: { type: Date, default: Date.now },
-  lastSeen: { type: Date, default: Date.now },
-  status: { type: String, default: "active" },
-  isActive: { type: Boolean, default: true },
-  purchaseCount: { type: Number, default: 1 },
-  lastProduct: { type: String, default: "" },
-  createdAt: { type: Date, default: Date.now }
-});
-var Customer = import_mongoose5.default.models.Customer || import_mongoose5.default.model("Customer", customerSchema);
+var Subscription = import_mongoose5.default.models.Subscription || import_mongoose5.default.model("Subscription", subscriptionSchema2);
 
 // src/middlewares/requireAuth.ts
 async function requireAuth(req, res, next) {
@@ -93364,17 +93518,49 @@ async function requireAuth(req, res, next) {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
-  const userId = await getUserIdFromToken(authHeader.slice(7));
-  if (!userId) {
+  const session = await getSessionFromToken(authHeader.slice(7));
+  if (!session) {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
-  const user = await User.findById(userId);
-  if (!user) {
-    res.status(401).json({ error: "Not authenticated" });
-    return;
+  if (session.userType === "seller") {
+    const seller = await Seller.findById(session.userId);
+    if (!seller) {
+      res.status(401).json({ error: "Not authenticated" });
+      return;
+    }
+    const tenantDb = await getTenantConnection(seller.tenantMongoUri);
+    req.currentUser = {
+      id: seller._id.toString(),
+      username: seller.username,
+      role: "admin",
+      isSuperAdmin: seller.isSuperAdmin || false,
+      displayName: seller.displayName,
+      sellerId: seller._id.toString()
+    };
+    req.tenantDb = tenantDb;
+  } else {
+    const employee = await Employee.findById(session.userId);
+    if (!employee) {
+      res.status(401).json({ error: "Not authenticated" });
+      return;
+    }
+    const seller = await Seller.findById(employee.sellerId);
+    if (!seller) {
+      res.status(401).json({ error: "Seller account not found" });
+      return;
+    }
+    const tenantDb = await getTenantConnection(seller.tenantMongoUri);
+    req.currentUser = {
+      id: employee._id.toString(),
+      username: employee.username,
+      role: "employee",
+      isSuperAdmin: false,
+      displayName: employee.displayName,
+      sellerId: employee.sellerId.toString()
+    };
+    req.tenantDb = tenantDb;
   }
-  req.currentUser = user;
   next();
 }
 async function requireAdmin(req, res, next) {
@@ -93382,6 +93568,48 @@ async function requireAdmin(req, res, next) {
   if (!user || user.role !== "admin") {
     res.status(403).json({ error: "Admin access required" });
     return;
+  }
+  next();
+}
+async function requireSuperAdmin(req, res, next) {
+  const user = req.currentUser;
+  if (!user || !user.isSuperAdmin) {
+    res.status(403).json({ error: "Super admin access required" });
+    return;
+  }
+  next();
+}
+async function optionalAuth(req, _res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    next();
+    return;
+  }
+  try {
+    const session = await getSessionFromToken(authHeader.slice(7));
+    if (!session) {
+      next();
+      return;
+    }
+    if (session.userType === "seller") {
+      const seller = await Seller.findById(session.userId);
+      if (seller) {
+        const tenantDb = await getTenantConnection(seller.tenantMongoUri);
+        req.currentUser = { id: seller._id.toString(), username: seller.username, role: "admin", isSuperAdmin: seller.isSuperAdmin || false, displayName: seller.displayName };
+        req.tenantDb = tenantDb;
+      }
+    } else {
+      const employee = await Employee.findById(session.userId);
+      if (employee) {
+        const seller = await Seller.findById(employee.sellerId);
+        if (seller) {
+          const tenantDb = await getTenantConnection(seller.tenantMongoUri);
+          req.currentUser = { id: employee._id.toString(), username: employee.username, role: "employee", isSuperAdmin: false, displayName: employee.displayName };
+          req.tenantDb = tenantDb;
+        }
+      }
+    }
+  } catch {
   }
   next();
 }
@@ -93425,7 +93653,8 @@ function formatSubscription(sub) {
     durationMonths: sub.durationMonths || 1
   };
 }
-async function upsertCustomer(whatsappNumber, customerName, product) {
+async function upsertCustomer(tenantDb, whatsappNumber, customerName, product) {
+  const Customer = getCustomerModel(tenantDb);
   const existing = await Customer.findOne({ whatsappNumber });
   if (!existing) {
     await Customer.create({
@@ -93480,7 +93709,8 @@ router3.get("/subscriptions/check-status", async (req, res) => {
   res.json({ found: true, subscriptions: results });
 });
 router3.get("/subscriptions", requireAuth, async (req, res) => {
-  const subs = await Subscription.find().sort({ gmail: 1 });
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const subs = await Sub.find().sort({ gmail: 1 });
   const sharedGrouped = {};
   const generalSubs = [];
   for (const sub of subs) {
@@ -93514,6 +93744,9 @@ router3.get("/subscriptions", requireAuth, async (req, res) => {
   });
 });
 router3.post("/subscriptions", requireAuth, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
   const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
   if (!customerName || !whatsappNumber || !startDate) {
     res.status(400).json({ error: "Customer name, WhatsApp number, and start date are required" });
@@ -93529,14 +93762,14 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
-    const existingForGmail = await Subscription.find({ gmail, product: productName });
+    const existingForGmail = await Sub.find({ gmail, product: productName });
     const maxSlots = getMaxSlots(productName);
     if (existingForGmail.length >= maxSlots) {
       res.status(400).json({ error: `This Gmail account already has ${maxSlots} profiles (maximum for ${productName})` });
       return;
     }
   }
-  const sub = await Subscription.create({
+  const sub = await Sub.create({
     product: productName,
     gmail: gmail || "",
     profileName: profileName || "",
@@ -93549,7 +93782,7 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
     durationMonths: months,
     price: price || 0
   });
-  await FinanceRecord.create({
+  await Finance.create({
     customerName,
     gmail: gmail || "",
     profileName: profileName || "",
@@ -93558,10 +93791,11 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
     type: "new",
     date: /* @__PURE__ */ new Date()
   });
-  await upsertCustomer(whatsappNumber, customerName, productName);
+  await upsertCustomer(db, whatsappNumber, customerName, productName);
   res.status(201).json(formatSubscription(sub));
 });
 router3.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
   const { product, oldGmail, newGmail, newAccountPassword } = req.body;
   if (!product || !oldGmail) {
     res.status(400).json({ error: "product and oldGmail are required" });
@@ -93574,20 +93808,23 @@ router3.put("/subscriptions/update-account", requireAuth, requireAdmin, async (r
     res.status(400).json({ error: "Nothing to update" });
     return;
   }
-  const result = await Subscription.updateMany(
+  const result = await Sub.updateMany(
     { product, gmail: oldGmail },
     { $set: updateData }
   );
   res.json({ updated: result.modifiedCount, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
 });
 router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
   const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
     return;
@@ -93610,37 +93847,43 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
     updateData.expiryDate = newExpiry;
     updateData.durationMonths = months;
   }
-  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
   if (whatsappNumber && whatsappNumber !== existing.whatsappNumber) {
-    const existingCust = await Customer.findOne({ whatsappNumber });
+    const existingCust = await Cust.findOne({ whatsappNumber });
     if (!existingCust) {
-      await Customer.create({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: /* @__PURE__ */ new Date(), lastProduct: existing.product });
+      await Cust.create({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: /* @__PURE__ */ new Date(), lastProduct: existing.product });
     } else {
-      await Customer.updateOne({ whatsappNumber }, { isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: /* @__PURE__ */ new Date() });
+      await Cust.updateOne({ whatsappNumber }, { isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: /* @__PURE__ */ new Date() });
     }
   } else if (customerName && customerName !== existing.customerName) {
-    await Customer.updateOne({ whatsappNumber: existing.whatsappNumber }, { name: customerName, lastSeen: /* @__PURE__ */ new Date() });
+    await Cust.updateOne({ whatsappNumber: existing.whatsappNumber }, { name: customerName, lastSeen: /* @__PURE__ */ new Date() });
   }
   res.json(formatSubscription(sub));
 });
 router3.delete("/subscriptions/:id", requireAuth, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const sub = await Subscription.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndDelete(id);
   if (!sub) {
     res.status(404).json({ error: "Subscription not found" });
     return;
   }
-  const remainingSubs = await Subscription.find({ whatsappNumber: sub.whatsappNumber });
+  const remainingSubs = await Sub.find({ whatsappNumber: sub.whatsappNumber });
   if (remainingSubs.length === 0) {
-    await Customer.updateOne({ whatsappNumber: sub.whatsappNumber }, { isActive: false, status: "cancelled" });
+    await Cust.updateOne({ whatsappNumber: sub.whatsappNumber }, { isActive: false, status: "cancelled" });
   }
   res.json({ message: "Subscription deleted successfully" });
 });
 router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
@@ -93651,7 +93894,7 @@ router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Price is required for renewal" });
     return;
   }
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
     return;
@@ -93661,12 +93904,12 @@ router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
   const currentExpiry = new Date(existing.expiryDate);
   const newExpiry = new Date(currentExpiry);
   newExpiry.setDate(newExpiry.getDate() + additionalDays);
-  const sub = await Subscription.findByIdAndUpdate(
+  const sub = await Sub.findByIdAndUpdate(
     id,
     { $set: { expiryDate: newExpiry, durationMonths: months, price } },
     { new: true }
   );
-  await FinanceRecord.create({
+  await Finance.create({
     customerName: existing.customerName,
     gmail: existing.gmail,
     profileName: existing.profileName,
@@ -93675,10 +93918,11 @@ router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
     type: "renewal",
     date: /* @__PURE__ */ new Date()
   });
-  await upsertCustomer(existing.whatsappNumber, existing.customerName, existing.product);
+  await upsertCustomer(db, existing.whatsappNumber, existing.customerName, existing.product);
   res.json(formatSubscription(sub));
 });
 router3.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
@@ -93689,7 +93933,7 @@ router3.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (re
     res.status(400).json({ error: "Days must be a positive number" });
     return;
   }
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
     return;
@@ -93699,14 +93943,11 @@ router3.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (re
   const baseDate = currentExpiry > now ? currentExpiry : now;
   const newExpiry = new Date(baseDate);
   newExpiry.setDate(newExpiry.getDate() + days);
-  const sub = await Subscription.findByIdAndUpdate(
-    id,
-    { $set: { expiryDate: newExpiry } },
-    { new: true }
-  );
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { expiryDate: newExpiry } }, { new: true });
   res.json(formatSubscription(sub));
 });
 router3.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
@@ -93717,7 +93958,7 @@ router3.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, 
     res.status(400).json({ error: "New Gmail account is required" });
     return;
   }
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
     return;
@@ -93727,34 +93968,21 @@ router3.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, 
     return;
   }
   const maxSlots = getMaxSlots(existing.product);
-  const existingInTarget = await Subscription.find({ gmail: newGmail, product: existing.product });
+  const existingInTarget = await Sub.find({ gmail: newGmail, product: existing.product });
   if (existingInTarget.length >= maxSlots) {
     res.status(400).json({ error: `Target Gmail already has ${maxSlots} profiles (maximum for ${existing.product})` });
     return;
   }
   const updateData = { gmail: newGmail };
   if (newProfileName) updateData.profileName = newProfileName;
-  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
   res.json(formatSubscription(sub));
 });
 var subscriptions_default = router3;
 
 // src/routes/finance.ts
 var import_express4 = __toESM(require_express2(), 1);
-var import_mongoose8 = __toESM(require_mongoose2(), 1);
-
-// src/models/Expense.ts
 var import_mongoose7 = __toESM(require_mongoose2(), 1);
-var expenseSchema = new import_mongoose7.default.Schema({
-  description: { type: String, required: true },
-  category: { type: String, default: "other" },
-  amount: { type: Number, required: true },
-  date: { type: Date, default: Date.now },
-  createdAt: { type: Date, default: Date.now }
-});
-var Expense = import_mongoose7.default.models.Expense || import_mongoose7.default.model("Expense", expenseSchema);
-
-// src/routes/finance.ts
 var router4 = (0, import_express4.Router)();
 function getMonthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
@@ -93765,6 +93993,9 @@ function getMonthLabel(key) {
   return `${months[parseInt(m) - 1]} ${y}`;
 }
 router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const Expense = getExpenseModel(db);
   const records = await FinanceRecord.find().sort({ date: 1 });
   const expenses = await Expense.find().sort({ date: 1 });
   const now = /* @__PURE__ */ new Date();
@@ -93833,6 +94064,8 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
   });
 });
 router4.post("/finance/expenses", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Expense = getExpenseModel(db);
   const { description, category, amount, date } = req.body;
   if (!description || amount === void 0 || amount === null) {
     res.status(400).json({ error: "Description and amount are required" });
@@ -93853,8 +94086,10 @@ router4.post("/finance/expenses", requireAuth, requireAdmin, async (req, res) =>
   });
 });
 router4.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
   const id = req.params.id;
-  if (!import_mongoose8.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose7.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid record id" });
     return;
   }
@@ -93866,8 +94101,10 @@ router4.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, re
   res.json({ message: "Finance record deleted successfully" });
 });
 router4.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Expense = getExpenseModel(db);
   const id = req.params.id;
-  if (!import_mongoose8.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose7.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid expense id" });
     return;
   }
@@ -93882,14 +94119,15 @@ var finance_default = router4;
 
 // src/routes/customers.ts
 var import_express5 = __toESM(require_express2(), 1);
-var import_mongoose9 = __toESM(require_mongoose2(), 1);
+var import_mongoose8 = __toESM(require_mongoose2(), 1);
 var router5 = (0, import_express5.Router)();
 function calcDaysLeft2(expiryDate) {
   const now = /* @__PURE__ */ new Date();
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
 }
 router5.get("/customers", requireAuth, requireAdmin, async (req, res) => {
-  const subs = await Subscription.find().sort({ createdAt: -1 });
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const subs = await Sub.find().sort({ createdAt: -1 });
   const customerMap = {};
   for (const sub of subs) {
     const key = sub.whatsappNumber;
@@ -93935,12 +94173,13 @@ router5.get("/customers", requireAuth, requireAdmin, async (req, res) => {
   res.json(result);
 });
 router5.delete("/customers/:id", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
   const id = req.params.id;
-  if (!import_mongoose9.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose8.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid customer id" });
     return;
   }
-  const sub = await Subscription.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndDelete(id);
   if (!sub) {
     res.status(404).json({ error: "Customer not found" });
     return;
@@ -93957,7 +94196,10 @@ function calcDaysLeft3(expiryDate) {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
 }
 router6.get("/dashboard/summary", requireAuth, async (req, res) => {
-  const subs = await Subscription.find();
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
+  const subs = await Sub.find();
   let totalActive = 0;
   let totalExpired = 0;
   let expiringIn3Days = 0;
@@ -93979,7 +94221,7 @@ router6.get("/dashboard/summary", requireAuth, async (req, res) => {
   }
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const financeRecords = await FinanceRecord.find();
+  const financeRecords = await Finance.find();
   let monthlyRevenue = 0;
   for (const record of financeRecords) {
     if (new Date(record.date) >= startOfMonth) {
@@ -93999,22 +94241,26 @@ var dashboard_default = router6;
 
 // src/routes/pricelist.ts
 var import_express7 = __toESM(require_express2(), 1);
-var import_mongoose11 = __toESM(require_mongoose2(), 1);
+var import_mongoose10 = __toESM(require_mongoose2(), 1);
 
 // src/models/PriceList.ts
-var import_mongoose10 = __toESM(require_mongoose2(), 1);
-var priceListSchema = new import_mongoose10.default.Schema({
+var import_mongoose9 = __toESM(require_mongoose2(), 1);
+var priceListSchema2 = new import_mongoose9.default.Schema({
   productName: { type: String, required: true },
   price: { type: Number, required: true },
   details: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now }
 });
-var PriceList = import_mongoose10.default.models.PriceList || import_mongoose10.default.model("PriceList", priceListSchema);
+var PriceList = import_mongoose9.default.models.PriceList || import_mongoose9.default.model("PriceList", priceListSchema2);
 
 // src/routes/pricelist.ts
 var router7 = (0, import_express7.Router)();
-router7.get("/pricelist", async (_req, res) => {
-  const items = await PriceList.find().sort({ createdAt: 1 });
+function getPL(req) {
+  const db = req.tenantDb;
+  return db ? getPriceListModel(db) : PriceList;
+}
+router7.get("/pricelist", optionalAuth, async (req, res) => {
+  const items = await getPL(req).find().sort({ createdAt: 1 });
   res.json(
     items.map((item) => ({
       id: item._id,
@@ -94031,7 +94277,7 @@ router7.post("/pricelist", requireAuth, requireAdmin, async (req, res) => {
     res.status(400).json({ error: "productName and price are required" });
     return;
   }
-  const item = await PriceList.create({ productName, price, details: details || "" });
+  const item = await getPL(req).create({ productName, price, details: details || "" });
   res.status(201).json({
     id: item._id,
     productName: item.productName,
@@ -94042,12 +94288,12 @@ router7.post("/pricelist", requireAuth, requireAdmin, async (req, res) => {
 });
 router7.put("/pricelist/:id", requireAuth, requireAdmin, async (req, res) => {
   const { id } = req.params;
-  if (!import_mongoose11.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose10.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
   const { productName, price, details } = req.body;
-  const item = await PriceList.findByIdAndUpdate(
+  const item = await getPL(req).findByIdAndUpdate(
     id,
     { productName, price, details },
     { new: true, runValidators: true }
@@ -94066,11 +94312,11 @@ router7.put("/pricelist/:id", requireAuth, requireAdmin, async (req, res) => {
 });
 router7.delete("/pricelist/:id", requireAuth, requireAdmin, async (req, res) => {
   const { id } = req.params;
-  if (!import_mongoose11.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose10.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const item = await PriceList.findByIdAndDelete(id);
+  const item = await getPL(req).findByIdAndDelete(id);
   if (!item) {
     res.status(404).json({ error: "Price list item not found" });
     return;
@@ -94081,23 +94327,27 @@ var pricelist_default = router7;
 
 // src/routes/products.ts
 var import_express8 = __toESM(require_express2(), 1);
-var import_mongoose13 = __toESM(require_mongoose2(), 1);
+var import_mongoose12 = __toESM(require_mongoose2(), 1);
 
 // src/models/Product.ts
-var import_mongoose12 = __toESM(require_mongoose2(), 1);
-var productSchema = new import_mongoose12.default.Schema({
+var import_mongoose11 = __toESM(require_mongoose2(), 1);
+var productSchema2 = new import_mongoose11.default.Schema({
   productName: { type: String, required: true },
   description: { type: String, default: "" },
   price: { type: Number, required: true },
   category: { type: String, default: "General" },
   createdAt: { type: Date, default: Date.now }
 });
-var Product = import_mongoose12.default.models.Product || import_mongoose12.default.model("Product", productSchema);
+var Product = import_mongoose11.default.models.Product || import_mongoose11.default.model("Product", productSchema2);
 
 // src/routes/products.ts
 var router8 = (0, import_express8.Router)();
-router8.get("/products", async (_req, res) => {
-  const items = await Product.find().sort({ createdAt: 1 });
+function getProd(req) {
+  const db = req.tenantDb;
+  return db ? getProductModel(db) : Product;
+}
+router8.get("/products", optionalAuth, async (req, res) => {
+  const items = await getProd(req).find().sort({ createdAt: 1 });
   res.json(
     items.map((item) => ({
       id: item._id,
@@ -94115,7 +94365,7 @@ router8.post("/products", requireAuth, requireAdmin, async (req, res) => {
     res.status(400).json({ error: "productName and price are required" });
     return;
   }
-  const item = await Product.create({
+  const item = await getProd(req).create({
     productName,
     description: description || "",
     price,
@@ -94132,12 +94382,12 @@ router8.post("/products", requireAuth, requireAdmin, async (req, res) => {
 });
 router8.put("/products/:id", requireAuth, requireAdmin, async (req, res) => {
   const { id } = req.params;
-  if (!import_mongoose13.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose12.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
   const { productName, description, price, category } = req.body;
-  const item = await Product.findByIdAndUpdate(
+  const item = await getProd(req).findByIdAndUpdate(
     id,
     { productName, description, price, category },
     { new: true, runValidators: true }
@@ -94157,11 +94407,11 @@ router8.put("/products/:id", requireAuth, requireAdmin, async (req, res) => {
 });
 router8.delete("/products/:id", requireAuth, requireAdmin, async (req, res) => {
   const { id } = req.params;
-  if (!import_mongoose13.default.Types.ObjectId.isValid(id)) {
+  if (!import_mongoose12.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const item = await Product.findByIdAndDelete(id);
+  const item = await getProd(req).findByIdAndDelete(id);
   if (!item) {
     res.status(404).json({ error: "Product not found" });
     return;
@@ -94170,17 +94420,197 @@ router8.delete("/products/:id", requireAuth, requireAdmin, async (req, res) => {
 });
 var products_default = router8;
 
-// src/routes/index.ts
+// src/routes/employees.ts
+var import_express9 = __toESM(require_express2(), 1);
 var router9 = (0, import_express9.Router)();
-router9.use(health_default);
-router9.use(auth_default);
-router9.use(subscriptions_default);
-router9.use(finance_default);
-router9.use(customers_default);
-router9.use(dashboard_default);
-router9.use(pricelist_default);
-router9.use(products_default);
-var routes_default = router9;
+router9.get("/employees", requireAuth, requireAdmin, async (req, res) => {
+  const sellerId = req.currentUser.id;
+  const employees = await Employee.find({ sellerId }).sort({ createdAt: -1 });
+  res.json(
+    employees.map((e) => ({
+      id: e._id,
+      username: e.username,
+      displayName: e.displayName,
+      createdAt: e.createdAt.toISOString()
+    }))
+  );
+});
+router9.post("/employees", requireAuth, requireAdmin, async (req, res) => {
+  const sellerId = req.currentUser.id;
+  const { username, password, displayName } = req.body;
+  if (!username || !password || !displayName) {
+    res.status(400).json({ error: "username, password, and displayName are required" });
+    return;
+  }
+  const existing = await Employee.findOne({ username });
+  if (existing) {
+    res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+  const employee = await Employee.create({ username, password, displayName, sellerId });
+  res.status(201).json({
+    id: employee._id,
+    username: employee.username,
+    displayName: employee.displayName,
+    createdAt: employee.createdAt.toISOString()
+  });
+});
+router9.delete("/employees/:id", requireAuth, requireAdmin, async (req, res) => {
+  const sellerId = req.currentUser.id;
+  const { id } = req.params;
+  const employee = await Employee.findOne({ _id: id, sellerId });
+  if (!employee) {
+    res.status(404).json({ error: "Employee not found" });
+    return;
+  }
+  await Employee.findByIdAndDelete(id);
+  res.json({ message: "Employee deleted" });
+});
+var employees_default = router9;
+
+// src/routes/sellers.ts
+var import_express10 = __toESM(require_express2(), 1);
+var router10 = (0, import_express10.Router)();
+router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) => {
+  const sellers = await Seller.find().sort({ createdAt: -1 });
+  const result = await Promise.all(
+    sellers.map(async (s) => {
+      const employeeCount = await Employee.countDocuments({ sellerId: s._id });
+      return {
+        id: s._id,
+        username: s.username,
+        displayName: s.displayName,
+        businessName: s.businessName,
+        phone: s.phone,
+        estimatedCustomers: s.estimatedCustomers,
+        isSuperAdmin: s.isSuperAdmin,
+        employeeCount,
+        createdAt: s.createdAt.toISOString()
+      };
+    })
+  );
+  res.json(result);
+});
+var sellers_default = router10;
+
+// src/routes/portal.ts
+var import_express11 = __toESM(require_express2(), 1);
+var router11 = (0, import_express11.Router)();
+async function getSellerDb(sellerUsername) {
+  const seller = await Seller.findOne({ username: sellerUsername });
+  if (!seller) return null;
+  const db = await getTenantConnection(seller.tenantMongoUri);
+  return { db, seller };
+}
+function calcDaysLeft4(expiryDate) {
+  const now = /* @__PURE__ */ new Date();
+  return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
+}
+router11.get("/portal/:sellerUsername/check-status", async (req, res) => {
+  const { sellerUsername } = req.params;
+  const phone = (req.query.phone || "").replace(/\s+/g, "");
+  if (!phone || phone.length < 6) {
+    res.status(400).json({ error: "Please provide a valid WhatsApp number" });
+    return;
+  }
+  const result = await getSellerDb(sellerUsername);
+  if (!result) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const Sub = getSubscriptionModel(result.db);
+  const subs = await Sub.find({
+    whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") }
+  });
+  if (subs.length === 0) {
+    res.json({ found: false, subscriptions: [] });
+    return;
+  }
+  const subscriptions = subs.map((sub) => {
+    const expiryDate = new Date(sub.expiryDate);
+    const daysLeft = calcDaysLeft4(expiryDate);
+    return {
+      product: sub.product || "Unknown",
+      profileName: sub.profileName || "",
+      customerName: sub.customerName,
+      gmail: sub.gmail || "",
+      deviceName: sub.deviceName || "",
+      startDate: new Date(sub.startDate).toISOString(),
+      expiryDate: expiryDate.toISOString(),
+      daysLeft,
+      isExpired: daysLeft <= 0
+    };
+  });
+  res.json({ found: true, subscriptions });
+});
+router11.get("/portal/:sellerUsername/pricelist", async (req, res) => {
+  const { sellerUsername } = req.params;
+  const result = await getSellerDb(sellerUsername);
+  if (!result) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const PL = getPriceListModel(result.db);
+  const items = await PL.find().sort({ createdAt: 1 });
+  res.json(
+    items.map((item) => ({
+      id: item._id,
+      productName: item.productName,
+      price: item.price,
+      details: item.details,
+      createdAt: item.createdAt.toISOString()
+    }))
+  );
+});
+router11.get("/portal/:sellerUsername/products", async (req, res) => {
+  const { sellerUsername } = req.params;
+  const result = await getSellerDb(sellerUsername);
+  if (!result) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const Prod = getProductModel(result.db);
+  const items = await Prod.find().sort({ createdAt: 1 });
+  res.json(
+    items.map((item) => ({
+      id: item._id,
+      productName: item.productName,
+      description: item.description,
+      price: item.price,
+      category: item.category,
+      createdAt: item.createdAt.toISOString()
+    }))
+  );
+});
+router11.get("/portal/:sellerUsername/info", async (req, res) => {
+  const { sellerUsername } = req.params;
+  const seller = await Seller.findOne({ username: sellerUsername });
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  res.json({
+    username: seller.username,
+    businessName: seller.businessName,
+    displayName: seller.displayName
+  });
+});
+var portal_default = router11;
+
+// src/routes/index.ts
+var router12 = (0, import_express12.Router)();
+router12.use(health_default);
+router12.use(auth_default);
+router12.use(subscriptions_default);
+router12.use(finance_default);
+router12.use(customers_default);
+router12.use(dashboard_default);
+router12.use(pricelist_default);
+router12.use(products_default);
+router12.use(employees_default);
+router12.use(sellers_default);
+router12.use(portal_default);
+var routes_default = router12;
 
 // src/lib/logger.ts
 var import_pino = __toESM(require_pino(), 1);
@@ -94203,7 +94633,7 @@ var logger = (0, import_pino.default)({
 // src/app.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname2 = path.dirname(__filename);
-var app = (0, import_express10.default)();
+var app = (0, import_express13.default)();
 app.use(
   (0, import_pino_http.default)({
     logger,
@@ -94227,21 +94657,21 @@ app.use((0, import_cors.default)({
   origin: true,
   credentials: true
 }));
-app.use(import_express10.default.json());
-app.use(import_express10.default.urlencoded({ extended: true }));
+app.use(import_express13.default.json());
+app.use(import_express13.default.urlencoded({ extended: true }));
 app.use("/api", routes_default);
 var clientDistPath = path.join(__dirname2, "..", "..", "subspot-pro", "dist", "public");
-app.use(import_express10.default.static(clientDistPath));
+app.use(import_express13.default.static(clientDistPath));
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(path.join(clientDistPath, "index.html"));
 });
 var app_default = app;
 
 // src/models/db.ts
-var import_mongoose14 = __toESM(require_mongoose2(), 1);
+var import_mongoose13 = __toESM(require_mongoose2(), 1);
 var connectionPromise = null;
 async function connectDB() {
-  if (import_mongoose14.default.connection.readyState === 1) return;
+  if (import_mongoose13.default.connection.readyState === 1) return;
   if (connectionPromise) {
     await connectionPromise;
     return;
@@ -94250,7 +94680,7 @@ async function connectDB() {
   if (!uri) {
     throw new Error("MONGO_URI environment variable is required");
   }
-  connectionPromise = import_mongoose14.default.connect(uri, {
+  connectionPromise = import_mongoose13.default.connect(uri, {
     bufferCommands: false,
     serverSelectionTimeoutMS: 1e4,
     connectTimeoutMS: 1e4
@@ -94262,6 +94692,17 @@ async function connectDB() {
     throw err;
   }
 }
+
+// src/models/User.ts
+var import_mongoose14 = __toESM(require_mongoose2(), 1);
+var userSchema = new import_mongoose14.default.Schema({
+  username: { type: String, required: true, unique: true },
+  password: { type: String, required: true },
+  role: { type: String, required: true, default: "employee" },
+  displayName: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now }
+});
+var User = import_mongoose14.default.models.User || import_mongoose14.default.model("User", userSchema);
 
 // src/serverless.ts
 var initialized = false;

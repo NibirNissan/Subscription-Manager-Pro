@@ -7,6 +7,9 @@ import customersRouter from "./customers";
 import dashboardRouter from "./dashboard";
 import priceListRouter from "./pricelist";
 import productsRouter from "./products";
+import employeesRouter from "./employees";
+import sellersRouter from "./sellers";
+import portalRouter from "./portal";
 
 const router: IRouter = Router();
 
@@ -18,5 +21,8 @@ router.use(customersRouter);
 router.use(dashboardRouter);
 router.use(priceListRouter);
 router.use(productsRouter);
+router.use(employeesRouter);
+router.use(sellersRouter);
+router.use(portalRouter);
 
 export default router;

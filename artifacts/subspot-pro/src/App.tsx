@@ -7,12 +7,16 @@ import { AuthProvider, getAuthToken } from "@/lib/auth";
 
 import Dashboard from "@/pages/dashboard";
 import Login from "@/pages/login";
+import Register from "@/pages/register";
 import Finance from "@/pages/finance";
 import Customers from "@/pages/customers";
 import CheckStatus from "@/pages/check-status";
 import ManagePricing from "@/pages/manage-pricing";
 import CustomerPortal from "@/pages/customer-portal";
 import ShopManager from "@/pages/shop-manager";
+import ManageEmployees from "@/pages/manage-employees";
+import SaasNetwork from "@/pages/saas-network";
+import DynamicPortal from "@/pages/dynamic-portal";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -23,14 +27,18 @@ function Router() {
   return (
     <Switch>
       <Route path="/login" component={Login} />
+      <Route path="/register" component={Register} />
       <Route path="/check-status" component={CheckStatus} />
       <Route path="/status" component={CheckStatus} />
+      <Route path="/customer-portal" component={CustomerPortal} />
+      <Route path="/portal/:sellerUsername" component={DynamicPortal} />
       <Route path="/" component={Dashboard} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />
       <Route path="/manage-pricing" component={ManagePricing} />
-      <Route path="/customer-portal" component={CustomerPortal} />
       <Route path="/shop-manager" component={ShopManager} />
+      <Route path="/manage-employees" component={ManageEmployees} />
+      <Route path="/saas-network" component={SaasNetwork} />
       <Route component={NotFound} />
     </Switch>
   );

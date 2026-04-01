@@ -1,6 +1,8 @@
 import { Router, type IRouter } from "express";
-import { User } from "../models/User";
-import { createToken, deleteToken, getUserIdFromToken } from "../lib/tokens";
+import { Seller } from "../models/Seller";
+import { Employee } from "../models/Employee";
+import { createToken, deleteToken, getSessionFromToken } from "../lib/tokens";
+import { getTenantConnection } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -11,23 +13,86 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
-  const user = await User.findOne({ username });
-  if (!user || user.password !== password) {
-    res.status(401).json({ error: "Invalid username or password" });
+  const seller = await Seller.findOne({ username });
+  if (seller && (seller as any).password === password) {
+    const token = await createToken(seller._id.toString(), "seller");
+    res.json({
+      user: {
+        id: seller._id,
+        username: (seller as any).username,
+        role: "admin",
+        displayName: (seller as any).displayName,
+        isSuperAdmin: (seller as any).isSuperAdmin || false,
+      },
+      token,
+      message: "Login successful",
+    });
     return;
   }
 
-  const token = await createToken(user._id.toString());
+  const employee = await Employee.findOne({ username });
+  if (employee && (employee as any).password === password) {
+    const token = await createToken(employee._id.toString(), "employee");
+    res.json({
+      user: {
+        id: employee._id,
+        username: (employee as any).username,
+        role: "employee",
+        displayName: (employee as any).displayName,
+        isSuperAdmin: false,
+      },
+      token,
+      message: "Login successful",
+    });
+    return;
+  }
 
-  res.json({
+  res.status(401).json({ error: "Invalid username or password" });
+});
+
+router.post("/auth/register", async (req, res): Promise<void> => {
+  const { username, password, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
+
+  if (!username || !password || !businessName || !tenantMongoUri) {
+    res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
+    return;
+  }
+
+  const existing = await Seller.findOne({ username });
+  if (existing) {
+    res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+
+  try {
+    await getTenantConnection(tenantMongoUri);
+  } catch {
+    res.status(400).json({ error: "Could not connect to the provided MongoDB URI. Please verify it and try again." });
+    return;
+  }
+
+  const seller = await Seller.create({
+    username,
+    password,
+    displayName: displayName || businessName,
+    businessName,
+    phone: phone || "",
+    estimatedCustomers: estimatedCustomers || 0,
+    tenantMongoUri,
+    isSuperAdmin: false,
+  });
+
+  const token = await createToken(seller._id.toString(), "seller");
+  res.status(201).json({
     user: {
-      id: user._id,
-      username: user.username,
-      role: user.role,
-      displayName: user.displayName,
+      id: seller._id,
+      username: (seller as any).username,
+      role: "admin",
+      displayName: (seller as any).displayName,
+      isSuperAdmin: false,
     },
     token,
-    message: "Login successful",
+    message: "Registration successful",
   });
 });
 
@@ -46,24 +111,33 @@ router.get("/auth/me", async (req, res): Promise<void> => {
     return;
   }
 
-  const userId = await getUserIdFromToken(authHeader.slice(7));
-  if (!userId) {
+  const session = await getSessionFromToken(authHeader.slice(7));
+  if (!session) {
     res.status(401).json({ error: "Not authenticated" });
     return;
   }
 
-  const user = await User.findById(userId);
-  if (!user) {
-    res.status(401).json({ error: "User not found" });
-    return;
+  if (session.userType === "seller") {
+    const seller = await Seller.findById(session.userId);
+    if (!seller) { res.status(404).json({ error: "User not found" }); return; }
+    res.json({
+      id: seller._id,
+      username: (seller as any).username,
+      role: "admin",
+      displayName: (seller as any).displayName,
+      isSuperAdmin: (seller as any).isSuperAdmin || false,
+    });
+  } else {
+    const employee = await Employee.findById(session.userId);
+    if (!employee) { res.status(404).json({ error: "User not found" }); return; }
+    res.json({
+      id: employee._id,
+      username: (employee as any).username,
+      role: "employee",
+      displayName: (employee as any).displayName,
+      isSuperAdmin: false,
+    });
   }
-
-  res.json({
-    id: user._id,
-    username: user.username,
-    role: user.role,
-    displayName: user.displayName,
-  });
 });
 
 export default router;

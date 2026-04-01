@@ -1,9 +1,8 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
-import { FinanceRecord } from "../models/FinanceRecord";
-import { Customer } from "../models/Customer";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -50,7 +49,8 @@ function formatSubscription(sub: any) {
   };
 }
 
-async function upsertCustomer(whatsappNumber: string, customerName: string, product: string) {
+async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerName: string, product: string) {
+  const Customer = getCustomerModel(tenantDb);
   const existing = await Customer.findOne({ whatsappNumber });
 
   if (!existing) {
@@ -71,7 +71,7 @@ async function upsertCustomer(whatsappNumber: string, customerName: string, prod
         name: customerName,
         status: "active",
         lastSeen: new Date(),
-        purchaseCount: existing.purchaseCount + 1,
+        purchaseCount: (existing as any).purchaseCount + 1,
         lastProduct: product,
       }
     );
@@ -111,7 +111,8 @@ router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
 });
 
 router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
-  const subs = await Subscription.find().sort({ gmail: 1 });
+  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const subs = await Sub.find().sort({ gmail: 1 });
 
   const sharedGrouped: Record<string, Record<string, any[]>> = {};
   const generalSubs: any[] = [];
@@ -151,6 +152,10 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
+
   const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
 
   if (!customerName || !whatsappNumber || !startDate) {
@@ -169,8 +174,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
-    const existingForGmail = await Subscription.find({ gmail, product: productName });
-
+    const existingForGmail = await Sub.find({ gmail, product: productName });
     const maxSlots = getMaxSlots(productName);
     if (existingForGmail.length >= maxSlots) {
       res.status(400).json({ error: `This Gmail account already has ${maxSlots} profiles (maximum for ${productName})` });
@@ -178,7 +182,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
-  const sub = await Subscription.create({
+  const sub = await Sub.create({
     product: productName,
     gmail: gmail || "",
     profileName: profileName || "",
@@ -192,7 +196,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     price: price || 0,
   });
 
-  await FinanceRecord.create({
+  await Finance.create({
     customerName,
     gmail: gmail || "",
     profileName: profileName || "",
@@ -202,12 +206,13 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     date: new Date(),
   });
 
-  await upsertCustomer(whatsappNumber, customerName, productName);
+  await upsertCustomer(db, whatsappNumber, customerName, productName);
 
   res.status(201).json(formatSubscription(sub));
 });
 
 router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
   const { product, oldGmail, newGmail, newAccountPassword } = req.body;
   if (!product || !oldGmail) { res.status(400).json({ error: "product and oldGmail are required" }); return; }
 
@@ -217,7 +222,7 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
 
   if (Object.keys(updateData).length === 0) { res.status(400).json({ error: "Nothing to update" }); return; }
 
-  const result = await Subscription.updateMany(
+  const result = await Sub.updateMany(
     { product, gmail: oldGmail },
     { $set: updateData }
   );
@@ -226,12 +231,16 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
 });
 
 router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
+
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
 
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   const updateData: any = {};
@@ -245,8 +254,8 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (accountPassword !== undefined) updateData.accountPassword = accountPassword;
 
   if (startDate !== undefined || durationMonths !== undefined) {
-    const newStart = startDate ? new Date(startDate) : existing.startDate;
-    const months = durationMonths || existing.durationMonths || 1;
+    const newStart = startDate ? new Date(startDate) : (existing as any).startDate;
+    const months = durationMonths || (existing as any).durationMonths || 1;
     const newExpiry = new Date(newStart);
     newExpiry.setDate(newExpiry.getDate() + (months * 30));
     updateData.startDate = newStart;
@@ -254,127 +263,132 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
     updateData.durationMonths = months;
   }
 
-  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
 
-  if (whatsappNumber && whatsappNumber !== existing.whatsappNumber) {
-    const existingCust = await Customer.findOne({ whatsappNumber });
+  if (whatsappNumber && whatsappNumber !== (existing as any).whatsappNumber) {
+    const existingCust = await Cust.findOne({ whatsappNumber });
     if (!existingCust) {
-      await Customer.create({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: new Date(), lastProduct: existing.product });
+      await Cust.create({ name: customerName || (existing as any).customerName, whatsappNumber, isActive: true, status: "active", lastSeen: new Date(), lastProduct: (existing as any).product });
     } else {
-      await Customer.updateOne({ whatsappNumber }, { isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: new Date() });
+      await Cust.updateOne({ whatsappNumber }, { isActive: true, name: customerName || (existing as any).customerName, status: "active", lastSeen: new Date() });
     }
-  } else if (customerName && customerName !== existing.customerName) {
-    await Customer.updateOne({ whatsappNumber: existing.whatsappNumber }, { name: customerName, lastSeen: new Date() });
+  } else if (customerName && customerName !== (existing as any).customerName) {
+    await Cust.updateOne({ whatsappNumber: (existing as any).whatsappNumber }, { name: customerName, lastSeen: new Date() });
   }
 
   res.json(formatSubscription(sub));
 });
 
 router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
+
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const sub = await Subscription.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndDelete(id);
   if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  const remainingSubs = await Subscription.find({ whatsappNumber: sub.whatsappNumber });
+  const remainingSubs = await Sub.find({ whatsappNumber: (sub as any).whatsappNumber });
   if (remainingSubs.length === 0) {
-    await Customer.updateOne({ whatsappNumber: sub.whatsappNumber }, { isActive: false, status: "cancelled" });
+    await Cust.updateOne({ whatsappNumber: (sub as any).whatsappNumber }, { isActive: false, status: "cancelled" });
   }
 
   res.json({ message: "Subscription deleted successfully" });
 });
 
 router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
+
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { price, durationMonths } = req.body;
   if (price === undefined || price === null) { res.status(400).json({ error: "Price is required for renewal" }); return; }
 
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
   const months = durationMonths || 1;
   const additionalDays = months * 30;
 
-  const currentExpiry = new Date(existing.expiryDate);
+  const currentExpiry = new Date((existing as any).expiryDate);
   const newExpiry = new Date(currentExpiry);
   newExpiry.setDate(newExpiry.getDate() + additionalDays);
 
-  const sub = await Subscription.findByIdAndUpdate(
+  const sub = await Sub.findByIdAndUpdate(
     id,
     { $set: { expiryDate: newExpiry, durationMonths: months, price } },
     { new: true }
   );
 
-  await FinanceRecord.create({
-    customerName: existing.customerName,
-    gmail: existing.gmail,
-    profileName: existing.profileName,
-    product: existing.product,
+  await Finance.create({
+    customerName: (existing as any).customerName,
+    gmail: (existing as any).gmail,
+    profileName: (existing as any).profileName,
+    product: (existing as any).product,
     price,
     type: "renewal",
     date: new Date(),
   });
 
-  await upsertCustomer(existing.whatsappNumber, existing.customerName, existing.product);
+  await upsertCustomer(db, (existing as any).whatsappNumber, (existing as any).customerName, (existing as any).product);
 
   res.json(formatSubscription(sub));
 });
 
 router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { days } = req.body;
   if (!days || days <= 0) { res.status(400).json({ error: "Days must be a positive number" }); return; }
 
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  const currentExpiry = new Date(existing.expiryDate);
+  const currentExpiry = new Date((existing as any).expiryDate);
   const now = new Date();
   const baseDate = currentExpiry > now ? currentExpiry : now;
   const newExpiry = new Date(baseDate);
   newExpiry.setDate(newExpiry.getDate() + days);
 
-  const sub = await Subscription.findByIdAndUpdate(
-    id,
-    { $set: { expiryDate: newExpiry } },
-    { new: true }
-  );
-
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { expiryDate: newExpiry } }, { new: true });
   res.json(formatSubscription(sub));
 });
 
 router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { newGmail, newProfileName } = req.body;
   if (!newGmail) { res.status(400).json({ error: "New Gmail account is required" }); return; }
 
-  const existing = await Subscription.findById(id);
+  const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  if (!isSharedProduct(existing.product)) {
+  if (!isSharedProduct((existing as any).product)) {
     res.status(400).json({ error: "Shift is only available for shared account products" });
     return;
   }
 
-  const maxSlots = getMaxSlots(existing.product);
-  const existingInTarget = await Subscription.find({ gmail: newGmail, product: existing.product });
+  const maxSlots = getMaxSlots((existing as any).product);
+  const existingInTarget = await Sub.find({ gmail: newGmail, product: (existing as any).product });
 
   if (existingInTarget.length >= maxSlots) {
-    res.status(400).json({ error: `Target Gmail already has ${maxSlots} profiles (maximum for ${existing.product})` });
+    res.status(400).json({ error: `Target Gmail already has ${maxSlots} profiles (maximum for ${(existing as any).product})` });
     return;
   }
 
   const updateData: any = { gmail: newGmail };
   if (newProfileName) updateData.profileName = newProfileName;
 
-  const sub = await Subscription.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
   res.json(formatSubscription(sub));
 });
 

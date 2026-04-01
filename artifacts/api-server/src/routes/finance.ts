@@ -1,8 +1,7 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { FinanceRecord } from "../models/FinanceRecord";
-import { Expense } from "../models/Expense";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { getFinanceRecordModel, getExpenseModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -17,6 +16,9 @@ function getMonthLabel(key: string): string {
 }
 
 router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const Expense = getExpenseModel(db);
   const records = await FinanceRecord.find().sort({ date: 1 });
   const expenses = await Expense.find().sort({ date: 1 });
 
@@ -101,6 +103,8 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
 });
 
 router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Expense = getExpenseModel(db);
   const { description, category, amount, date } = req.body;
   if (!description || amount === undefined || amount === null) {
     res.status(400).json({ error: "Description and amount are required" });
@@ -111,11 +115,13 @@ router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Pr
   });
 
   res.status(201).json({
-    id: expense._id, description: expense.description, category: expense.category, amount: expense.amount, date: expense.date.toISOString(),
+    id: expense._id, description: (expense as any).description, category: (expense as any).category, amount: (expense as any).amount, date: (expense as any).date.toISOString(),
   });
 });
 
 router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid record id" }); return; }
   const record = await FinanceRecord.findByIdAndDelete(id);
@@ -124,6 +130,8 @@ router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res
 });
 
 router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Expense = getExpenseModel(db);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid expense id" }); return; }
   const expense = await Expense.findByIdAndDelete(id);

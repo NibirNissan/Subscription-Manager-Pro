@@ -2,7 +2,7 @@
 
 ## Overview
 
-A full-stack subscription business management web app for managing family account subscriptions with role-based access control. Supports multiple products (Netflix, Prime Video, Canva, etc.) with product-based categorization. All currency in ৳ BDT.
+A full-stack **multi-tenant SaaS** subscription business management platform. Sellers register their own business, get an isolated MongoDB database per tenant, and manage subscriptions for their customers. Each seller gets a public `/portal/:sellerUsername` customer portal. Super admin has a SaaS Network view of all tenants. All currency in ৳ BDT.
 
 ## Stack
 
@@ -73,18 +73,33 @@ artifacts-monorepo/
 19. **De-duplication**: Same phone number updates existing customer record
 
 ### Auth & Roles
-20. **Admin**: Full access to all pages
+20. **Admin (Seller)**: Full access to all pages including Employees management
 21. **Employee**: Dashboard + add subscriptions only
+22. **Super Admin**: All admin features + SaaS Network view of all sellers
+
+## Multi-Tenant Architecture
+
+- **Master DB** (`MONGO_URI`): Stores `Seller`, `Employee`, `Session` documents
+- **Tenant DB** (per seller): Each seller has their own MongoDB URI (`tenantMongoUri` on Seller). Stores `Subscription`, `Customer`, `FinanceRecord`, `Expense`, `PriceList`, `Product`
+- **Default admin**: `tenantMongoUri = MONGO_URI` for backward compatibility
+- `req.tenantDb` is set by `requireAuth` middleware by resolving seller's tenant connection
+- Model factories in `lib/tenantDb.ts`: `getSubscriptionModel(db)`, `getCustomerModel(db)`, etc.
+- Connection caching in `tenantDb.ts` to avoid excess connections
 
 ## Database (MongoDB)
 
-Models in `artifacts/api-server/src/models/`:
-- `User` — Login accounts with role (admin/employee)
-- `Subscription` — Subscription profiles with product, gmail, profileName, deviceName, expiryDate, durationMonths, accountPassword
-- `FinanceRecord` — Sales log with product field for every transaction
-- `Expense` — Cost/expense tracking (ad costs, account buying, tools, etc.)
-- `Customer` — Permanent archive with purchaseCount, lastProduct, status, firstSeen, lastSeen
-- `Session` — Database-backed auth token storage (persists across server restarts/autoscale)
+**Master DB Models** (`artifacts/api-server/src/models/`):
+- `Seller` — Business accounts with `tenantMongoUri`, `isSuperAdmin`
+- `Employee` — Staff accounts with `sellerId` reference to seller
+- `Session` — Database-backed auth token storage with `userType` field
+
+**Tenant DB Models** (created via factories in `lib/tenantDb.ts`):
+- `Subscription` — Subscription profiles per seller's tenant
+- `FinanceRecord` — Sales log per seller's tenant
+- `Expense` — Cost tracking per seller's tenant
+- `Customer` — Customer archive per seller's tenant
+- `PriceList` — Price items per seller's tenant
+- `Product` — Shop products per seller's tenant
 
 Connection: `artifacts/api-server/src/models/db.ts` — uses `process.env.MONGO_URI` with TLS enabled
 IDs: MongoDB ObjectId strings (not numeric)
@@ -106,9 +121,18 @@ IDs: MongoDB ObjectId strings (not numeric)
 
 ## API Routes
 
-- `POST /api/auth/login` — Login (returns Bearer token)
+- `POST /api/auth/login` — Login (returns Bearer token, works for seller + employee)
 - `POST /api/auth/logout` — Logout
-- `GET /api/auth/me` — Current user
+- `POST /api/auth/register` — Register new seller (requires tenantMongoUri)
+- `GET /api/auth/me` — Current user (includes `isSuperAdmin`)
+- `GET /api/employees` — List employees (admin only)
+- `POST /api/employees` — Add employee (admin only)
+- `DELETE /api/employees/:id` — Remove employee (admin only)
+- `GET /api/saas/sellers` — All sellers (super admin only)
+- `GET /api/portal/:sellerUsername/info` — Public seller info
+- `GET /api/portal/:sellerUsername/check-status` — Public status check by phone
+- `GET /api/portal/:sellerUsername/pricelist` — Public seller pricelist
+- `GET /api/portal/:sellerUsername/products` — Public seller products
 - `GET /api/subscriptions` — Returns { sharedAccounts, generalSubscriptions }
 - `POST /api/subscriptions` — Add subscription (with product, deviceName)
 - `PUT /api/subscriptions/update-account` — Batch update account email/password for all subs in a group (admin only)

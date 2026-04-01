@@ -147,6 +147,17 @@ export default function Login() {
                   Check My Subscription
                 </Button>
               </div>
+
+              <p className="text-center text-xs text-slate-600 mt-4">
+                New seller?{" "}
+                <button
+                  type="button"
+                  onClick={() => setLocation("/register")}
+                  className="text-indigo-400 hover:text-indigo-300 font-medium"
+                >
+                  Create an account
+                </button>
+              </p>
             </>
           ) : (
             <div className="space-y-5">

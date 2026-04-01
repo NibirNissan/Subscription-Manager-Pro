@@ -1,7 +1,6 @@
 import { Router, type IRouter } from "express";
-import { Subscription } from "../models/Subscription";
-import { FinanceRecord } from "../models/FinanceRecord";
 import { requireAuth } from "../middlewares/requireAuth";
+import { getSubscriptionModel, getFinanceRecordModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -11,7 +10,11 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> => {
-  const subs = await Subscription.find();
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Finance = getFinanceRecordModel(db);
+
+  const subs = await Sub.find();
 
   let totalActive = 0;
   let totalExpired = 0;
@@ -20,9 +23,9 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const productCounts: Record<string, { active: number; expired: number }> = {};
 
   for (const sub of subs) {
-    const daysLeft = calcDaysLeft(new Date(sub.expiryDate));
-    if (sub.gmail) gmailSet.add(sub.gmail);
-    const product = sub.product || "Netflix";
+    const daysLeft = calcDaysLeft(new Date((sub as any).expiryDate));
+    if ((sub as any).gmail) gmailSet.add((sub as any).gmail);
+    const product = (sub as any).product || "Netflix";
     if (!productCounts[product]) productCounts[product] = { active: 0, expired: 0 };
     if (daysLeft <= 0) {
       totalExpired++;
@@ -36,12 +39,12 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const financeRecords = await FinanceRecord.find();
+  const financeRecords = await Finance.find();
 
   let monthlyRevenue = 0;
   for (const record of financeRecords) {
-    if (new Date(record.date) >= startOfMonth) {
-      monthlyRevenue += record.price;
+    if (new Date((record as any).date) >= startOfMonth) {
+      monthlyRevenue += (record as any).price;
     }
   }
 

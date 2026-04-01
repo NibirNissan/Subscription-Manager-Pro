@@ -1,12 +1,18 @@
-import { Router, type IRouter } from "express";
+import { Router, type IRouter, Request, Response } from "express";
 import mongoose from "mongoose";
 import { Product } from "../models/Product";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, optionalAuth } from "../middlewares/requireAuth";
+import { getProductModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
-router.get("/products", async (_req, res): Promise<void> => {
-  const items = await Product.find().sort({ createdAt: 1 });
+function getProd(req: Request) {
+  const db = (req as any).tenantDb;
+  return db ? getProductModel(db) : Product;
+}
+
+router.get("/products", optionalAuth, async (req, res): Promise<void> => {
+  const items = await getProd(req).find().sort({ createdAt: 1 });
   res.json(
     items.map((item: any) => ({
       id: item._id,
@@ -25,7 +31,7 @@ router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<vo
     res.status(400).json({ error: "productName and price are required" });
     return;
   }
-  const item = await Product.create({
+  const item = await getProd(req).create({
     productName,
     description: description || "",
     price,
@@ -33,11 +39,11 @@ router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<vo
   });
   res.status(201).json({
     id: item._id,
-    productName: item.productName,
-    description: item.description,
-    price: item.price,
-    category: item.category,
-    createdAt: item.createdAt.toISOString(),
+    productName: (item as any).productName,
+    description: (item as any).description,
+    price: (item as any).price,
+    category: (item as any).category,
+    createdAt: (item as any).createdAt.toISOString(),
   });
 });
 
@@ -48,7 +54,7 @@ router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise
     return;
   }
   const { productName, description, price, category } = req.body;
-  const item = await Product.findByIdAndUpdate(
+  const item = await getProd(req).findByIdAndUpdate(
     id,
     { productName, description, price, category },
     { new: true, runValidators: true },
@@ -59,11 +65,11 @@ router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise
   }
   res.json({
     id: item._id,
-    productName: item.productName,
-    description: item.description,
-    price: item.price,
-    category: item.category,
-    createdAt: item.createdAt.toISOString(),
+    productName: (item as any).productName,
+    description: (item as any).description,
+    price: (item as any).price,
+    category: (item as any).category,
+    createdAt: (item as any).createdAt.toISOString(),
   });
 });
 
@@ -73,7 +79,7 @@ router.delete("/products/:id", requireAuth, requireAdmin, async (req, res): Prom
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const item = await Product.findByIdAndDelete(id);
+  const item = await getProd(req).findByIdAndDelete(id);
   if (!item) {
     res.status(404).json({ error: "Product not found" });
     return;
