@@ -150,6 +150,31 @@ export default function DynamicPortal() {
     loadAll();
   }, [brandSlug]);
 
+  useEffect(() => {
+    const faviconUrl = sellerInfo?.logoUrl || null;
+    const selectors = [
+      "link[rel~='icon']",
+      "link[rel='apple-touch-icon']",
+    ];
+    const originals: { el: HTMLLinkElement; href: string }[] = [];
+
+    if (faviconUrl) {
+      selectors.forEach((sel) => {
+        document.querySelectorAll<HTMLLinkElement>(sel).forEach((el) => {
+          originals.push({ el, href: el.href });
+          el.href = faviconUrl;
+        });
+      });
+      const title = sellerInfo?.publicBrandName || sellerInfo?.businessName || sellerInfo?.displayName;
+      if (title) document.title = title;
+    }
+
+    return () => {
+      originals.forEach(({ el, href }) => { el.href = href; });
+      document.title = "The Subspot Pro";
+    };
+  }, [sellerInfo]);
+
   async function checkStatus() {
     const trimmed = phone.replace(/\s+/g, "");
     if (!trimmed || trimmed.length < 6) { setError("Please enter a valid WhatsApp number."); return; }
