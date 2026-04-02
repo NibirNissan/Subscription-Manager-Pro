@@ -23,6 +23,10 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       res.status(401).json({ error: "Not authenticated" });
       return;
     }
+    if ((seller as any).suspended) {
+      res.status(403).json({ error: "Your account has been suspended. Please contact the platform administrator." });
+      return;
+    }
     const tenantDb = await getTenantConnection((seller as any).tenantMongoUri);
     (req as any).currentUser = {
       id: seller._id.toString(),

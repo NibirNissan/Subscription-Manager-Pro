@@ -4,6 +4,7 @@ import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { encrypt, decrypt, maskKey } from "../lib/crypto";
+import { createToken } from "../lib/tokens";
 
 const router: IRouter = Router();
 
@@ -221,28 +222,148 @@ router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> =
   res.json(((seller as any).categories || []).map(serializeCategory));
 });
 
+const SHARED_MONGO_URI = process.env.MONGO_URI || "";
+
+function serializeSeller(s: any, employeeCount: number) {
+  const dbType = s.tenantMongoUri === SHARED_MONGO_URI ? "shared" : "private";
+  return {
+    id: s._id.toString(),
+    username: s.username,
+    displayName: s.displayName,
+    businessName: s.businessName,
+    email: s.email || "",
+    phone: s.phone || "",
+    estimatedCustomers: s.estimatedCustomers || 0,
+    isSuperAdmin: s.isSuperAdmin || false,
+    suspended: s.suspended || false,
+    dbType,
+    employeeCount,
+    createdAt: s.createdAt.toISOString(),
+  };
+}
+
 router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
   const sellers = await Seller.find().sort({ createdAt: -1 });
-
   const result = await Promise.all(
     sellers.map(async (s: any) => {
       const employeeCount = await Employee.countDocuments({ sellerId: s._id });
-      return {
-        id: s._id,
-        username: s.username,
-        displayName: s.displayName,
-        businessName: s.businessName,
-        email: s.email || "",
-        phone: s.phone,
-        estimatedCustomers: s.estimatedCustomers,
-        isSuperAdmin: s.isSuperAdmin,
-        employeeCount,
-        createdAt: s.createdAt.toISOString(),
-      };
+      return serializeSeller(s, employeeCount);
     })
   );
-
   res.json(result);
+});
+
+router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { username, password, businessName, displayName, email, phone, dbType, customMongoUri } = req.body;
+
+  if (!username?.trim() || !password?.trim() || !businessName?.trim()) {
+    res.status(400).json({ error: "Username, password, and business name are required" });
+    return;
+  }
+  if (username.trim().length < 3) {
+    res.status(400).json({ error: "Username must be at least 3 characters" });
+    return;
+  }
+  if (password.trim().length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters" });
+    return;
+  }
+
+  const existing = await Seller.findOne({ username: username.trim().toLowerCase() });
+  if (existing) {
+    res.status(409).json({ error: "Username already taken" });
+    return;
+  }
+
+  let tenantMongoUri = SHARED_MONGO_URI;
+  if (dbType === "private") {
+    if (!customMongoUri?.trim()) {
+      res.status(400).json({ error: "A MongoDB URI is required for private database type" });
+      return;
+    }
+    tenantMongoUri = customMongoUri.trim();
+  }
+
+  const hashed = await bcrypt.hash(password.trim(), 12);
+  const seller = await Seller.create({
+    username: username.trim().toLowerCase(),
+    password: hashed,
+    displayName: (displayName?.trim() || businessName.trim()),
+    businessName: businessName.trim(),
+    email: email?.trim().toLowerCase() || "",
+    phone: phone?.trim() || "",
+    tenantMongoUri,
+  });
+
+  res.status(201).json(serializeSeller(seller as any, 0));
+});
+
+router.patch("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const { businessName, displayName, email, phone } = req.body;
+
+  const updates: Record<string, any> = {};
+  if (businessName !== undefined) updates.businessName = businessName.trim();
+  if (displayName !== undefined) updates.displayName = displayName.trim();
+  if (email !== undefined) updates.email = email.trim().toLowerCase();
+  if (phone !== undefined) updates.phone = phone.trim();
+
+  if (updates.businessName === "") {
+    res.status(400).json({ error: "Business name cannot be empty" });
+    return;
+  }
+
+  const seller = await Seller.findByIdAndUpdate(id, updates, { new: true });
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  const employeeCount = await Employee.countDocuments({ sellerId: (seller as any)._id });
+  res.json(serializeSeller(seller as any, employeeCount));
+});
+
+router.patch("/saas/sellers/:id/suspend", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const seller = await Seller.findById(id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  const newSuspended = !(seller as any).suspended;
+  const updated = await Seller.findByIdAndUpdate(id, { suspended: newSuspended }, { new: true });
+  const employeeCount = await Employee.countDocuments({ sellerId: id });
+  res.json(serializeSeller(updated as any, employeeCount));
+});
+
+router.post("/saas/sellers/:id/impersonate", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const seller = await Seller.findById(id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+  if ((seller as any).isSuperAdmin) {
+    res.status(403).json({ error: "Cannot impersonate a super admin account" });
+    return;
+  }
+
+  const token = await createToken(id, "seller");
+  res.json({ token, sellerName: (seller as any).businessName || (seller as any).displayName });
+});
+
+router.delete("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const currentUser = (req as any).currentUser;
+
+  if (id === currentUser.id) {
+    res.status(400).json({ error: "You cannot delete your own account" });
+    return;
+  }
+
+  const seller = await Seller.findById(id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+  if ((seller as any).isSuperAdmin) {
+    res.status(403).json({ error: "Cannot delete a super admin account" });
+    return;
+  }
+
+  await Employee.deleteMany({ sellerId: id });
+  await Seller.findByIdAndDelete(id);
+
+  res.json({ message: "Seller and all associated data deleted successfully" });
 });
 
 router.get("/sellers/gemini-key", requireAuth, async (req, res): Promise<void> => {

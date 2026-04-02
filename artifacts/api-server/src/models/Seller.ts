@@ -26,6 +26,7 @@ const sellerSchema = new mongoose.Schema({
   geminiApiKey: { type: String, default: "" },
   publicBrandName: { type: String, default: "" },
   brandSlug: { type: String, default: "", sparse: true },
+  suspended: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 

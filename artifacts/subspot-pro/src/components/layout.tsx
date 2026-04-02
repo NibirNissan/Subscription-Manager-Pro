@@ -1,10 +1,11 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { useAuth, clearAuthToken } from "@/lib/auth";
-import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen } from "lucide-react";
+import { useAuth, clearAuthToken, setAuthToken } from "@/lib/auth";
+import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen, ShieldCheck } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
+import { useQueryClient } from "@tanstack/react-query";
 
 interface LayoutProps {
   children: ReactNode;
@@ -14,11 +15,22 @@ export function Layout({ children }: LayoutProps) {
   const { user } = useAuth();
   const [location, setLocation] = useLocation();
   const logout = useLogout();
+  const qc = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [adminToken] = useState(() => localStorage.getItem("saas_admin_token"));
 
   useEffect(() => {
     setSidebarOpen(false);
   }, [location]);
+
+  function handleReturnToAdmin() {
+    if (!adminToken) return;
+    localStorage.removeItem("saas_admin_token");
+    setAuthToken(adminToken);
+    qc.clear();
+    setLocation("/saas-network");
+    window.location.reload();
+  }
 
   const handleLogout = async () => {
     try { await logout.mutateAsync(undefined); } catch {}
@@ -132,6 +144,24 @@ export function Layout({ children }: LayoutProps) {
           </Link>
         </header>
 
+        {adminToken && (
+          <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 text-amber-300">
+              <ShieldCheck size={14} className="shrink-0" />
+              <span className="text-xs font-medium">
+                You are viewing as <strong>{user?.businessName || user?.displayName}</strong> — Super Admin mode
+              </span>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleReturnToAdmin}
+              className="h-6 text-[11px] px-2.5 border-amber-500/40 text-amber-300 hover:bg-amber-500/10 shrink-0"
+            >
+              ← Return to Super Admin
+            </Button>
+          </div>
+        )}
         <main className="flex-1 overflow-y-auto">
           {children}
         </main>
