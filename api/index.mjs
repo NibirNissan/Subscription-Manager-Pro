@@ -95086,31 +95086,42 @@ function getProductModel(conn) {
 
 // src/lib/mailer.ts
 import nodemailer from "nodemailer";
+var SMTP_CONFIG = {
+  host: "smtp.hostinger.com",
+  port: 587,
+  secure: false,
+  requireTLS: true,
+  authMethod: "LOGIN",
+  connectionTimeout: 2e4,
+  greetingTimeout: 2e4,
+  socketTimeout: 25e3
+};
 function getTransporter() {
   const email = process.env.SMTP_EMAIL;
   const password = process.env.SMTP_PASSWORD;
   if (!email || !password) {
-    console.error("[SMTP] Missing credentials \u2014 SMTP_EMAIL or SMTP_PASSWORD not set in environment.");
+    console.error("[SMTP] Missing credentials \u2014 SMTP_EMAIL or SMTP_PASSWORD secret is not set.");
     throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
   }
-  console.log(`[SMTP] Creating transporter \u2014 host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
+  console.log(
+    `[SMTP] Creating transporter \u2014 host: ${SMTP_CONFIG.host} | port: ${SMTP_CONFIG.port} | secure: ${SMTP_CONFIG.secure} | requireTLS: ${SMTP_CONFIG.requireTLS} | authMethod: ${SMTP_CONFIG.authMethod} | user: ${email}`
+  );
   return nodemailer.createTransport({
-    host: "smtp.hostinger.com",
-    port: 465,
-    secure: true,
-    auth: { user: email, pass: password },
-    tls: {
-      rejectUnauthorized: true
-    },
-    connectionTimeout: 1e4,
-    greetingTimeout: 1e4,
-    socketTimeout: 15e3
+    host: SMTP_CONFIG.host,
+    port: SMTP_CONFIG.port,
+    secure: SMTP_CONFIG.secure,
+    requireTLS: SMTP_CONFIG.requireTLS,
+    auth: { user: email, pass: password, method: SMTP_CONFIG.authMethod },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: SMTP_CONFIG.connectionTimeout,
+    greetingTimeout: SMTP_CONFIG.greetingTimeout,
+    socketTimeout: SMTP_CONFIG.socketTimeout
   });
 }
 async function sendOtpEmail(to, otp, businessName) {
   const transporter = getTransporter();
   const from = `"The Subspot Pro" <${process.env.SMTP_EMAIL}>`;
-  console.log(`[SMTP] Verifying connection to smtp.hostinger.com...`);
+  console.log(`[SMTP] Verifying connection before send...`);
   try {
     await transporter.verify();
     console.log("[SMTP] Connection verified successfully.");
@@ -95119,7 +95130,6 @@ async function sendOtpEmail(to, otp, businessName) {
     console.error("  Code    :", verifyErr.code);
     console.error("  Message :", verifyErr.message);
     console.error("  Response:", verifyErr.response);
-    console.error("  Full    :", verifyErr);
     throw verifyErr;
   }
   const subject = "Your Password Reset OTP \u2013 The Subspot Pro";
@@ -95154,14 +95164,13 @@ async function sendOtpEmail(to, otp, businessName) {
   console.log(`[SMTP] Sending OTP email to: ${to}`);
   try {
     const info = await transporter.sendMail({ from, to, subject, html });
-    console.log(`[SMTP] Email sent successfully \u2014 MessageId: ${info.messageId} | Response: ${info.response}`);
+    console.log(`[SMTP] \u2705 Email sent \u2014 MessageId: ${info.messageId} | Response: ${info.response}`);
   } catch (sendErr) {
     console.error("[SMTP] sendMail FAILED:");
     console.error("  Code    :", sendErr.code);
     console.error("  Message :", sendErr.message);
     console.error("  Response:", sendErr.response);
     console.error("  Command :", sendErr.command);
-    console.error("  Full    :", sendErr);
     throw sendErr;
   }
 }

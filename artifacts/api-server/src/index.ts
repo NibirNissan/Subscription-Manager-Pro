@@ -64,7 +64,9 @@ async function start() {
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
-    checkSmtpConnection();
+    checkSmtpConnection().catch((err) => {
+      console.error("[SMTP] Startup check threw an unexpected error:", err?.message);
+    });
   });
 }
 

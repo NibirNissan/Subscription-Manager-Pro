@@ -1,27 +1,39 @@
 import nodemailer from "nodemailer";
 
+const SMTP_CONFIG = {
+  host: "smtp.hostinger.com",
+  port: 587,
+  secure: false,
+  requireTLS: true,
+  authMethod: "LOGIN",
+  connectionTimeout: 20000,
+  greetingTimeout: 20000,
+  socketTimeout: 25000,
+};
+
 function getTransporter() {
   const email = process.env.SMTP_EMAIL;
   const password = process.env.SMTP_PASSWORD;
 
   if (!email || !password) {
-    console.error("[SMTP] Missing credentials — SMTP_EMAIL or SMTP_PASSWORD not set in environment.");
+    console.error("[SMTP] Missing credentials — SMTP_EMAIL or SMTP_PASSWORD secret is not set.");
     throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
   }
 
-  console.log(`[SMTP] Creating transporter — host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
+  console.log(
+    `[SMTP] Creating transporter — host: ${SMTP_CONFIG.host} | port: ${SMTP_CONFIG.port} | secure: ${SMTP_CONFIG.secure} | requireTLS: ${SMTP_CONFIG.requireTLS} | authMethod: ${SMTP_CONFIG.authMethod} | user: ${email}`
+  );
 
   return nodemailer.createTransport({
-    host: "smtp.hostinger.com",
-    port: 465,
-    secure: true,
-    auth: { user: email, pass: password },
-    tls: {
-      rejectUnauthorized: true,
-    },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
+    host: SMTP_CONFIG.host,
+    port: SMTP_CONFIG.port,
+    secure: SMTP_CONFIG.secure,
+    requireTLS: SMTP_CONFIG.requireTLS,
+    auth: { user: email, pass: password, method: SMTP_CONFIG.authMethod },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: SMTP_CONFIG.connectionTimeout,
+    greetingTimeout: SMTP_CONFIG.greetingTimeout,
+    socketTimeout: SMTP_CONFIG.socketTimeout,
   });
 }
 
@@ -30,21 +42,24 @@ export async function checkSmtpConnection(): Promise<void> {
   const password = process.env.SMTP_PASSWORD;
 
   if (!email || !password) {
-    console.error("[SMTP] Startup check FAILED — SMTP_EMAIL or SMTP_PASSWORD secret is missing.");
+    console.error("[SMTP] Startup check SKIPPED — SMTP_EMAIL or SMTP_PASSWORD secret is missing.");
     return;
   }
 
-  console.log(`[SMTP] Startup check — host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
+  console.log(
+    `[SMTP] Startup check — host: ${SMTP_CONFIG.host} | port: ${SMTP_CONFIG.port} | secure: ${SMTP_CONFIG.secure} | requireTLS: ${SMTP_CONFIG.requireTLS} | authMethod: ${SMTP_CONFIG.authMethod} | user: ${email}`
+  );
 
   const transporter = nodemailer.createTransport({
-    host: "smtp.hostinger.com",
-    port: 465,
-    secure: true,
-    auth: { user: email, pass: password },
-    tls: { rejectUnauthorized: true },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
+    host: SMTP_CONFIG.host,
+    port: SMTP_CONFIG.port,
+    secure: SMTP_CONFIG.secure,
+    requireTLS: SMTP_CONFIG.requireTLS,
+    auth: { user: email, pass: password, method: SMTP_CONFIG.authMethod },
+    tls: { rejectUnauthorized: false },
+    connectionTimeout: SMTP_CONFIG.connectionTimeout,
+    greetingTimeout: SMTP_CONFIG.greetingTimeout,
+    socketTimeout: SMTP_CONFIG.socketTimeout,
   });
 
   try {
@@ -62,7 +77,7 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
   const transporter = getTransporter();
   const from = `"The Subspot Pro" <${process.env.SMTP_EMAIL}>`;
 
-  console.log(`[SMTP] Verifying connection to smtp.hostinger.com...`);
+  console.log(`[SMTP] Verifying connection before send...`);
   try {
     await transporter.verify();
     console.log("[SMTP] Connection verified successfully.");
@@ -71,7 +86,6 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
     console.error("  Code    :", verifyErr.code);
     console.error("  Message :", verifyErr.message);
     console.error("  Response:", verifyErr.response);
-    console.error("  Full    :", verifyErr);
     throw verifyErr;
   }
 
@@ -108,14 +122,13 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
   console.log(`[SMTP] Sending OTP email to: ${to}`);
   try {
     const info = await transporter.sendMail({ from, to, subject, html });
-    console.log(`[SMTP] Email sent successfully — MessageId: ${info.messageId} | Response: ${info.response}`);
+    console.log(`[SMTP] ✅ Email sent — MessageId: ${info.messageId} | Response: ${info.response}`);
   } catch (sendErr: any) {
     console.error("[SMTP] sendMail FAILED:");
     console.error("  Code    :", sendErr.code);
     console.error("  Message :", sendErr.message);
     console.error("  Response:", sendErr.response);
     console.error("  Command :", sendErr.command);
-    console.error("  Full    :", sendErr);
     throw sendErr;
   }
 }
