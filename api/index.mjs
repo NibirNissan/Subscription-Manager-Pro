@@ -20481,27 +20481,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router15;
+    module.exports = Router16;
     module.exports.Route = Route;
-    function Router15(options) {
-      if (!(this instanceof Router15)) {
-        return new Router15(options);
+    function Router16(options) {
+      if (!(this instanceof Router16)) {
+        return new Router16(options);
       }
       const opts = options || {};
-      function router15(req, res, next) {
-        router15.handle(req, res, next);
+      function router16(req, res, next) {
+        router16.handle(req, res, next);
       }
-      Object.setPrototypeOf(router15, this);
-      router15.caseSensitive = opts.caseSensitive;
-      router15.mergeParams = opts.mergeParams;
-      router15.params = {};
-      router15.strict = opts.strict;
-      router15.stack = [];
-      return router15;
+      Object.setPrototypeOf(router16, this);
+      router16.caseSensitive = opts.caseSensitive;
+      router16.mergeParams = opts.mergeParams;
+      router16.params = {};
+      router16.strict = opts.strict;
+      router16.stack = [];
+      return router16;
     }
-    Router15.prototype = function() {
+    Router16.prototype = function() {
     };
-    Router15.prototype.param = function param(name, fn) {
+    Router16.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -20521,7 +20521,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router15.prototype.handle = function handle(req, res, callback) {
+    Router16.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20648,7 +20648,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router15.prototype.use = function use(handler2) {
+    Router16.prototype.use = function use(handler2) {
       let offset = 0;
       let path3 = "/";
       if (typeof handler2 !== "function") {
@@ -20681,7 +20681,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router15.prototype.route = function route(path3) {
+    Router16.prototype.route = function route(path3) {
       const route2 = new Route(path3);
       const layer = new Layer(path3, {
         sensitive: this.caseSensitive,
@@ -20696,7 +20696,7 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router15.prototype[method] = function(path3) {
+      Router16.prototype[method] = function(path3) {
         const route = this.route(path3);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -20879,13 +20879,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports = module.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router15 = null;
+      var router16 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -20894,13 +20894,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router15 === null) {
-            router15 = new Router15({
+          if (router16 === null) {
+            router16 = new Router16({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router15;
+          return router16;
         }
       });
     };
@@ -20971,15 +20971,15 @@ var require_application = __commonJS({
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router15 = this.router;
+      var router16 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router15.use(path3, fn2);
+          return router16.use(path3, fn2);
         }
         debug(".use app under %s", path3);
         fn2.mountpath = path3;
         fn2.parent = this;
-        router15.use(path3, function mounted_app(req, res, next) {
+        router16.use(path3, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -23506,7 +23506,7 @@ var require_express = __commonJS({
     var EventEmitter = __require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router15 = require_router();
+    var Router16 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23528,8 +23528,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router15.Route;
-    exports.Router = Router15;
+    exports.Route = Router16.Route;
+    exports.Router = Router16;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -93188,14 +93188,14 @@ var require_mongoose2 = __commonJS({
 });
 
 // src/app.ts
-var import_express15 = __toESM(require_express2(), 1);
+var import_express16 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_pino_http = __toESM(require_logger(), 1);
 import path2 from "path";
 import { fileURLToPath } from "url";
 
 // src/routes/index.ts
-var import_express14 = __toESM(require_express2(), 1);
+var import_express15 = __toESM(require_express2(), 1);
 
 // src/routes/health.ts
 var import_express = __toESM(require_express2(), 1);
@@ -104317,22 +104317,115 @@ router13.patch("/support/tickets/:id", requireAuth, requireAdmin, async (req, re
 });
 var support_default = router13;
 
-// src/routes/index.ts
+// src/routes/ai.ts
+var import_express14 = __toESM(require_express2(), 1);
+import { GoogleGenerativeAI } from "@google/generative-ai";
 var router14 = (0, import_express14.Router)();
-router14.use(health_default);
-router14.use(auth_default);
-router14.use(subscriptions_default);
-router14.use(finance_default);
-router14.use(customers_default);
-router14.use(dashboard_default);
-router14.use(pricelist_default);
-router14.use(products_default);
-router14.use(employees_default);
-router14.use(sellers_default);
-router14.use(portal_default);
-router14.use(trash_default);
-router14.use(support_default);
-var routes_default = router14;
+async function getSellerKB(sellerUsername) {
+  const seller = await Seller.findOne({ username: sellerUsername });
+  if (!seller) return { seller: null, kbEntries: [] };
+  const db = await getTenantConnection(seller.tenantMongoUri);
+  const KB = getKnowledgeBaseModel(db);
+  const kbEntries = await KB.find({});
+  return { seller, kbEntries };
+}
+router14.post("/ai/chat", async (req, res) => {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    res.status(500).json({ error: "GEMINI_API_KEY is not configured." });
+    return;
+  }
+  const { message, history = [], sellerUsername } = req.body;
+  if (!message?.trim()) {
+    res.status(400).json({ error: "Message is required" });
+    return;
+  }
+  let businessName = "The Subspot";
+  let kbContext = "No specific troubleshooting entries configured yet.";
+  if (sellerUsername) {
+    try {
+      const { seller, kbEntries } = await getSellerKB(sellerUsername);
+      if (seller) {
+        businessName = seller.businessName || seller.displayName || sellerUsername;
+        if (kbEntries.length > 0) {
+          kbContext = kbEntries.map((e) => `Topic: ${e.topic}
+Q: ${e.question}
+A: ${e.answer}`).join("\n\n");
+        }
+      }
+    } catch (err) {
+      console.error("[AI chat] KB load error:", err);
+    }
+  }
+  const systemInstruction = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+
+TROUBLESHOOTING GUIDE:
+${kbContext}
+
+RULES:
+1. Always check the troubleshooting guide above first. If a match is found, use that answer directly.
+2. Be friendly, concise, and use simple language. Avoid technical jargon.
+3. If you cannot find a solution in the guide, say exactly: "I'm not able to resolve this issue. I recommend submitting a support ticket so our team can assist you directly."
+4. Never invent credentials, passwords, or account details that aren't in the guide.
+5. Keep responses under 200 words unless a step-by-step guide is truly needed.`;
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  try {
+    const genAI = new GoogleGenerativeAI(apiKey);
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.0-flash",
+      systemInstruction
+    });
+    const formattedHistory = history.slice(-10).filter((m) => m.content?.trim()).map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }]
+    }));
+    const chat = model.startChat({ history: formattedHistory });
+    const result = await chat.sendMessageStream(message.trim());
+    for await (const chunk of result.stream) {
+      const text = chunk.text();
+      if (text) {
+        res.write(`data: ${JSON.stringify({ content: text })}
+
+`);
+      }
+    }
+    res.write(`data: ${JSON.stringify({ done: true })}
+
+`);
+    res.end();
+  } catch (err) {
+    console.error("[AI chat] Gemini error:", err?.message);
+    const fallback = "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.";
+    res.write(`data: ${JSON.stringify({ content: fallback })}
+
+`);
+    res.write(`data: ${JSON.stringify({ done: true })}
+
+`);
+    res.end();
+  }
+});
+var ai_default = router14;
+
+// src/routes/index.ts
+var router15 = (0, import_express15.Router)();
+router15.use(health_default);
+router15.use(auth_default);
+router15.use(subscriptions_default);
+router15.use(finance_default);
+router15.use(customers_default);
+router15.use(dashboard_default);
+router15.use(pricelist_default);
+router15.use(products_default);
+router15.use(employees_default);
+router15.use(sellers_default);
+router15.use(portal_default);
+router15.use(trash_default);
+router15.use(support_default);
+router15.use(ai_default);
+var routes_default = router15;
 
 // src/lib/logger.ts
 var import_pino = __toESM(require_pino(), 1);
@@ -104355,7 +104448,7 @@ var logger = (0, import_pino.default)({
 // src/app.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname2 = path2.dirname(__filename);
-var app = (0, import_express15.default)();
+var app = (0, import_express16.default)();
 app.use(
   (0, import_pino_http.default)({
     logger,
@@ -104379,11 +104472,11 @@ app.use((0, import_cors.default)({
   origin: true,
   credentials: true
 }));
-app.use(import_express15.default.json());
-app.use(import_express15.default.urlencoded({ extended: true }));
+app.use(import_express16.default.json());
+app.use(import_express16.default.urlencoded({ extended: true }));
 app.use("/api", routes_default);
 var clientDistPath = path2.join(__dirname2, "..", "..", "subspot-pro", "dist", "public");
-app.use(import_express15.default.static(clientDistPath));
+app.use(import_express16.default.static(clientDistPath));
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(path2.join(clientDistPath, "index.html"));
 });

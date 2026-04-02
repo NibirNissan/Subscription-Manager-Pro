@@ -12,6 +12,7 @@ import sellersRouter from "./sellers";
 import portalRouter from "./portal";
 import trashRouter from "./trash";
 import supportRouter from "./support";
+import aiRouter from "./ai";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(sellersRouter);
 router.use(portalRouter);
 router.use(trashRouter);
 router.use(supportRouter);
+router.use(aiRouter);
 
 export default router;

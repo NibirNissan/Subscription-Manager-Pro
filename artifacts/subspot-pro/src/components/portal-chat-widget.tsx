@@ -62,11 +62,12 @@ export function PortalChatWidget({ sellerUsername, sellerBusinessName, customerP
     setMessages((prev) => [...prev, { role: "assistant", content: "", streaming: true }]);
 
     try {
-      const res = await fetch(`${getApiBase()}/api/portal/${sellerUsername}/support/chat`, {
+      const res = await fetch(`${getApiBase()}/api/ai/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           message: userMsg,
+          sellerUsername,
           history: newMessages.slice(-8).map((m) => ({ role: m.role, content: m.content })),
         }),
       });
