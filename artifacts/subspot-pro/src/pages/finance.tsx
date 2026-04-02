@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { getAuthToken } from "@/lib/auth";
+import { useBulkSelection } from "@/hooks/use-bulk-selection";
+import { BulkActionBar } from "@/components/bulk-action-bar";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -80,6 +84,7 @@ export default function Finance() {
   const [dateFilter, setDateFilter] = useState("all");
   const [productFilter, setProductFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   useEffect(() => {
     if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
@@ -157,6 +162,35 @@ export default function Finance() {
 
   useEffect(() => { setPage(1); }, [searchQuery, dateFilter, productFilter]);
 
+  const financeSelection = useBulkSelection(paginatedRecords.map((r: any) => r.id));
+
+  useEffect(() => { financeSelection.clear(); }, [page]);
+
+  const handleBulkDeleteRecords = async () => {
+    const ids = [...financeSelection.selectedIds];
+    setBulkDeleting(true);
+    try {
+      const token = getAuthToken();
+      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const res = await fetch(`${base}/api/finance/records/bulk-action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action: "delete", ids }),
+      });
+      if (!res.ok) throw new Error();
+      toast({ title: `${ids.length} transaction(s) deleted` });
+      financeSelection.clear();
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch {
+      toast({ title: "Bulk delete failed", variant: "destructive" });
+    } finally {
+      setBulkDeleting(false);
+    }
+  };
+
   const handleExportCSV = () => {
     const rows = filteredRecords.map((r: any) => ({
       Date: format(new Date(r.date), "yyyy-MM-dd"),
@@ -183,7 +217,7 @@ export default function Finance() {
 
   return (
     <Layout>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-24">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Finance</h1>
@@ -362,7 +396,15 @@ export default function Finance() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="pl-4 sm:pl-6 whitespace-nowrap">Date</TableHead>
+                  <TableHead className="pl-4 sm:pl-6 w-10">
+                    <Checkbox
+                      checked={financeSelection.allSelected}
+                      onCheckedChange={financeSelection.toggleAll}
+                      aria-label="Select all"
+                      {...(financeSelection.someSelected ? { "data-state": "indeterminate" } : {})}
+                    />
+                  </TableHead>
+                  <TableHead className="whitespace-nowrap">Date</TableHead>
                   <TableHead className="whitespace-nowrap">Customer</TableHead>
                   <TableHead className="whitespace-nowrap">Product</TableHead>
                   <TableHead className="whitespace-nowrap hidden sm:table-cell">Account</TableHead>
@@ -373,13 +415,22 @@ export default function Finance() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                 ) : paginatedRecords.length === 0 ? (
-                  <TableRow><TableCell colSpan={7} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
                 ) : (
-                  paginatedRecords.map((record: any) => (
-                    <TableRow key={record.id}>
-                      <TableCell className="pl-4 sm:pl-6 font-medium text-muted-foreground whitespace-nowrap text-xs sm:text-sm">{format(new Date(record.date), "MMM d, yyyy")}</TableCell>
+                  paginatedRecords.map((record: any) => {
+                    const isRecordSelected = financeSelection.isSelected(record.id);
+                    return (
+                    <TableRow key={record.id} className={isRecordSelected ? "bg-blue-900/20 hover:bg-blue-900/30" : ""}>
+                      <TableCell className="pl-4 sm:pl-6 w-10">
+                        <Checkbox
+                          checked={isRecordSelected}
+                          onCheckedChange={() => financeSelection.toggle(record.id)}
+                          aria-label={`Select ${record.customerName}`}
+                        />
+                      </TableCell>
+                      <TableCell className="font-medium text-muted-foreground whitespace-nowrap text-xs sm:text-sm">{format(new Date(record.date), "MMM d, yyyy")}</TableCell>
                       <TableCell>
                         <div className="font-medium text-sm">{record.customerName}</div>
                         {record.profileName && <div className="text-xs text-muted-foreground">{record.profileName}</div>}
@@ -400,7 +451,8 @@ export default function Finance() {
                         </Button>
                       </TableCell>
                     </TableRow>
-                  ))
+                    );
+                  })
                 )}
               </TableBody>
             </Table>
@@ -421,6 +473,25 @@ export default function Finance() {
             )}
           </CardContent>
         </Card>
+
+        <BulkActionBar
+          count={financeSelection.count}
+          onClear={financeSelection.clear}
+          actions={[
+            {
+              label: "Bulk Delete",
+              icon: <Trash2 size={14} />,
+              className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
+              onClick: handleBulkDeleteRecords,
+              confirm: {
+                title: `Delete ${financeSelection.count} transaction(s)?`,
+                description: `This will permanently remove ${financeSelection.count} transaction record(s). Revenue totals will recalculate. This action cannot be undone.`,
+                confirmLabel: `Delete ${financeSelection.count}`,
+                confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
+              },
+            },
+          ]}
+        />
 
         {(data?.expenses?.length ?? 0) > 0 && (
           <Card>

@@ -96274,6 +96274,26 @@ router4.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, r
   }
   res.json({ message: "Expense deleted successfully" });
 });
+router4.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const { action, ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+  const validIds = ids.filter((id) => import_mongoose7.default.Types.ObjectId.isValid(id)).map((id) => new import_mongoose7.default.Types.ObjectId(id));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+  if (action === "delete") {
+    await FinanceRecord.deleteMany({ _id: { $in: validIds } });
+    res.json({ deleted: validIds.length });
+  } else {
+    res.status(400).json({ error: "Invalid action" });
+  }
+});
 var finance_default = router4;
 
 // src/routes/customers.ts

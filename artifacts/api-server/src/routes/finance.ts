@@ -139,4 +139,31 @@ router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, re
   res.json({ message: "Expense deleted successfully" });
 });
 
+router.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const { action, ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+
+  const validIds = ids
+    .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+    .map((id: string) => new mongoose.Types.ObjectId(id));
+
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+
+  if (action === "delete") {
+    await FinanceRecord.deleteMany({ _id: { $in: validIds } });
+    res.json({ deleted: validIds.length });
+  } else {
+    res.status(400).json({ error: "Invalid action" });
+  }
+});
+
 export default router;
