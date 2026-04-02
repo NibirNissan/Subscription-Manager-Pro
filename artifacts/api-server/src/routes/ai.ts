@@ -1,68 +1,81 @@
 import { Router, type IRouter } from "express";
-import OpenAI from "openai";
+import { GoogleGenerativeAI } from "@google/generative-ai";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getKnowledgeBaseModel } from "../lib/tenantDb";
+import { decrypt } from "../lib/crypto";
 
 const router: IRouter = Router();
 
-async function getSellerKB(sellerUsername: string) {
+async function getSellerData(sellerUsername: string) {
   const seller = await Seller.findOne({ username: sellerUsername });
-  if (!seller) return { seller: null, kbEntries: [] };
+  if (!seller) return { seller: null, kbEntries: [], geminiKey: null };
   const db = await getTenantConnection((seller as any).tenantMongoUri);
   const KB = getKnowledgeBaseModel(db);
   const kbEntries = await KB.find({});
-  return { seller, kbEntries };
+  let geminiKey: string | null = null;
+  if ((seller as any).geminiApiKey) {
+    try {
+      geminiKey = decrypt((seller as any).geminiApiKey);
+    } catch {
+      geminiKey = null;
+    }
+  }
+  return { seller, kbEntries, geminiKey };
 }
 
-function buildClient() {
-  // Prefer Gemini if GEMINI_API_KEY is set AND a billing-enabled project is confirmed.
-  // For now, use Replit AI Integration proxy (OpenAI-compatible) which is always available.
-  const base = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
-  const key = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  if (!base || !key) {
-    throw new Error("AI integration is not configured. AI_INTEGRATIONS_OPENAI_BASE_URL and AI_INTEGRATIONS_OPENAI_API_KEY must be set.");
-  }
-  return new OpenAI({ baseURL: base, apiKey: key });
+function streamMsg(res: any, content: string, done = false) {
+  if (content) res.write(`data: ${JSON.stringify({ content })}\n\n`);
+  if (done) res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
 }
 
 router.post("/ai/chat", async (req, res): Promise<void> => {
-  let client: OpenAI;
-  try {
-    client = buildClient();
-  } catch (err: any) {
-    console.error("[AI chat] Init error:", err.message);
-    res.status(500).json({ error: err.message });
-    return;
-  }
-
   const { message, history = [], sellerUsername } = req.body;
+
   if (!message?.trim()) {
     res.status(400).json({ error: "Message is required" });
     return;
   }
 
-  let businessName = "The Subspot";
-  let kbContext = "No specific troubleshooting entries configured yet.";
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
 
-  if (sellerUsername) {
-    try {
-      const { seller, kbEntries } = await getSellerKB(sellerUsername);
-      if (seller) {
-        businessName = (seller as any).businessName || (seller as any).displayName || sellerUsername;
-        if (kbEntries.length > 0) {
-          kbContext = kbEntries
-            .map((e: any) => `Topic: ${e.topic}\nQ: ${e.question}\nA: ${e.answer}`)
-            .join("\n\n");
-        }
-      }
-    } catch (err) {
-      console.error("[AI chat] KB load error:", err);
-    }
+  if (!sellerUsername) {
+    streamMsg(res, "⚠️ AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+    return;
   }
 
-  const systemPrompt = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+  let businessName = sellerUsername;
+  let kbContext = "No troubleshooting entries configured yet.";
+  let geminiKey: string | null = null;
 
-TROUBLESHOOTING GUIDE:
+  try {
+    const { seller, kbEntries, geminiKey: key } = await getSellerData(sellerUsername);
+    geminiKey = key;
+    if (seller) {
+      businessName = (seller as any).businessName || (seller as any).displayName || sellerUsername;
+      if (kbEntries.length > 0) {
+        kbContext = kbEntries
+          .map((e: any) => `Topic: ${e.topic}\nQ: ${e.question}\nA: ${e.answer}`)
+          .join("\n\n");
+      }
+    }
+  } catch (err) {
+    console.error("[AI chat] Seller/KB load error:", err);
+  }
+
+  if (!geminiKey) {
+    streamMsg(res, "⚠️ AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
+    res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
+    res.end();
+    return;
+  }
+
+  const systemInstruction = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+
+TROUBLESHOOTING GUIDE (SELLER-SPECIFIC — only use the entries below):
 ${kbContext}
 
 RULES:
@@ -72,45 +85,42 @@ RULES:
 4. Never invent credentials, passwords, or account details that aren't in the guide.
 5. Keep responses under 200 words unless a step-by-step guide is truly needed.`;
 
-  const messages: OpenAI.Chat.Completions.ChatCompletionMessageParam[] = [
-    { role: "system", content: systemPrompt },
-    ...(history as any[])
+  try {
+    const genAI = new GoogleGenerativeAI(geminiKey);
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.0-flash",
+      systemInstruction,
+    });
+
+    const formattedHistory = (history as any[])
       .slice(-10)
       .filter((m: any) => m.content?.trim())
       .map((m: any) => ({
-        role: m.role === "assistant" ? ("assistant" as const) : ("user" as const),
-        content: m.content as string,
-      })),
-    { role: "user", content: message.trim() },
-  ];
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      }));
 
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
+    const chat = model.startChat({ history: formattedHistory });
+    const result = await chat.sendMessageStream(message.trim());
 
-  try {
-    const stream = await client.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages,
-      stream: true,
-      max_tokens: 400,
-    });
-
-    for await (const chunk of stream) {
-      const text = chunk.choices[0]?.delta?.content;
-      if (text) {
-        res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
-      }
+    for await (const chunk of result.stream) {
+      const text = chunk.text();
+      if (text) res.write(`data: ${JSON.stringify({ content: text })}\n\n`);
     }
 
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
-    console.log(`[AI chat] ✅ Streamed response for sellerUsername="${sellerUsername || "none"}"`);
+    console.log(`[AI chat] ✅ Gemini response streamed for seller="${sellerUsername}"`);
   } catch (err: any) {
-    console.error("[AI chat] Stream error:", err?.message, err?.status);
-    const fallback =
-      "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.";
-    res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
+    const status = err?.status;
+    const msg = err?.message || "";
+    if (status === 429) {
+      console.error(`[AI chat] Gemini quota exceeded for seller="${sellerUsername}":`, msg.slice(0, 200));
+      streamMsg(res, "⚠️ The AI service is temporarily unavailable (quota exceeded). Please try again later or contact the administrator.");
+    } else {
+      console.error(`[AI chat] Gemini error [${status}] for seller="${sellerUsername}":`, msg.slice(0, 200));
+      streamMsg(res, "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.");
+    }
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
   }

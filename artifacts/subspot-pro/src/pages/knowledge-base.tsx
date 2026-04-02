@@ -16,6 +16,7 @@ import { getAuthToken } from "@/lib/auth";
 import {
   BookOpen, Plus, Pencil, Trash2, Ticket, ChevronRight,
   AlertCircle, Loader2, Clock, CheckCircle2, CircleDot,
+  Settings, Key, Eye, EyeOff, ShieldCheck, ShieldX, XCircle,
 } from "lucide-react";
 
 function getApiBase() {
@@ -59,12 +60,16 @@ const TICKET_STATUS_OPTIONS = ["open", "in_progress", "resolved"] as const;
 export default function KnowledgeBase() {
   const { toast } = useToast();
   const qc = useQueryClient();
-  const [activeTab, setActiveTab] = useState<"kb" | "tickets">("kb");
+  const [activeTab, setActiveTab] = useState<"kb" | "tickets" | "settings">("kb");
 
   const [kbDialog, setKbDialog] = useState<{ open: boolean; entry?: KBEntry }>({ open: false });
   const [kbForm, setKbForm] = useState({ topic: "", question: "", answer: "" });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [ticketDetailId, setTicketDetailId] = useState<string | null>(null);
+
+  const [apiKeyInput, setApiKeyInput] = useState("");
+  const [showKey, setShowKey] = useState(false);
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
   const kbQuery = useQuery<KBEntry[]>({
     queryKey: ["support-kb"],
@@ -80,6 +85,15 @@ export default function KnowledgeBase() {
     queryFn: async () => {
       const res = await fetch(`${getApiBase()}/api/support/tickets`, { headers: authHeaders() });
       if (!res.ok) throw new Error("Failed to load");
+      return res.json();
+    },
+  });
+
+  const geminiKeyQuery = useQuery<{ configured: boolean; maskedKey: string }>({
+    queryKey: ["gemini-key"],
+    queryFn: async () => {
+      const res = await fetch(`${getApiBase()}/api/sellers/gemini-key`, { headers: authHeaders() });
+      if (!res.ok) throw new Error("Failed");
       return res.json();
     },
   });
@@ -130,6 +144,40 @@ export default function KnowledgeBase() {
     },
   });
 
+  const saveKeyMutation = useMutation({
+    mutationFn: async (apiKey: string) => {
+      const res = await fetch(`${getApiBase()}/api/sellers/gemini-key`, {
+        method: "PUT",
+        headers: authHeaders(),
+        body: JSON.stringify({ apiKey }),
+      });
+      if (!res.ok) { const e = await res.json(); throw new Error(e.error || "Failed to save"); }
+      return res.json();
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["gemini-key"] });
+      setApiKeyInput("");
+      setShowKey(false);
+      toast({ title: "API key saved", description: "Gemini AI is now active for your portal." });
+    },
+    onError: (e: any) => toast({ title: "Failed to save", description: e.message, variant: "destructive" }),
+  });
+
+  const removeKeyMutation = useMutation({
+    mutationFn: async () => {
+      const res = await fetch(`${getApiBase()}/api/sellers/gemini-key`, {
+        method: "DELETE",
+        headers: authHeaders(),
+      });
+      if (!res.ok) throw new Error("Failed");
+    },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["gemini-key"] });
+      setConfirmRemove(false);
+      toast({ title: "API key removed", description: "AI Support has been disabled." });
+    },
+  });
+
   function openAdd() {
     setKbForm({ topic: "", question: "", answer: "" });
     setKbDialog({ open: true });
@@ -143,6 +191,7 @@ export default function KnowledgeBase() {
   const tickets = ticketsQuery.data || [];
   const openCount = tickets.filter((t) => t.status === "open").length;
   const selectedTicket = tickets.find((t) => t._id === ticketDetailId);
+  const geminiConfigured = geminiKeyQuery.data?.configured ?? false;
 
   return (
     <Layout>
@@ -185,6 +234,20 @@ export default function KnowledgeBase() {
               <span className="bg-red-500/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full leading-none">
                 {openCount}
               </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab("settings")}
+            className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+              activeTab === "settings"
+                ? "bg-indigo-600/80 text-white shadow-sm"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Settings size={14} />
+            Settings
+            {!geminiConfigured && geminiKeyQuery.isFetched && (
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
             )}
           </button>
         </div>
@@ -381,6 +444,112 @@ export default function KnowledgeBase() {
             </div>
           </div>
         )}
+
+        {activeTab === "settings" && (
+          <div className="space-y-6 max-w-xl">
+            <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-8 h-8 rounded-lg bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center shrink-0">
+                  <Key size={15} className="text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-white text-sm font-semibold">Gemini API Key</p>
+                  <p className="text-slate-500 text-xs">Powers the AI chatbot on your customer portal</p>
+                </div>
+              </div>
+
+              {geminiKeyQuery.isLoading ? (
+                <div className="flex items-center gap-2 py-4">
+                  <Loader2 size={14} className="animate-spin text-indigo-400" />
+                  <span className="text-slate-500 text-sm">Loading...</span>
+                </div>
+              ) : (
+                <>
+                  <div className={`flex items-center gap-2.5 px-3 py-2.5 rounded-lg mb-4 ${
+                    geminiConfigured
+                      ? "bg-emerald-500/10 border border-emerald-500/25"
+                      : "bg-amber-500/10 border border-amber-500/25"
+                  }`}>
+                    {geminiConfigured ? (
+                      <ShieldCheck size={15} className="text-emerald-400 shrink-0" />
+                    ) : (
+                      <ShieldX size={15} className="text-amber-400 shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <p className={`text-xs font-semibold ${geminiConfigured ? "text-emerald-400" : "text-amber-400"}`}>
+                        {geminiConfigured ? "AI Support Active" : "AI Support Disabled"}
+                      </p>
+                      {geminiConfigured && geminiKeyQuery.data?.maskedKey ? (
+                        <p className="text-slate-400 text-[11px] font-mono mt-0.5">
+                          {geminiKeyQuery.data.maskedKey}
+                        </p>
+                      ) : (
+                        <p className="text-slate-500 text-[11px] mt-0.5">
+                          Add your Gemini API key to activate the AI chatbot
+                        </p>
+                      )}
+                    </div>
+                    {geminiConfigured && (
+                      <button
+                        onClick={() => setConfirmRemove(true)}
+                        className="text-slate-500 hover:text-red-400 transition-colors p-1 rounded shrink-0"
+                        title="Remove API key"
+                      >
+                        <XCircle size={15} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <label className="text-slate-400 text-xs font-medium block">
+                      {geminiConfigured ? "Replace with a new key" : "Enter your Gemini API Key"}
+                    </label>
+                    <div className="relative">
+                      <Input
+                        type={showKey ? "text" : "password"}
+                        value={apiKeyInput}
+                        onChange={(e) => setApiKeyInput(e.target.value)}
+                        placeholder="AIzaSy..."
+                        className="bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-600 pr-10 font-mono text-sm"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowKey((v) => !v)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300 transition-colors"
+                      >
+                        {showKey ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                    <Button
+                      onClick={() => saveKeyMutation.mutate(apiKeyInput)}
+                      disabled={saveKeyMutation.isPending || !apiKeyInput.trim()}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white w-full gap-2"
+                    >
+                      {saveKeyMutation.isPending ? (
+                        <Loader2 size={14} className="animate-spin" />
+                      ) : (
+                        <>
+                          <Key size={14} />
+                          {geminiConfigured ? "Update API Key" : "Save API Key"}
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-slate-800/60 bg-slate-900/30 p-4 space-y-2">
+              <p className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-2">How it works</p>
+              <div className="space-y-2 text-slate-500 text-xs leading-relaxed">
+                <p>• Your key is encrypted before being stored — it is never shown in plain text after saving.</p>
+                <p>• The AI only uses <span className="text-slate-300">your own Knowledge Base entries</span> to answer questions — no other seller's data is ever used.</p>
+                <p>• If no key is configured, the chat widget shows a disabled notice to customers.</p>
+                <p>• Get your free key at <span className="text-indigo-400">aistudio.google.com/app/apikey</span> — enable billing on the linked Google Cloud project for production use.</p>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       <Dialog open={kbDialog.open} onOpenChange={(v) => setKbDialog({ open: v })}>
@@ -456,6 +625,27 @@ export default function KnowledgeBase() {
               className="bg-red-600 hover:bg-red-500 text-white border-0"
             >
               Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmRemove} onOpenChange={setConfirmRemove}>
+        <AlertDialogContent className="bg-slate-900 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-white">Remove Gemini API Key</AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-400">
+              This will disable AI Support on your customer portal. Customers will see a "disabled" notice instead of the chatbot. You can re-add a key at any time.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-slate-700 text-slate-300">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => removeKeyMutation.mutate()}
+              disabled={removeKeyMutation.isPending}
+              className="bg-red-600 hover:bg-red-500 text-white border-0"
+            >
+              {removeKeyMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : "Remove Key"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { encrypt, decrypt, maskKey } from "../lib/crypto";
 
 const router: IRouter = Router();
 
@@ -223,6 +224,44 @@ router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): P
   );
 
   res.json(result);
+});
+
+router.get("/sellers/gemini-key", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") { res.status(403).json({ error: "Admins only" }); return; }
+  const seller = await Seller.findById(currentUser.id);
+  if (!seller || !(seller as any).geminiApiKey) {
+    res.json({ configured: false, maskedKey: "" });
+    return;
+  }
+  try {
+    const raw = decrypt((seller as any).geminiApiKey);
+    res.json({ configured: true, maskedKey: maskKey(raw) });
+  } catch {
+    res.json({ configured: false, maskedKey: "" });
+  }
+});
+
+router.put("/sellers/gemini-key", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") { res.status(403).json({ error: "Admins only" }); return; }
+  const { apiKey } = req.body;
+  if (!apiKey?.trim()) { res.status(400).json({ error: "API key is required" }); return; }
+  if (!apiKey.trim().startsWith("AIza")) {
+    res.status(400).json({ error: "This does not look like a valid Google API key (should start with 'AIza')" });
+    return;
+  }
+  const encrypted = encrypt(apiKey.trim());
+  await Seller.findByIdAndUpdate(currentUser.id, { geminiApiKey: encrypted });
+  console.log(`[Gemini Key] Saved new key for sellerId="${currentUser.id}"`);
+  res.json({ success: true, maskedKey: maskKey(apiKey.trim()) });
+});
+
+router.delete("/sellers/gemini-key", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") { res.status(403).json({ error: "Admins only" }); return; }
+  await Seller.findByIdAndUpdate(currentUser.id, { geminiApiKey: "" });
+  res.json({ success: true });
 });
 
 export default router;

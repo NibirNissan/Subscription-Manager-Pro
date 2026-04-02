@@ -35200,7 +35200,7 @@ var require_utils4 = __commonJS({
     function squashError(_error) {
       return;
     }
-    var randomBytes2 = (size) => {
+    var randomBytes3 = (size) => {
       return new Promise((resolve, reject) => {
         crypto4.randomBytes(size, (error, buf) => {
           if (error)
@@ -35209,7 +35209,7 @@ var require_utils4 = __commonJS({
         });
       });
     };
-    exports.randomBytes = randomBytes2;
+    exports.randomBytes = randomBytes3;
     async function once(ee, name, options) {
       options?.signal?.throwIfAborted();
       const { promise, resolve, reject } = promiseWithResolvers();
@@ -77269,11 +77269,11 @@ var require_schema2 = __commonJS({
       }
       for (const path3 of paths) {
         if (this._hasEncryptedField(path3)) {
-          const encrypt = this.encryptedFields[path3];
+          const encrypt2 = this.encryptedFields[path3];
           const schemaType = this.path(path3);
           newSchema.add({
             [path3]: {
-              encrypt,
+              encrypt: encrypt2,
               [this.options.typeKey]: schemaType
             }
           });
@@ -77504,11 +77504,11 @@ var require_schema2 = __commonJS({
             this._addEncryptedField(path3, encryptedFieldConfig);
           }
         } else if (typeof val === "object" && "encrypt" in val) {
-          const { encrypt } = val;
+          const { encrypt: encrypt2 } = val;
           if (this.encryptionType() == null) {
             throw new MongooseError("encryptionType must be provided");
           }
-          this._addEncryptedField(fullPath, encrypt);
+          this._addEncryptedField(fullPath, encrypt2);
         } else {
           this._removeEncryptedField(fullPath);
         }
@@ -94956,6 +94956,7 @@ var sellerSchema = new import_mongoose.default.Schema({
   otpExpiry: { type: Date, default: null },
   otpUsed: { type: Boolean, default: false },
   categories: { type: [categorySchema], default: [] },
+  geminiApiKey: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -96743,6 +96744,38 @@ var employees_default = router9;
 
 // src/routes/sellers.ts
 var import_express10 = __toESM(require_express2(), 1);
+
+// src/lib/crypto.ts
+import { createCipheriv, createDecipheriv, randomBytes as randomBytes2 } from "crypto";
+function getKey() {
+  const secret = process.env.SESSION_SECRET || "subspot-default-encryption-key!";
+  return Buffer.from(secret.slice(0, 32).padEnd(32, "0"), "utf8");
+}
+function encrypt(text) {
+  const key = getKey();
+  const iv = randomBytes2(16);
+  const cipher = createCipheriv("aes-256-cbc", key, iv);
+  let encrypted = cipher.update(text, "utf8", "hex");
+  encrypted += cipher.final("hex");
+  return iv.toString("hex") + ":" + encrypted;
+}
+function decrypt(encrypted) {
+  const [ivHex, data] = encrypted.split(":");
+  if (!ivHex || !data) throw new Error("Invalid encrypted value");
+  const key = getKey();
+  const iv = Buffer.from(ivHex, "hex");
+  const decipher = createDecipheriv("aes-256-cbc", key, iv);
+  let decrypted = decipher.update(data, "hex", "utf8");
+  decrypted += decipher.final("utf8");
+  return decrypted;
+}
+function maskKey(raw) {
+  if (!raw) return "";
+  if (raw.length <= 8) return "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022";
+  return raw.slice(0, 4) + "\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022" + raw.slice(-4);
+}
+
+// src/routes/sellers.ts
 var router10 = (0, import_express10.Router)();
 router10.patch("/sellers/branding", requireAuth, async (req, res) => {
   const currentUser = req.currentUser;
@@ -96940,6 +96973,53 @@ router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) 
     })
   );
   res.json(result);
+});
+router10.get("/sellers/gemini-key", requireAuth, async (req, res) => {
+  const currentUser = req.currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Admins only" });
+    return;
+  }
+  const seller = await Seller.findById(currentUser.id);
+  if (!seller || !seller.geminiApiKey) {
+    res.json({ configured: false, maskedKey: "" });
+    return;
+  }
+  try {
+    const raw = decrypt(seller.geminiApiKey);
+    res.json({ configured: true, maskedKey: maskKey(raw) });
+  } catch {
+    res.json({ configured: false, maskedKey: "" });
+  }
+});
+router10.put("/sellers/gemini-key", requireAuth, async (req, res) => {
+  const currentUser = req.currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Admins only" });
+    return;
+  }
+  const { apiKey } = req.body;
+  if (!apiKey?.trim()) {
+    res.status(400).json({ error: "API key is required" });
+    return;
+  }
+  if (!apiKey.trim().startsWith("AIza")) {
+    res.status(400).json({ error: "This does not look like a valid Google API key (should start with 'AIza')" });
+    return;
+  }
+  const encrypted = encrypt(apiKey.trim());
+  await Seller.findByIdAndUpdate(currentUser.id, { geminiApiKey: encrypted });
+  console.log(`[Gemini Key] Saved new key for sellerId="${currentUser.id}"`);
+  res.json({ success: true, maskedKey: maskKey(apiKey.trim()) });
+});
+router10.delete("/sellers/gemini-key", requireAuth, async (req, res) => {
+  const currentUser = req.currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Admins only" });
+    return;
+  }
+  await Seller.findByIdAndUpdate(currentUser.id, { geminiApiKey: "" });
+  res.json({ success: true });
 });
 var sellers_default = router10;
 
@@ -104319,57 +104399,77 @@ var support_default = router13;
 
 // src/routes/ai.ts
 var import_express14 = __toESM(require_express2(), 1);
+import { GoogleGenerativeAI } from "@google/generative-ai";
 var router14 = (0, import_express14.Router)();
-async function getSellerKB(sellerUsername) {
+async function getSellerData(sellerUsername) {
   const seller = await Seller.findOne({ username: sellerUsername });
-  if (!seller) return { seller: null, kbEntries: [] };
+  if (!seller) return { seller: null, kbEntries: [], geminiKey: null };
   const db = await getTenantConnection(seller.tenantMongoUri);
   const KB = getKnowledgeBaseModel(db);
   const kbEntries = await KB.find({});
-  return { seller, kbEntries };
-}
-function buildClient() {
-  const base = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
-  const key = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  if (!base || !key) {
-    throw new Error("AI integration is not configured. AI_INTEGRATIONS_OPENAI_BASE_URL and AI_INTEGRATIONS_OPENAI_API_KEY must be set.");
+  let geminiKey = null;
+  if (seller.geminiApiKey) {
+    try {
+      geminiKey = decrypt(seller.geminiApiKey);
+    } catch {
+      geminiKey = null;
+    }
   }
-  return new OpenAI({ baseURL: base, apiKey: key });
+  return { seller, kbEntries, geminiKey };
+}
+function streamMsg(res, content, done = false) {
+  if (content) res.write(`data: ${JSON.stringify({ content })}
+
+`);
+  if (done) res.write(`data: ${JSON.stringify({ done: true })}
+
+`);
 }
 router14.post("/ai/chat", async (req, res) => {
-  let client;
-  try {
-    client = buildClient();
-  } catch (err) {
-    console.error("[AI chat] Init error:", err.message);
-    res.status(500).json({ error: err.message });
-    return;
-  }
   const { message, history = [], sellerUsername } = req.body;
   if (!message?.trim()) {
     res.status(400).json({ error: "Message is required" });
     return;
   }
-  let businessName = "The Subspot";
-  let kbContext = "No specific troubleshooting entries configured yet.";
-  if (sellerUsername) {
-    try {
-      const { seller, kbEntries } = await getSellerKB(sellerUsername);
-      if (seller) {
-        businessName = seller.businessName || seller.displayName || sellerUsername;
-        if (kbEntries.length > 0) {
-          kbContext = kbEntries.map((e) => `Topic: ${e.topic}
+  res.setHeader("Content-Type", "text/event-stream");
+  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Connection", "keep-alive");
+  if (!sellerUsername) {
+    streamMsg(res, "\u26A0\uFE0F AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
+    res.write(`data: ${JSON.stringify({ done: true })}
+
+`);
+    res.end();
+    return;
+  }
+  let businessName = sellerUsername;
+  let kbContext = "No troubleshooting entries configured yet.";
+  let geminiKey = null;
+  try {
+    const { seller, kbEntries, geminiKey: key } = await getSellerData(sellerUsername);
+    geminiKey = key;
+    if (seller) {
+      businessName = seller.businessName || seller.displayName || sellerUsername;
+      if (kbEntries.length > 0) {
+        kbContext = kbEntries.map((e) => `Topic: ${e.topic}
 Q: ${e.question}
 A: ${e.answer}`).join("\n\n");
-        }
       }
-    } catch (err) {
-      console.error("[AI chat] KB load error:", err);
     }
+  } catch (err) {
+    console.error("[AI chat] Seller/KB load error:", err);
   }
-  const systemPrompt = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+  if (!geminiKey) {
+    streamMsg(res, "\u26A0\uFE0F AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
+    res.write(`data: ${JSON.stringify({ done: true })}
 
-TROUBLESHOOTING GUIDE:
+`);
+    res.end();
+    return;
+  }
+  const systemInstruction = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+
+TROUBLESHOOTING GUIDE (SELLER-SPECIFIC \u2014 only use the entries below):
 ${kbContext}
 
 RULES:
@@ -104378,43 +104478,39 @@ RULES:
 3. If you cannot find a solution in the guide, say exactly: "I'm not able to resolve this issue. I recommend submitting a support ticket so our team can assist you directly."
 4. Never invent credentials, passwords, or account details that aren't in the guide.
 5. Keep responses under 200 words unless a step-by-step guide is truly needed.`;
-  const messages = [
-    { role: "system", content: systemPrompt },
-    ...history.slice(-10).filter((m) => m.content?.trim()).map((m) => ({
-      role: m.role === "assistant" ? "assistant" : "user",
-      content: m.content
-    })),
-    { role: "user", content: message.trim() }
-  ];
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
   try {
-    const stream = await client.chat.completions.create({
-      model: "gpt-4o-mini",
-      messages,
-      stream: true,
-      max_tokens: 400
+    const genAI = new GoogleGenerativeAI(geminiKey);
+    const model = genAI.getGenerativeModel({
+      model: "gemini-2.0-flash",
+      systemInstruction
     });
-    for await (const chunk of stream) {
-      const text = chunk.choices[0]?.delta?.content;
-      if (text) {
-        res.write(`data: ${JSON.stringify({ content: text })}
+    const formattedHistory = history.slice(-10).filter((m) => m.content?.trim()).map((m) => ({
+      role: m.role === "assistant" ? "model" : "user",
+      parts: [{ text: m.content }]
+    }));
+    const chat = model.startChat({ history: formattedHistory });
+    const result = await chat.sendMessageStream(message.trim());
+    for await (const chunk of result.stream) {
+      const text = chunk.text();
+      if (text) res.write(`data: ${JSON.stringify({ content: text })}
 
 `);
-      }
     }
     res.write(`data: ${JSON.stringify({ done: true })}
 
 `);
     res.end();
-    console.log(`[AI chat] \u2705 Streamed response for sellerUsername="${sellerUsername || "none"}"`);
+    console.log(`[AI chat] \u2705 Gemini response streamed for seller="${sellerUsername}"`);
   } catch (err) {
-    console.error("[AI chat] Stream error:", err?.message, err?.status);
-    const fallback = "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.";
-    res.write(`data: ${JSON.stringify({ content: fallback })}
-
-`);
+    const status = err?.status;
+    const msg = err?.message || "";
+    if (status === 429) {
+      console.error(`[AI chat] Gemini quota exceeded for seller="${sellerUsername}":`, msg.slice(0, 200));
+      streamMsg(res, "\u26A0\uFE0F The AI service is temporarily unavailable (quota exceeded). Please try again later or contact the administrator.");
+    } else {
+      console.error(`[AI chat] Gemini error [${status}] for seller="${sellerUsername}":`, msg.slice(0, 200));
+      streamMsg(res, "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.");
+    }
     res.write(`data: ${JSON.stringify({ done: true })}
 
 `);
