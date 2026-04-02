@@ -146,7 +146,8 @@ export default function Dashboard() {
       setShiftGmail("");
       setShiftProfile("");
     } catch (error: any) {
-      toast({ title: "Failed to shift", description: error?.data?.error, variant: "destructive" });
+      const msg = error?.data?.error || error?.response?.data?.error || error?.message || "Unknown error. Check console for details.";
+      toast({ title: "Shift Failed", description: msg, variant: "destructive" });
     }
   };
 

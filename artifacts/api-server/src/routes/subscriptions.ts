@@ -448,34 +448,76 @@ router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req
 });
 
 router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const Sub = getSubscriptionModel((req as any).tenantDb);
-  const id = req.params.id;
-  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+  try {
+    const db = (req as any).tenantDb;
+    const Sub = getSubscriptionModel(db);
+    const id = req.params.id;
+    if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { newGmail, newProfileName } = req.body;
-  if (!newGmail) { res.status(400).json({ error: "New Gmail account is required" }); return; }
+    const { newGmail, newProfileName } = req.body;
+    if (!newGmail?.trim()) { res.status(400).json({ error: "New Gmail account is required" }); return; }
 
-  const existing = await Sub.findById(id);
-  if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
+    const existing = await Sub.findById(id);
+    if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  if (!isSharedProduct((existing as any).product)) {
-    res.status(400).json({ error: "Shift is only available for shared account products" });
-    return;
+    const product = (existing as any).product as string;
+    const sellerId = (req as any).currentUser?.sellerId;
+
+    // Load categories with correct function signature
+    const categories = await getSellerCategories(sellerId);
+
+    if (!isSharedProduct(categories, product)) {
+      res.status(400).json({ error: `Shift is only available for shared-account products (e.g. Netflix, Prime). "${product}" is not configured as a shared product.` });
+      return;
+    }
+
+    const maxSlots = getMaxSlots(categories, product);
+    const normalizedNew = newGmail.trim().toLowerCase();
+    const normalizedOld = ((existing as any).gmail || "").trim().toLowerCase();
+
+    // Prevent no-op shift
+    if (normalizedOld === normalizedNew) {
+      res.status(400).json({ error: "The target account is the same as the current account." });
+      return;
+    }
+
+    // Check if target account exists in the system for this product
+    const existingInTarget = await Sub.find({
+      gmail: { $regex: new RegExp(`^${normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+      product,
+      isDeleted: { $ne: true },
+    });
+
+    if (existingInTarget.length === 0) {
+      res.status(400).json({
+        error: `Target account not found. The Gmail "${newGmail.trim()}" has no existing subscriptions for ${product}. Assign at least one profile to it first.`,
+      });
+      return;
+    }
+
+    // Capacity check — exclude the current subscription itself from the target count
+    const slotsOccupied = existingInTarget.filter(
+      (s: any) => s._id.toString() !== id
+    ).length;
+
+    if (slotsOccupied >= maxSlots) {
+      res.status(400).json({
+        error: `Target account is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account or free up a slot first.`,
+      });
+      return;
+    }
+
+    // Perform the shift — updating gmail automatically decrements old account and increments new one
+    const updateData: any = { gmail: newGmail.trim() };
+    if (newProfileName?.trim()) updateData.profileName = newProfileName.trim();
+
+    const updated = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+    console.log(`[Shift] ${product} — moved "${(existing as any).customerName}" from "${normalizedOld}" → "${normalizedNew}" (${slotsOccupied + 1}/${maxSlots} slots after shift)`);
+    res.json(formatSubscription(updated));
+  } catch (err: any) {
+    console.error("[Shift] Unexpected error:", err?.message, err?.stack);
+    res.status(500).json({ error: `Server error during shift: ${err?.message || "Unknown error"}` });
   }
-
-  const maxSlots = getMaxSlots((existing as any).product);
-  const existingInTarget = await Sub.find({ gmail: newGmail, product: (existing as any).product });
-
-  if (existingInTarget.length >= maxSlots) {
-    res.status(400).json({ error: `Target Gmail already has ${maxSlots} profiles (maximum for ${(existing as any).product})` });
-    return;
-  }
-
-  const updateData: any = { gmail: newGmail };
-  if (newProfileName) updateData.profileName = newProfileName;
-
-  const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
-  res.json(formatSubscription(sub));
 });
 
 router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req, res): Promise<void> => {
