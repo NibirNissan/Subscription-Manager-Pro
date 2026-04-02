@@ -84,6 +84,7 @@ function formatSubscription(sub: any) {
     daysLeft,
     isExpired: daysLeft <= 0,
     isOneTime,
+    followUpStatus: sub.followUpStatus || "Pending",
     price: sub.price,
     durationMonths: sub.durationMonths || 1,
   };
@@ -371,6 +372,24 @@ router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void>
   res.json({ message: "Subscription deleted successfully" });
 });
 
+router.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const id = req.params.id;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+
+  const { followUpStatus } = req.body;
+  const allowed = ["Pending", "Messaged", "Will Renew", "Cancelled"];
+  if (!followUpStatus || !allowed.includes(followUpStatus)) {
+    res.status(400).json({ error: `followUpStatus must be one of: ${allowed.join(", ")}` });
+    return;
+  }
+
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { followUpStatus } }, { new: true });
+  if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
+
+  res.json(formatSubscription(sub));
+});
+
 router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
@@ -394,7 +413,7 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
 
   const sub = await Sub.findByIdAndUpdate(
     id,
-    { $set: { expiryDate: newExpiry, durationMonths: months, price } },
+    { $set: { expiryDate: newExpiry, durationMonths: months, price, followUpStatus: "Pending" } },
     { new: true }
   );
 

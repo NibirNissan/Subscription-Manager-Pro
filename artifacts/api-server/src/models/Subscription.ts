@@ -14,6 +14,7 @@ const subscriptionSchema = new mongoose.Schema({
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
+  followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });

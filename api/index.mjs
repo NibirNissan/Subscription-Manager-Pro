@@ -95452,6 +95452,7 @@ var subscriptionSchema2 = new import_mongoose5.default.Schema({
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
+  followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
@@ -95621,6 +95622,7 @@ function formatSubscription(sub) {
     daysLeft,
     isExpired: daysLeft <= 0,
     isOneTime,
+    followUpStatus: sub.followUpStatus || "Pending",
     price: sub.price,
     durationMonths: sub.durationMonths || 1
   };
@@ -95882,6 +95884,26 @@ router3.delete("/subscriptions/:id", requireAuth, async (req, res) => {
   }
   res.json({ message: "Subscription deleted successfully" });
 });
+router3.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const id = req.params.id;
+  if (!isValidId(id)) {
+    res.status(400).json({ error: "Invalid subscription id" });
+    return;
+  }
+  const { followUpStatus } = req.body;
+  const allowed = ["Pending", "Messaged", "Will Renew", "Cancelled"];
+  if (!followUpStatus || !allowed.includes(followUpStatus)) {
+    res.status(400).json({ error: `followUpStatus must be one of: ${allowed.join(", ")}` });
+    return;
+  }
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { followUpStatus } }, { new: true });
+  if (!sub) {
+    res.status(404).json({ error: "Subscription not found" });
+    return;
+  }
+  res.json(formatSubscription(sub));
+});
 router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
   const db = req.tenantDb;
   const Sub = getSubscriptionModel(db);
@@ -95908,7 +95930,7 @@ router3.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
   newExpiry.setDate(newExpiry.getDate() + additionalDays);
   const sub = await Sub.findByIdAndUpdate(
     id,
-    { $set: { expiryDate: newExpiry, durationMonths: months, price } },
+    { $set: { expiryDate: newExpiry, durationMonths: months, price, followUpStatus: "Pending" } },
     { new: true }
   );
   await Finance.create({

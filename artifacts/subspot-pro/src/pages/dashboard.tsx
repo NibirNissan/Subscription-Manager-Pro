@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload } from "lucide-react";
+import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -84,6 +85,21 @@ export default function Dashboard() {
     queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
     queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+  };
+
+  const handleFollowUpStatusChange = (id: string, status: FollowUpStatus) => {
+    queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
+      if (!old) return old;
+      const updateSub = (sub: any) => sub.id === id ? { ...sub, followUpStatus: status } : sub;
+      return {
+        ...old,
+        generalSubscriptions: (old.generalSubscriptions || []).map(updateSub),
+        sharedAccounts: (old.sharedAccounts || []).map((acct: any) => ({
+          ...acct,
+          profiles: (acct.profiles || []).map(updateSub),
+        })),
+      };
+    });
   };
 
   const handleRenewSubmit = async () => {
@@ -253,14 +269,17 @@ export default function Dashboard() {
   if (!user) return null;
 
   const renderProfileRow = (sub: any, showProduct = false) => {
+    const followStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
+    const statusRowClass = STATUS_CONFIG[followStatus]?.rowClass || "";
     return (
-      <div key={sub.id} className={`px-4 sm:px-6 py-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 ? 'bg-destructive/5' : ''}`}>
+      <div key={sub.id} className={`px-4 sm:px-6 py-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : ''} ${statusRowClass}`}>
         <div className="flex flex-col lg:flex-row justify-between gap-4">
           <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
             <div className="min-w-0 w-40 shrink-0">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
               <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
               <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+              <div className="mt-1"><FollowUpBadge status={followStatus} /></div>
             </div>
             {showProduct && (
               <div className="min-w-0 w-28 shrink-0">
@@ -311,7 +330,12 @@ export default function Dashboard() {
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+            <FollowUpDropdown
+              subscriptionId={sub.id}
+              currentStatus={followStatus}
+              onStatusChange={handleFollowUpStatusChange}
+            />
             {sub.whatsappNumber && (
               <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
                 <MessageCircle size={16} />
@@ -489,21 +513,25 @@ export default function Dashboard() {
             ) : (
               <Card className="overflow-hidden">
                 <div className="divide-y divide-border">
-                  {todayReminders.map((sub: any) => (
-                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'}`}>
+                  {todayReminders.map((sub: any) => {
+                    const reminderStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
+                    const reminderRowClass = STATUS_CONFIG[reminderStatus]?.rowClass || "";
+                    return (
+                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'} ${reminderRowClass}`}>
                       <div className="flex flex-col lg:flex-row justify-between gap-4">
                         <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
                           <div className="min-w-0 w-40 shrink-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
                             <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
                             <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+                            <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
                           </div>
                           <div className="min-w-0 w-28 shrink-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Product</p>
                             <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
                           </div>
                           <div className="min-w-0 w-28 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Status</p>
+                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Status</p>
                             {getDaysLeftBadge(sub.daysLeft)}
                           </div>
                           <div className="min-w-0 w-32 shrink-0">
@@ -515,14 +543,21 @@ export default function Dashboard() {
                             <p className="text-xs text-muted-foreground truncate">{sub.deviceName || "—"}</p>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <Button
-                            size="sm"
-                            className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
-                            onClick={() => handleReminderWhatsApp(sub)}
-                          >
-                            <MessageCircle size={14} /> Send Reminder
-                          </Button>
+                        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                          <FollowUpDropdown
+                            subscriptionId={sub.id}
+                            currentStatus={reminderStatus}
+                            onStatusChange={handleFollowUpStatusChange}
+                          />
+                          {sub.whatsappNumber && (
+                            <Button
+                              size="sm"
+                              className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
+                              onClick={() => handleReminderWhatsApp(sub)}
+                            >
+                              <MessageCircle size={14} /> Send Reminder
+                            </Button>
+                          )}
                           {user.role === "admin" && (
                             <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
                               <RefreshCw size={14} /> Renew
@@ -531,7 +566,7 @@ export default function Dashboard() {
                         </div>
                       </div>
                     </div>
-                  ))}
+                  )})}
                 </div>
               </Card>
             )}
