@@ -1,9 +1,17 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken, setAuthToken } from "@/lib/auth";
-import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen, ShieldCheck } from "lucide-react";
+import {
+  LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
+  ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen,
+  ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock,
+} from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -18,6 +26,8 @@ export function Layout({ children }: LayoutProps) {
   const qc = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [adminToken] = useState(() => localStorage.getItem("saas_admin_token"));
+  const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
+  const [lockedFeatureName, setLockedFeatureName] = useState("");
 
   useEffect(() => {
     setSidebarOpen(false);
@@ -41,24 +51,40 @@ export function Layout({ children }: LayoutProps) {
   if (!user) return null;
 
   const isSuperAdmin = (user as any).isSuperAdmin;
+  const planStatus = (user as any).planStatus || "trial";
+  const isPro = planStatus === "active" || isSuperAdmin;
   const businessName = user.businessName || "Subspot Pro";
   const logoUrl = user.logoUrl || "";
 
+  const planEndsAt = (user as any).planEndsAt ? new Date((user as any).planEndsAt) : null;
+  const daysLeft = planEndsAt ? Math.max(0, Math.ceil((planEndsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : 0;
+  const trialPercent = planStatus === "trial" ? Math.max(5, Math.round((daysLeft / 30) * 100)) : 0;
+
   const navItems = [
-    { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"] },
-    { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"] },
-    { href: "/customers", label: "Customers", icon: Users, roles: ["admin"] },
-    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"] },
-    { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"] },
-    { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"] },
-    { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"] },
-    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"] }] : []),
-    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"] },
-    { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"] },
-    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"] },
+    { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false },
+    { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false },
+    { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false },
+    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false },
+    { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false },
+    { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true },
+    { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true },
+    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false }] : []),
+    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false },
+    { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true },
+    { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true },
+    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false },
   ];
 
+  function handleNavClick(item: typeof navItems[0], e: React.MouseEvent) {
+    if (item.pro && !isPro) {
+      e.preventDefault();
+      setLockedFeatureName(item.label);
+      setUpgradeModalOpen(true);
+    }
+  }
+
   return (
+    <div style={{ display: "contents" }}>
     <div className="flex h-screen bg-background">
       {sidebarOpen && (
         <div
@@ -92,20 +118,65 @@ export function Layout({ children }: LayoutProps) {
           </Button>
         </div>
 
-        <div className="flex-1 px-3 py-4 flex flex-col gap-1 overflow-y-auto">
+        <div className="flex-1 px-3 py-4 flex flex-col gap-0.5 overflow-y-auto">
           {navItems
             .filter((item) => item.roles.includes(user.role))
             .map((item) => {
               const isActive = location === item.href;
               const Icon = item.icon;
+              const isLocked = item.pro && !isPro;
+
+              if (isLocked) {
+                return (
+                  <button
+                    key={item.href}
+                    onClick={(e) => handleNavClick(item, e)}
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 text-slate-600 hover:text-slate-500 hover:bg-slate-800/20 border border-transparent opacity-70 cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3">
+                      <Icon size={18} />
+                      <span className="text-sm">{item.label}</span>
+                    </div>
+                    <Lock size={12} className="text-slate-600 shrink-0" />
+                  </button>
+                );
+              }
+
               return (
-                <Link key={item.href} href={item.href} className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? "bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/20" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"}`}>
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? "bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/20" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"}`}
+                >
                   <Icon size={18} />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
         </div>
+
+        {planStatus === "trial" && !isSuperAdmin && (
+          <div className="mx-3 mb-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <div className="flex items-center gap-1.5">
+                <Clock size={12} className="text-amber-400 shrink-0" />
+                <p className="text-amber-300 text-xs font-semibold">Trial — {daysLeft}d left</p>
+              </div>
+              <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30 text-[9px] px-1 py-0 border">FREE</Badge>
+            </div>
+            <div className="w-full bg-slate-800 rounded-full h-1.5 mb-2 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-orange-500 transition-all"
+                style={{ width: `${trialPercent}%` }}
+              />
+            </div>
+            <Link href="/pricing">
+              <Button size="sm" className="w-full h-7 text-xs bg-indigo-600 hover:bg-indigo-700 text-white gap-1 animate-pulse">
+                <Zap size={11} /> Upgrade Now
+              </Button>
+            </Link>
+          </div>
+        )}
 
         <div className="p-3 border-t border-slate-800/50">
           <div className="flex items-center justify-between">
@@ -149,7 +220,7 @@ export function Layout({ children }: LayoutProps) {
             <div className="flex items-center gap-2 text-amber-300">
               <ShieldCheck size={14} className="shrink-0" />
               <span className="text-xs font-medium">
-                You are viewing as <strong>{user?.businessName || user?.displayName}</strong> — Super Admin mode
+                Viewing as <strong>{user?.businessName || user?.displayName}</strong> — Super Admin mode
               </span>
             </div>
             <Button
@@ -162,10 +233,98 @@ export function Layout({ children }: LayoutProps) {
             </Button>
           </div>
         )}
+
+        {planStatus === "trial" && !isSuperAdmin && (
+          <div className="bg-gradient-to-r from-indigo-600/10 to-violet-600/10 border-b border-indigo-500/20 px-4 py-2 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Clock size={13} className="text-indigo-400" />
+                <span className="text-xs font-semibold text-indigo-300">
+                  Free Trial
+                </span>
+              </div>
+              <div className="flex items-center gap-2 flex-1 min-w-0">
+                <div className="flex-1 min-w-0 max-w-32 hidden sm:block">
+                  <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
+                      style={{ width: `${trialPercent}%` }}
+                    />
+                  </div>
+                </div>
+                <span className="text-[11px] text-slate-400 whitespace-nowrap shrink-0">
+                  {daysLeft} day{daysLeft !== 1 ? "s" : ""} remaining
+                </span>
+              </div>
+            </div>
+            <Link href="/pricing" className="shrink-0">
+              <Button
+                size="sm"
+                className="h-6 text-[11px] px-3 bg-indigo-600 hover:bg-indigo-700 text-white gap-1 animate-pulse"
+              >
+                <Zap size={11} /> Upgrade Now
+              </Button>
+            </Link>
+          </div>
+        )}
+
         <main className="flex-1 overflow-y-auto">
           {children}
         </main>
       </div>
+    </div>
+
+    {/* Upgrade modal */}
+    <Dialog open={upgradeModalOpen} onOpenChange={setUpgradeModalOpen}>
+      <DialogContent className="bg-slate-900 border-slate-700 max-w-sm">
+        <DialogHeader>
+          <DialogTitle className="text-white flex items-center gap-2">
+            <Lock size={16} className="text-indigo-400" /> Pro Feature
+          </DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4 py-1">
+          <div className="rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-4 text-center">
+            <div className="w-12 h-12 rounded-full bg-indigo-500/15 flex items-center justify-center mx-auto mb-3">
+              <Star size={22} className="text-indigo-400" />
+            </div>
+            <p className="text-white font-semibold mb-1">{lockedFeatureName}</p>
+            <p className="text-slate-400 text-sm">
+              This is a Pro feature. Upgrade your plan to unlock{" "}
+              <strong className="text-slate-200">
+                {lockedFeatureName === "Shop Manager"
+                  ? "shop management and public portal customization"
+                  : lockedFeatureName === "Employees"
+                  ? "employee accounts and team management"
+                  : lockedFeatureName === "AI Support"
+                  ? "AI-powered customer support automation"
+                  : lockedFeatureName === "Feature Requests"
+                  ? "priority feature requests and custom development"
+                  : "this feature"}
+              </strong>
+              .
+            </p>
+          </div>
+          <div className="space-y-2">
+            {["Business Partner payouts", "Shop Manager & public portal", "Employee accounts (up to 5)", "AI customer support bot"].map((f) => (
+              <div key={f} className="flex items-center gap-2 text-xs text-slate-300">
+                <div className="w-4 h-4 rounded-full bg-indigo-500/20 flex items-center justify-center shrink-0">
+                  <Star size={9} className="text-indigo-400" />
+                </div>
+                {f}
+              </div>
+            ))}
+          </div>
+          <Link href="/pricing" onClick={() => setUpgradeModalOpen(false)}>
+            <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white gap-2 font-semibold">
+              <Zap size={14} /> View Pricing & Upgrade
+            </Button>
+          </Link>
+          <p className="text-center text-xs text-slate-600">
+            Plans start from ৳500/month · Instant activation
+          </p>
+        </div>
+      </DialogContent>
+    </Dialog>
     </div>
   );
 }

@@ -81,6 +81,36 @@ export async function requireSuperAdmin(req: Request, res: Response, next: NextF
   next();
 }
 
+export async function requireActivePlan(req: Request, res: Response, next: NextFunction): Promise<void> {
+  const user = (req as any).currentUser;
+  if (!user) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (user.isSuperAdmin) { next(); return; }
+  if (user.role === "employee") { next(); return; }
+
+  const seller = await Seller.findById(user.sellerId || user.id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  const s = seller as any;
+  let planStatus = s.planStatus || "trial";
+  if (planStatus !== "expired" && s.planEndsAt && new Date() > new Date(s.planEndsAt)) {
+    planStatus = "expired";
+    await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
+  }
+
+  if (planStatus === "trial" || planStatus === "expired") {
+    res.status(402).json({
+      error: planStatus === "expired"
+        ? "Your plan has expired. Please renew to access this feature."
+        : "This feature requires an active paid plan. Please upgrade to access it.",
+      planStatus,
+      requiresUpgrade: true,
+    });
+    return;
+  }
+
+  next();
+}
+
 export async function optionalAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {

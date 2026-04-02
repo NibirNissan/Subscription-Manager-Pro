@@ -94960,6 +94960,10 @@ var sellerSchema = new import_mongoose.default.Schema({
   publicBrandName: { type: String, default: "" },
   brandSlug: { type: String, default: "", sparse: true },
   suspended: { type: Boolean, default: false },
+  planStatus: { type: String, enum: ["trial", "active", "expired"], default: "trial" },
+  planType: { type: String, enum: ["trial", "starter", "standard", "yearly", "custom"], default: "trial" },
+  trialEndsAt: { type: Date, default: null },
+  planEndsAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -95323,6 +95327,7 @@ router2.post("/auth/register", async (req, res) => {
     res.status(400).json({ error: "Could not connect to the provided MongoDB URI. Please verify it and try again." });
     return;
   }
+  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1e3);
   const seller = await Seller.create({
     username,
     password,
@@ -95332,7 +95337,11 @@ router2.post("/auth/register", async (req, res) => {
     phone: phone || "",
     estimatedCustomers: estimatedCustomers || 0,
     tenantMongoUri,
-    isSuperAdmin: false
+    isSuperAdmin: false,
+    planStatus: "trial",
+    planType: "trial",
+    trialEndsAt,
+    planEndsAt: trialEndsAt
   });
   const token = await createToken(seller._id.toString(), "seller");
   res.status(201).json({
@@ -95454,18 +95463,29 @@ router2.get("/auth/me", async (req, res) => {
       res.status(404).json({ error: "User not found" });
       return;
     }
+    const s = seller;
+    let planStatus = s.planStatus || "trial";
+    const planEndsAt = s.planEndsAt ? new Date(s.planEndsAt) : null;
+    if (planStatus !== "expired" && planEndsAt && /* @__PURE__ */ new Date() > planEndsAt) {
+      planStatus = "expired";
+      await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
+    }
     res.json({
       id: seller._id,
-      username: seller.username,
+      username: s.username,
       role: "admin",
-      displayName: seller.displayName,
-      businessName: seller.businessName || "",
-      logoUrl: seller.logoUrl || "",
-      phone: seller.phone || "",
-      email: seller.email || "",
-      isSuperAdmin: seller.isSuperAdmin || false,
-      publicBrandName: seller.publicBrandName || "",
-      brandSlug: seller.brandSlug || ""
+      displayName: s.displayName,
+      businessName: s.businessName || "",
+      logoUrl: s.logoUrl || "",
+      phone: s.phone || "",
+      email: s.email || "",
+      isSuperAdmin: s.isSuperAdmin || false,
+      publicBrandName: s.publicBrandName || "",
+      brandSlug: s.brandSlug || "",
+      planStatus,
+      planType: s.planType || "trial",
+      trialEndsAt: s.trialEndsAt ? s.trialEndsAt.toISOString() : null,
+      planEndsAt: planEndsAt ? planEndsAt.toISOString() : null
     });
   } else {
     const employee = await Employee.findById(session.userId);
@@ -95586,6 +95606,41 @@ async function requireSuperAdmin(req, res, next) {
   const user = req.currentUser;
   if (!user || !user.isSuperAdmin) {
     res.status(403).json({ error: "Super admin access required" });
+    return;
+  }
+  next();
+}
+async function requireActivePlan(req, res, next) {
+  const user = req.currentUser;
+  if (!user) {
+    res.status(401).json({ error: "Not authenticated" });
+    return;
+  }
+  if (user.isSuperAdmin) {
+    next();
+    return;
+  }
+  if (user.role === "employee") {
+    next();
+    return;
+  }
+  const seller = await Seller.findById(user.sellerId || user.id);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const s = seller;
+  let planStatus = s.planStatus || "trial";
+  if (planStatus !== "expired" && s.planEndsAt && /* @__PURE__ */ new Date() > new Date(s.planEndsAt)) {
+    planStatus = "expired";
+    await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
+  }
+  if (planStatus === "trial" || planStatus === "expired") {
+    res.status(402).json({
+      error: planStatus === "expired" ? "Your plan has expired. Please renew to access this feature." : "This feature requires an active paid plan. Please upgrade to access it.",
+      planStatus,
+      requiresUpgrade: true
+    });
     return;
   }
   next();
@@ -97235,6 +97290,10 @@ router10.put("/sellers/categories", requireAuth, async (req, res) => {
 var SHARED_MONGO_URI = process.env.MONGO_URI || "";
 function serializeSeller(s, employeeCount) {
   const dbType = s.tenantMongoUri === SHARED_MONGO_URI ? "shared" : "private";
+  let planStatus = s.planStatus || "trial";
+  if (planStatus !== "expired" && s.planEndsAt && /* @__PURE__ */ new Date() > new Date(s.planEndsAt)) {
+    planStatus = "expired";
+  }
   return {
     id: s._id.toString(),
     username: s.username,
@@ -97247,6 +97306,10 @@ function serializeSeller(s, employeeCount) {
     suspended: s.suspended || false,
     dbType,
     employeeCount,
+    planStatus,
+    planType: s.planType || "trial",
+    trialEndsAt: s.trialEndsAt ? new Date(s.trialEndsAt).toISOString() : null,
+    planEndsAt: s.planEndsAt ? new Date(s.planEndsAt).toISOString() : null,
     createdAt: s.createdAt.toISOString()
   };
 }
@@ -97288,6 +97351,7 @@ router10.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res) 
     tenantMongoUri = customMongoUri.trim();
   }
   const hashed = await bcryptjs_default.hash(password.trim(), 12);
+  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1e3);
   const seller = await Seller.create({
     username: username.trim().toLowerCase(),
     password: hashed,
@@ -97295,7 +97359,11 @@ router10.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res) 
     businessName: businessName.trim(),
     email: email?.trim().toLowerCase() || "",
     phone: phone?.trim() || "",
-    tenantMongoUri
+    tenantMongoUri,
+    planStatus: "trial",
+    planType: "trial",
+    trialEndsAt,
+    planEndsAt: trialEndsAt
   });
   res.status(201).json(serializeSeller(seller, 0));
 });
@@ -97344,6 +97412,37 @@ router10.post("/saas/sellers/:id/impersonate", requireAuth, requireSuperAdmin, a
   }
   const token = await createToken(id, "seller");
   res.json({ token, sellerName: seller.businessName || seller.displayName });
+});
+router10.patch("/saas/sellers/:id/plan", requireAuth, requireSuperAdmin, async (req, res) => {
+  const { id } = req.params;
+  const { planType, durationMonths } = req.body;
+  const VALID_PLAN_TYPES = ["trial", "starter", "standard", "yearly", "custom"];
+  if (!planType || !VALID_PLAN_TYPES.includes(planType)) {
+    res.status(400).json({ error: "Invalid plan type" });
+    return;
+  }
+  const seller = await Seller.findById(id);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  let planEndsAt = null;
+  let planStatus = "active";
+  if (planType === "trial") {
+    planEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1e3);
+    planStatus = "trial";
+  } else {
+    const months = Number(durationMonths) || (planType === "starter" ? 1 : planType === "standard" ? 6 : 12);
+    planEndsAt = new Date(Date.now() + months * 30 * 24 * 60 * 60 * 1e3);
+    planStatus = "active";
+  }
+  const updated = await Seller.findByIdAndUpdate(
+    id,
+    { planType, planStatus, planEndsAt, ...planType === "trial" ? { trialEndsAt: planEndsAt } : {} },
+    { new: true }
+  );
+  const employeeCount = await Employee.countDocuments({ sellerId: id });
+  res.json(serializeSeller(updated, employeeCount));
 });
 router10.delete("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, res) => {
   const { id } = req.params;
@@ -104950,16 +105049,19 @@ var router15 = (0, import_express15.Router)();
 router15.use(health_default);
 router15.use(auth_default);
 router15.use(subscriptions_default);
+router15.use("/finance/partners", requireAuth, requireActivePlan);
 router15.use(finance_default);
 router15.use(customers_default);
 router15.use(dashboard_default);
 router15.use(pricelist_default);
 router15.use(products_default);
+router15.use("/employees", requireAuth, requireActivePlan);
 router15.use(employees_default);
 router15.use(sellers_default);
 router15.use(portal_default);
 router15.use(trash_default);
 router15.use(support_default);
+router15.use("/ai/knowledge-base", requireAuth, requireActivePlan);
 router15.use(ai_default);
 var routes_default = router15;
 

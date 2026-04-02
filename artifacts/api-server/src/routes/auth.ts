@@ -104,6 +104,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     return;
   }
 
+  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   const seller = await Seller.create({
     username,
     password,
@@ -114,6 +115,10 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     estimatedCustomers: estimatedCustomers || 0,
     tenantMongoUri,
     isSuperAdmin: false,
+    planStatus: "trial",
+    planType: "trial",
+    trialEndsAt,
+    planEndsAt: trialEndsAt,
   });
 
   const token = await createToken(seller._id.toString(), "seller");
@@ -227,18 +232,31 @@ router.get("/auth/me", async (req, res): Promise<void> => {
   if (session.userType === "seller") {
     const seller = await Seller.findById(session.userId);
     if (!seller) { res.status(404).json({ error: "User not found" }); return; }
+    const s = seller as any;
+
+    let planStatus = s.planStatus || "trial";
+    const planEndsAt = s.planEndsAt ? new Date(s.planEndsAt) : null;
+    if (planStatus !== "expired" && planEndsAt && new Date() > planEndsAt) {
+      planStatus = "expired";
+      await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
+    }
+
     res.json({
       id: seller._id,
-      username: (seller as any).username,
+      username: s.username,
       role: "admin",
-      displayName: (seller as any).displayName,
-      businessName: (seller as any).businessName || "",
-      logoUrl: (seller as any).logoUrl || "",
-      phone: (seller as any).phone || "",
-      email: (seller as any).email || "",
-      isSuperAdmin: (seller as any).isSuperAdmin || false,
-      publicBrandName: (seller as any).publicBrandName || "",
-      brandSlug: (seller as any).brandSlug || "",
+      displayName: s.displayName,
+      businessName: s.businessName || "",
+      logoUrl: s.logoUrl || "",
+      phone: s.phone || "",
+      email: s.email || "",
+      isSuperAdmin: s.isSuperAdmin || false,
+      publicBrandName: s.publicBrandName || "",
+      brandSlug: s.brandSlug || "",
+      planStatus,
+      planType: s.planType || "trial",
+      trialEndsAt: s.trialEndsAt ? s.trialEndsAt.toISOString() : null,
+      planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
     });
   } else {
     const employee = await Employee.findById(session.userId);

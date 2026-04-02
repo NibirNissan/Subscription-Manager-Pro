@@ -154,4 +154,25 @@ IDs: MongoDB ObjectId strings (not numeric)
 - `PATCH /api/sellers/branding` — Now also accepts `email` field; validates format, uniqueness, lowercases before save
 - `PATCH /api/sellers/password` — Change password (admin only); bcrypt hashes with cost 12 before saving
 - Login supports both bcrypt-hashed and legacy plaintext passwords (backward compatible)
-- `GET /api/auth/me` — Now returns `email` field for sellers
+- `GET /api/auth/me` — Now returns `email` field for sellers + `planStatus`, `planType`, `trialEndsAt`, `planEndsAt`, `suspended`
+- `PATCH /api/saas/sellers/:id/plan` — Super admin set plan (planType, planStatus, planEndsAt)
+- `POST /api/saas/sellers/:id/suspend` — Suspend seller (blocks login)
+- `POST /api/saas/sellers/:id/reinstate` — Reinstate suspended seller
+- `POST /api/saas/sellers/:id/impersonate` — Create impersonation session token
+- `DELETE /api/saas/sellers/:id` — Delete seller (super admin only)
+
+## Plan/Trial System
+
+- New sellers get 30-day free trial (`planStatus: "trial"`, `trialEndsAt = now + 30 days`)
+- `planStatus`: `trial` | `active` | `expired`
+- `planType`: `trial` | `starter` | `standard` | `yearly` | `custom`
+- Expired/trial sellers are redirected to `/pricing` if plan is expired
+- `requireActivePlan` middleware returns HTTP 402 for trial/expired users on `/employees`, `/finance/partners`, `/ai/knowledge-base`
+- Super admin and employees bypass plan check
+
+## Feature Locking (Frontend)
+
+- Pro nav items: Shop Manager, Employees, AI Support, Feature Requests shown with lock icon for trial/expired users
+- Clicking a locked item opens upgrade modal with feature description and pricing CTA
+- Trial banner shown in sidebar (progress bar, Upgrade Now button) and top header bar
+- `/pricing` page: Starter ৳1,200/mo, Standard ৳900/mo (6-month), Best Value ৳500/mo (12-month), Custom ৳10,000 one-time

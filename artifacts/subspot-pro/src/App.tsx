@@ -25,6 +25,7 @@ import KnowledgeBase from "@/pages/knowledge-base";
 import ForgotPassword from "@/pages/forgot-password";
 import VerifyOtp from "@/pages/verify-otp";
 import ResetPassword from "@/pages/reset-password";
+import Pricing from "@/pages/pricing";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -55,6 +56,7 @@ function Router() {
       <Route path="/admin/categories" component={CategoryManager} />
       <Route path="/admin/trash" component={Trash} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
+      <Route path="/pricing" component={Pricing} />
       <Route component={NotFound} />
     </Switch>
   );

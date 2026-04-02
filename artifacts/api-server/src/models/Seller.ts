@@ -27,6 +27,10 @@ const sellerSchema = new mongoose.Schema({
   publicBrandName: { type: String, default: "" },
   brandSlug: { type: String, default: "", sparse: true },
   suspended: { type: Boolean, default: false },
+  planStatus: { type: String, enum: ["trial", "active", "expired"], default: "trial" },
+  planType: { type: String, enum: ["trial", "starter", "standard", "yearly", "custom"], default: "trial" },
+  trialEndsAt: { type: Date, default: null },
+  planEndsAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

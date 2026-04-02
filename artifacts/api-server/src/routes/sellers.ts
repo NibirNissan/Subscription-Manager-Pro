@@ -226,6 +226,10 @@ const SHARED_MONGO_URI = process.env.MONGO_URI || "";
 
 function serializeSeller(s: any, employeeCount: number) {
   const dbType = s.tenantMongoUri === SHARED_MONGO_URI ? "shared" : "private";
+  let planStatus = s.planStatus || "trial";
+  if (planStatus !== "expired" && s.planEndsAt && new Date() > new Date(s.planEndsAt)) {
+    planStatus = "expired";
+  }
   return {
     id: s._id.toString(),
     username: s.username,
@@ -238,6 +242,10 @@ function serializeSeller(s: any, employeeCount: number) {
     suspended: s.suspended || false,
     dbType,
     employeeCount,
+    planStatus,
+    planType: s.planType || "trial",
+    trialEndsAt: s.trialEndsAt ? new Date(s.trialEndsAt).toISOString() : null,
+    planEndsAt: s.planEndsAt ? new Date(s.planEndsAt).toISOString() : null,
     createdAt: s.createdAt.toISOString(),
   };
 }
@@ -285,6 +293,7 @@ router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): P
   }
 
   const hashed = await bcrypt.hash(password.trim(), 12);
+  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   const seller = await Seller.create({
     username: username.trim().toLowerCase(),
     password: hashed,
@@ -293,6 +302,10 @@ router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): P
     email: email?.trim().toLowerCase() || "",
     phone: phone?.trim() || "",
     tenantMongoUri,
+    planStatus: "trial",
+    planType: "trial",
+    trialEndsAt,
+    planEndsAt: trialEndsAt,
   });
 
   res.status(201).json(serializeSeller(seller as any, 0));
@@ -342,6 +355,40 @@ router.post("/saas/sellers/:id/impersonate", requireAuth, requireSuperAdmin, asy
 
   const token = await createToken(id, "seller");
   res.json({ token, sellerName: (seller as any).businessName || (seller as any).displayName });
+});
+
+router.patch("/saas/sellers/:id/plan", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const { planType, durationMonths } = req.body;
+
+  const VALID_PLAN_TYPES = ["trial", "starter", "standard", "yearly", "custom"];
+  if (!planType || !VALID_PLAN_TYPES.includes(planType)) {
+    res.status(400).json({ error: "Invalid plan type" });
+    return;
+  }
+
+  const seller = await Seller.findById(id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  let planEndsAt: Date | null = null;
+  let planStatus: string = "active";
+
+  if (planType === "trial") {
+    planEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    planStatus = "trial";
+  } else {
+    const months = Number(durationMonths) || (planType === "starter" ? 1 : planType === "standard" ? 6 : 12);
+    planEndsAt = new Date(Date.now() + months * 30 * 24 * 60 * 60 * 1000);
+    planStatus = "active";
+  }
+
+  const updated = await Seller.findByIdAndUpdate(
+    id,
+    { planType, planStatus, planEndsAt, ...(planType === "trial" ? { trialEndsAt: planEndsAt } : {}) },
+    { new: true }
+  );
+  const employeeCount = await Employee.countDocuments({ sellerId: id });
+  res.json(serializeSeller(updated as any, employeeCount));
 });
 
 router.delete("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {

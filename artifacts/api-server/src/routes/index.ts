@@ -13,22 +13,31 @@ import portalRouter from "./portal";
 import trashRouter from "./trash";
 import supportRouter from "./support";
 import aiRouter from "./ai";
+import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
 router.use(healthRouter);
 router.use(authRouter);
 router.use(subscriptionsRouter);
+
+router.use("/finance/partners", requireAuth, requireActivePlan);
 router.use(financeRouter);
+
 router.use(customersRouter);
 router.use(dashboardRouter);
 router.use(priceListRouter);
 router.use(productsRouter);
+
+router.use("/employees", requireAuth, requireActivePlan);
 router.use(employeesRouter);
+
 router.use(sellersRouter);
 router.use(portalRouter);
 router.use(trashRouter);
 router.use(supportRouter);
+
+router.use("/ai/knowledge-base", requireAuth, requireActivePlan);
 router.use(aiRouter);
 
 export default router;

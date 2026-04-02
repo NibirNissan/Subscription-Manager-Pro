@@ -12,6 +12,10 @@ interface User {
   phone: string;
   email: string;
   isSuperAdmin: boolean;
+  planStatus: "trial" | "active" | "expired";
+  planType: "trial" | "starter" | "standard" | "yearly" | "custom";
+  trialEndsAt: string | null;
+  planEndsAt: string | null;
 }
 
 interface AuthContextType {
@@ -46,7 +50,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password";
+  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password" || location === "/pricing";
 
   useEffect(() => {
     if (!token && !isPublicRoute) {
@@ -60,6 +64,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLocation("/login");
     }
   }, [isLoading, error, isPublicRoute, setLocation]);
+
+  useEffect(() => {
+    if (!isLoading && user && !isPublicRoute) {
+      const u = user as any;
+      if (u.planStatus === "expired" && location !== "/pricing") {
+        setLocation("/pricing");
+      }
+    }
+  }, [isLoading, user, isPublicRoute, location, setLocation]);
 
   if (!token && !isPublicRoute) {
     return null;
