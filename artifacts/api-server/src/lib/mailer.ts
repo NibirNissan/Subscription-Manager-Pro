@@ -5,20 +5,42 @@ function getTransporter() {
   const password = process.env.SMTP_PASSWORD;
 
   if (!email || !password) {
+    console.error("[SMTP] Missing credentials — SMTP_EMAIL or SMTP_PASSWORD not set in environment.");
     throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
   }
+
+  console.log(`[SMTP] Creating transporter — host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
 
   return nodemailer.createTransport({
     host: "smtp.hostinger.com",
     port: 465,
     secure: true,
     auth: { user: email, pass: password },
+    tls: {
+      rejectUnauthorized: true,
+    },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
   });
 }
 
 export async function sendOtpEmail(to: string, otp: string, businessName?: string): Promise<void> {
   const transporter = getTransporter();
-  const from = process.env.SMTP_EMAIL!;
+  const from = `"The Subspot Pro" <${process.env.SMTP_EMAIL}>`;
+
+  console.log(`[SMTP] Verifying connection to smtp.hostinger.com...`);
+  try {
+    await transporter.verify();
+    console.log("[SMTP] Connection verified successfully.");
+  } catch (verifyErr: any) {
+    console.error("[SMTP] Connection verification FAILED:");
+    console.error("  Code    :", verifyErr.code);
+    console.error("  Message :", verifyErr.message);
+    console.error("  Response:", verifyErr.response);
+    console.error("  Full    :", verifyErr);
+    throw verifyErr;
+  }
 
   const subject = "Your Password Reset OTP – The Subspot Pro";
   const html = `
@@ -50,5 +72,17 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
     </div>
   `;
 
-  await transporter.sendMail({ from, to, subject, html });
+  console.log(`[SMTP] Sending OTP email to: ${to}`);
+  try {
+    const info = await transporter.sendMail({ from, to, subject, html });
+    console.log(`[SMTP] Email sent successfully — MessageId: ${info.messageId} | Response: ${info.response}`);
+  } catch (sendErr: any) {
+    console.error("[SMTP] sendMail FAILED:");
+    console.error("  Code    :", sendErr.code);
+    console.error("  Message :", sendErr.message);
+    console.error("  Response:", sendErr.response);
+    console.error("  Command :", sendErr.command);
+    console.error("  Full    :", sendErr);
+    throw sendErr;
+  }
 }

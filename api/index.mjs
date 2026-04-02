@@ -95090,18 +95090,38 @@ function getTransporter() {
   const email = process.env.SMTP_EMAIL;
   const password = process.env.SMTP_PASSWORD;
   if (!email || !password) {
+    console.error("[SMTP] Missing credentials \u2014 SMTP_EMAIL or SMTP_PASSWORD not set in environment.");
     throw new Error("SMTP_EMAIL and SMTP_PASSWORD environment variables are required.");
   }
+  console.log(`[SMTP] Creating transporter \u2014 host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
   return nodemailer.createTransport({
     host: "smtp.hostinger.com",
     port: 465,
     secure: true,
-    auth: { user: email, pass: password }
+    auth: { user: email, pass: password },
+    tls: {
+      rejectUnauthorized: true
+    },
+    connectionTimeout: 1e4,
+    greetingTimeout: 1e4,
+    socketTimeout: 15e3
   });
 }
 async function sendOtpEmail(to, otp, businessName) {
   const transporter = getTransporter();
-  const from = process.env.SMTP_EMAIL;
+  const from = `"The Subspot Pro" <${process.env.SMTP_EMAIL}>`;
+  console.log(`[SMTP] Verifying connection to smtp.hostinger.com...`);
+  try {
+    await transporter.verify();
+    console.log("[SMTP] Connection verified successfully.");
+  } catch (verifyErr) {
+    console.error("[SMTP] Connection verification FAILED:");
+    console.error("  Code    :", verifyErr.code);
+    console.error("  Message :", verifyErr.message);
+    console.error("  Response:", verifyErr.response);
+    console.error("  Full    :", verifyErr);
+    throw verifyErr;
+  }
   const subject = "Your Password Reset OTP \u2013 The Subspot Pro";
   const html = `
     <div style="font-family: 'Segoe UI', Arial, sans-serif; background: #0B0F1A; color: #e2e8f0; padding: 40px 20px; max-width: 480px; margin: 0 auto; border-radius: 16px;">
@@ -95131,7 +95151,19 @@ async function sendOtpEmail(to, otp, businessName) {
       </p>
     </div>
   `;
-  await transporter.sendMail({ from, to, subject, html });
+  console.log(`[SMTP] Sending OTP email to: ${to}`);
+  try {
+    const info = await transporter.sendMail({ from, to, subject, html });
+    console.log(`[SMTP] Email sent successfully \u2014 MessageId: ${info.messageId} | Response: ${info.response}`);
+  } catch (sendErr) {
+    console.error("[SMTP] sendMail FAILED:");
+    console.error("  Code    :", sendErr.code);
+    console.error("  Message :", sendErr.message);
+    console.error("  Response:", sendErr.response);
+    console.error("  Command :", sendErr.command);
+    console.error("  Full    :", sendErr);
+    throw sendErr;
+  }
 }
 
 // src/routes/auth.ts
