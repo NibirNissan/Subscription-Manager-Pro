@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
@@ -45,6 +45,18 @@ type PartnerReport = {
   totalPartnerShare: number;
   transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number }>;
 };
+
+type PayoutPartner = {
+  id: string; name: string; contact: string;
+  productShares: Record<string, number>;
+  earnedAllTime: number; paidAllTime: number; balance: number;
+};
+
+type PartnerPayment = {
+  id: string; amount: number; note: string; method: string; date: string; createdAt: string;
+};
+
+const PAYMENT_METHODS = ["Cash", "bKash", "Nagad", "Rocket", "Bank Transfer", "Other"];
 
 const CHART_COLORS = ["#3b82f6", "#60a5fa", "#8b5cf6", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
 
@@ -243,6 +255,23 @@ export default function Finance() {
   const [reportLoading, setReportLoading] = useState(false);
   const [categoryNames, setCategoryNames] = useState<string[]>([]);
 
+  const [isPayoutsOpen, setIsPayoutsOpen]           = useState(false);
+  const [payoutsSummary, setPayoutsSummary]         = useState<{ totalDue: number; partners: PayoutPartner[] } | null>(null);
+  const [payoutsLoading, setPayoutsLoading]         = useState(false);
+
+  const [selectedPayPartner, setSelectedPayPartner] = useState<PayoutPartner | null>(null);
+  const [isPaymentOpen, setIsPaymentOpen]           = useState(false);
+  const [payAmount, setPayAmount]                   = useState("");
+  const [payNote, setPayNote]                       = useState("");
+  const [payMethod, setPayMethod]                   = useState("Cash");
+  const [payConfirmStep, setPayConfirmStep]         = useState(false);
+  const [paymentSaving, setPaymentSaving]           = useState(false);
+
+  const [isHistoryOpen, setIsHistoryOpen]           = useState(false);
+  const [historyPartner, setHistoryPartner]         = useState<PayoutPartner | null>(null);
+  const [paymentHistory, setPaymentHistory]         = useState<PartnerPayment[]>([]);
+  const [historyLoading, setHistoryLoading]         = useState(false);
+
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
   useEffect(() => {
@@ -265,6 +294,87 @@ export default function Finance() {
   useEffect(() => {
     if (activeTab === "partners" && user?.role === "admin") fetchPartners();
   }, [activeTab, user]);
+
+  const fetchPayoutsSummary = async () => {
+    setPayoutsLoading(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${apiBase}/api/finance/partners/payouts-summary`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setPayoutsSummary(await res.json());
+    } finally { setPayoutsLoading(false); }
+  };
+
+  const openPayoutsSheet = () => {
+    setIsPayoutsOpen(true);
+    fetchPayoutsSummary();
+  };
+
+  const fetchPaymentHistory = async (partner: PayoutPartner) => {
+    setHistoryPartner(partner);
+    setHistoryLoading(true);
+    setIsHistoryOpen(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${apiBase}/api/finance/partners/${partner.id}/payments`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setPaymentHistory(await res.json());
+    } finally { setHistoryLoading(false); }
+  };
+
+  const openPaymentDialog = (partner: PayoutPartner) => {
+    setSelectedPayPartner(partner);
+    setPayAmount(partner.balance > 0 ? partner.balance.toFixed(2) : "");
+    setPayNote(""); setPayMethod("Cash"); setPayConfirmStep(false);
+    setIsPaymentOpen(true);
+  };
+
+  const handleRecordPayment = async () => {
+    if (!selectedPayPartner) return;
+    const amount = parseFloat(payAmount);
+    if (isNaN(amount) || amount <= 0) { toast({ title: "Enter a valid amount", variant: "destructive" }); return; }
+    setPaymentSaving(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${apiBase}/api/finance/partners/${selectedPayPartner.id}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ amount, note: payNote, method: payMethod }),
+      });
+      if (!res.ok) { toast({ title: "Failed to record payment", variant: "destructive" }); return; }
+      toast({ title: `Payment recorded`, description: `৳${amount.toFixed(2)} paid to ${selectedPayPartner.name} via ${payMethod}` });
+      setIsPaymentOpen(false);
+      fetchPayoutsSummary();
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch { toast({ title: "Network error", variant: "destructive" }); }
+    finally { setPaymentSaving(false); }
+  };
+
+  function generateInvoice(payment: PartnerPayment, partnerName: string, brandName = "The Subspot Pro") {
+    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Invoice</title>
+<style>body{font-family:sans-serif;padding:40px;color:#111;max-width:600px;margin:auto}
+.logo{font-size:22px;font-weight:900;color:#4f46e5;letter-spacing:-0.5px}
+.title{font-size:30px;font-weight:700;color:#111;margin:24px 0 4px}
+.sub{color:#666;font-size:14px;margin-bottom:32px}
+table{width:100%;border-collapse:collapse;margin-bottom:24px}
+td{padding:10px 0;border-bottom:1px solid #eee;font-size:15px}
+td:last-child{text-align:right;font-weight:600}
+.amount{font-size:28px;font-weight:900;color:#4f46e5;margin:24px 0}
+.footer{color:#aaa;font-size:12px;text-align:center;margin-top:40px;border-top:1px solid #eee;padding-top:16px}
+@media print{body{padding:0}}</style></head><body>
+<div class="logo">${brandName}</div>
+<div class="title">Payment Receipt</div>
+<div class="sub">Invoice #${payment.id.slice(-8).toUpperCase()}</div>
+<table>
+<tr><td>Partner Name</td><td>${partnerName}</td></tr>
+<tr><td>Payment Method</td><td>${payment.method}</td></tr>
+<tr><td>Date</td><td>${format(new Date(payment.date), "dd MMM yyyy")}</td></tr>
+${payment.note ? `<tr><td>Note</td><td>${payment.note}</td></tr>` : ""}
+</table>
+<div class="amount">৳${Number(payment.amount).toFixed(2)} BDT</div>
+<div class="footer">This is a computer-generated receipt. Issued by ${brandName}.</div>
+<script>window.onload=()=>window.print()</script></body></html>`;
+    const w = window.open("", "_blank");
+    if (w) { w.document.write(html); w.document.close(); }
+  }
 
   const openAddPartner = () => {
     setEditingPartner(null);
@@ -638,21 +748,22 @@ export default function Finance() {
             </CardContent>
           </Card>
           <Card
-            className="col-span-2 lg:col-span-4 cursor-pointer transition-all"
-            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(124,58,237,0.08) 100%)", border: "1px solid rgba(99,102,241,0.25)" }}
-            onClick={() => setActiveTab("partners")}
+            className="col-span-2 lg:col-span-4 cursor-pointer transition-all hover:opacity-90 active:scale-[0.995]"
+            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(124,58,237,0.09) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}
+            onClick={openPayoutsSheet}
           >
             <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(99,102,241,0.2)" }}>
-                  <Handshake size={18} className="text-indigo-400" />
+                  <Banknote size={18} className="text-indigo-400" />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-indigo-300/80">Partner Payouts (This Month)</p>
+                  <p className="text-xs font-medium text-indigo-300/70">Partner Balance Due</p>
                   <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{partnerPayoutsThisMonth.toFixed(2)}</h2>
+                  <p className="text-[10px] text-indigo-400/50 mt-0.5">Click to view payouts &amp; record payments</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium">
+              <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium shrink-0">
                 <Users size={13} />
                 <span>{partners.length > 0 ? `${partners.length} partner${partners.length > 1 ? "s" : ""}` : "Manage →"}</span>
               </div>
@@ -1065,6 +1176,190 @@ export default function Finance() {
               </div>
             </div>
           ) : null}
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Payouts Summary Sheet ── */}
+      <Sheet open={isPayoutsOpen} onOpenChange={setIsPayoutsOpen}>
+        <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
+          <SheetHeader className="mb-5">
+            <SheetTitle className="flex items-center gap-2">
+              <Banknote size={16} className="text-indigo-400" />
+              Partner Payout Center
+            </SheetTitle>
+          </SheetHeader>
+
+          {payoutsLoading ? (
+            <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading payouts…</div>
+          ) : !payoutsSummary || payoutsSummary.partners.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+              <Users size={32} className="text-muted-foreground/30" />
+              <p className="text-muted-foreground text-sm">No partners configured yet.</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {/* Total Due Banner */}
+              <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
+                <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners)</p>
+                <p className="text-3xl font-black text-indigo-300 mt-1">৳{payoutsSummary.totalDue.toFixed(2)}</p>
+              </div>
+
+              {/* Per-partner rows */}
+              {payoutsSummary.partners.map(partner => (
+                <div key={String(partner.id)} className="rounded-2xl p-4 space-y-3" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="font-bold text-foreground">{partner.name}</p>
+                      {partner.contact && <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1"><Phone size={10} />{partner.contact}</p>}
+                    </div>
+                    <div className="flex gap-1.5 shrink-0">
+                      <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs gap-1 text-slate-400 hover:text-white border-slate-700"
+                        onClick={() => fetchPaymentHistory(partner)}>
+                        <History size={12} /> History
+                      </Button>
+                      <Button size="sm" className="h-7 px-3 text-xs gap-1.5 font-bold"
+                        style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", boxShadow: "0 0 16px -4px rgba(99,102,241,0.6)" }}
+                        onClick={() => openPaymentDialog(partner)}
+                        disabled={partner.balance <= 0}>
+                        <Banknote size={12} /> Pay
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 text-center">
+                    <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
+                      <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">Earned</p>
+                      <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
+                    </div>
+                    <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.18)" }}>
+                      <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
+                      <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{partner.paidAllTime.toFixed(0)}</p>
+                    </div>
+                    <div className="rounded-xl py-2.5 px-2" style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
+                      <p className={`text-[10px] font-medium uppercase tracking-wider ${partner.balance > 0 ? "text-red-400/70" : "text-muted-foreground"}`}>Balance</p>
+                      <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>৳{partner.balance.toFixed(0)}</p>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {/* ── Record Payment Dialog ── */}
+      <Dialog open={isPaymentOpen} onOpenChange={v => { setIsPaymentOpen(v); if (!v) setPayConfirmStep(false); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CreditCard size={15} className="text-indigo-400" />
+              {payConfirmStep ? "Confirm Payment" : `Pay ${selectedPayPartner?.name}`}
+            </DialogTitle>
+          </DialogHeader>
+
+          {!payConfirmStep ? (
+            <div className="space-y-4 pt-1">
+              {selectedPayPartner && (
+                <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                  <p className="text-xs text-indigo-300/70">Balance Due</p>
+                  <p className="text-lg font-black text-indigo-300">৳{selectedPayPartner.balance.toFixed(2)}</p>
+                </div>
+              )}
+              <div className="space-y-1.5">
+                <Label>Amount (৳) <span className="text-destructive">*</span></Label>
+                <Input type="number" min="0.01" step="0.01" placeholder="0.00"
+                  value={payAmount} onChange={e => setPayAmount(e.target.value)} className="text-lg font-bold h-11" />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Payment Method</Label>
+                <Select value={payMethod} onValueChange={setPayMethod}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {PAYMENT_METHODS.map(m => <SelectItem key={m} value={m}>{m}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-1.5">
+                <Label>Note <span className="text-muted-foreground text-xs font-normal">(optional)</span></Label>
+                <Input placeholder="e.g. Paid via bKash 01XXXXXXX" value={payNote} onChange={e => setPayNote(e.target.value)} />
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button variant="outline" className="flex-1" onClick={() => setIsPaymentOpen(false)}>Cancel</Button>
+                <Button className="flex-1 gap-2" onClick={() => setPayConfirmStep(true)}
+                  style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)" }}>
+                  <ShieldCheck size={14} /> Review & Confirm
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 pt-1">
+              <div className="rounded-2xl p-4 space-y-2" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.25)" }}>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Partner</span><span className="font-bold">{selectedPayPartner?.name}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Amount</span><span className="font-black text-indigo-300 text-base">৳{parseFloat(payAmount || "0").toFixed(2)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Method</span><span className="font-semibold">{payMethod}</span></div>
+                {payNote && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Note</span><span className="font-medium text-right max-w-[200px] truncate">{payNote}</span></div>}
+              </div>
+              <div className="rounded-lg p-3 flex items-start gap-2" style={{ background: "rgba(245,158,11,0.08)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+                <p className="text-xs text-amber-300">This action will be permanently recorded in the payment history and cannot be undone.</p>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={() => setPayConfirmStep(false)}>← Back</Button>
+                <Button className="flex-1 gap-2 font-bold" disabled={paymentSaving}
+                  style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }}
+                  onClick={handleRecordPayment}>
+                  {paymentSaving
+                    ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Saving…</>
+                    : <><CheckCircle2 size={14} /> Confirm Payment</>}
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Payment History Sheet ── */}
+      <Sheet open={isHistoryOpen} onOpenChange={setIsHistoryOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader className="mb-5">
+            <SheetTitle className="flex items-center gap-2">
+              <History size={15} className="text-indigo-400" />
+              {historyPartner?.name} — Payment History
+            </SheetTitle>
+          </SheetHeader>
+          {historyLoading ? (
+            <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading history…</div>
+          ) : paymentHistory.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+              <Receipt size={32} className="text-muted-foreground/30" />
+              <p className="text-muted-foreground text-sm">No payments recorded yet for this partner.</p>
+              {historyPartner && (
+                <Button size="sm" className="mt-2 gap-2" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)" }}
+                  onClick={() => { setIsHistoryOpen(false); openPaymentDialog(historyPartner); }}>
+                  <Banknote size={13} /> Record First Payment
+                </Button>
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">{paymentHistory.length} payment{paymentHistory.length !== 1 ? "s" : ""} recorded</p>
+              {paymentHistory.map(pmt => (
+                <div key={pmt.id} className="rounded-xl p-4 flex items-center justify-between gap-3" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-base font-black text-emerald-300 tabular-nums">৳{Number(pmt.amount).toFixed(2)}</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc" }}>{pmt.method}</span>
+                    </div>
+                    <p className="text-xs text-muted-foreground">{format(new Date(pmt.date), "dd MMM yyyy, h:mm a")}</p>
+                    {pmt.note && <p className="text-xs text-slate-400 truncate">{pmt.note}</p>}
+                  </div>
+                  <Button size="sm" variant="outline" className="shrink-0 h-8 px-2.5 text-xs gap-1.5 border-slate-700 text-slate-400 hover:text-white hover:border-indigo-500/50"
+                    onClick={() => generateInvoice(pmt, historyPartner?.name || "Partner")}>
+                    <Receipt size={12} /> Invoice
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
         </SheetContent>
       </Sheet>
 

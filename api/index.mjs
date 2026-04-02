@@ -95110,6 +95110,17 @@ var partnerSchema = new import_mongoose4.default.Schema({
 function getPartnerModel(conn) {
   return conn.models["Partner"] || conn.model("Partner", partnerSchema);
 }
+var partnerPaymentSchema = new import_mongoose4.default.Schema({
+  partnerId: { type: import_mongoose4.default.Schema.Types.ObjectId, required: true },
+  amount: { type: Number, required: true },
+  note: { type: String, default: "" },
+  method: { type: String, default: "Cash" },
+  date: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now }
+});
+function getPartnerPaymentModel(conn) {
+  return conn.models["PartnerPayment"] || conn.model("PartnerPayment", partnerPaymentSchema);
+}
 var knowledgeBaseSchema = new import_mongoose4.default.Schema({
   topic: { type: String, required: true },
   question: { type: String, required: true },
@@ -96227,10 +96238,12 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);
   const Partner = getPartnerModel(db);
-  const [records, expenses, partners] = await Promise.all([
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const [records, expenses, partners, allPayments] = await Promise.all([
     FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: 1 }),
     Expense.find().sort({ date: 1 }),
-    Partner.find().sort({ createdAt: 1 })
+    Partner.find().sort({ createdAt: 1 }),
+    PartnerPayment.find().sort({ date: 1 })
   ]);
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -96293,16 +96306,18 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
     revenue: revenueByMonth[mk]
   }));
   const productRevenueChart = Object.entries(revenueByProduct).map(([product, revenue]) => ({ product, revenue })).sort((a, b) => b.revenue - a.revenue);
-  let partnerPayoutsThisMonth = 0;
+  let partnerEarnedThisMonth = 0;
   for (const record of records) {
     if (new Date(record.date) < startOfMonth) continue;
     const product = record.product || "Netflix";
     for (const partner of partners) {
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) partnerPayoutsThisMonth += record.price * pct / 100;
+      if (pct > 0) partnerEarnedThisMonth += record.price * pct / 100;
     }
   }
+  const partnerPaidThisMonth = allPayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
+  const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
   res.json({
     records: formatted,
     expenses: formattedExpenses,
@@ -96390,6 +96405,93 @@ router4.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (r
   } else {
     res.status(400).json({ error: "Invalid action" });
   }
+});
+router4.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const FinanceRecord = getFinanceRecordModel(db);
+  const [partners, allPayments, records] = await Promise.all([
+    Partner.find().sort({ createdAt: 1 }),
+    PartnerPayment.find().sort({ date: -1 }),
+    FinanceRecord.find({ isDeleted: { $ne: true } })
+  ]);
+  const partnerList = partners.map((partner) => {
+    const shares = partner.productShares;
+    let earnedAllTime = 0;
+    for (const record of records) {
+      const product = record.product || "Netflix";
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) earnedAllTime += record.price * pct / 100;
+    }
+    const paidAllTime = allPayments.filter((p) => String(p.partnerId) === String(partner._id)).reduce((sum, p) => sum + (p.amount || 0), 0);
+    const balance = Math.max(0, earnedAllTime - paidAllTime);
+    return {
+      id: partner._id,
+      name: partner.name,
+      contact: partner.contact,
+      productShares: Object.fromEntries(shares || /* @__PURE__ */ new Map()),
+      earnedAllTime,
+      paidAllTime,
+      balance
+    };
+  });
+  const totalDue = partnerList.reduce((s, p) => s + p.balance, 0);
+  res.json({ totalDue, partners: partnerList });
+});
+router4.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const { id } = req.params;
+  if (!import_mongoose7.default.Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const payments = await PartnerPayment.find({ partnerId: new import_mongoose7.default.Types.ObjectId(id) }).sort({ date: -1 });
+  res.json(payments.map((p) => ({
+    id: p._id,
+    amount: p.amount,
+    note: p.note,
+    method: p.method,
+    date: p.date.toISOString(),
+    createdAt: p.createdAt.toISOString()
+  })));
+});
+router4.post("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const { id } = req.params;
+  if (!import_mongoose7.default.Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const partner = await Partner.findById(id);
+  if (!partner) {
+    res.status(404).json({ error: "Partner not found" });
+    return;
+  }
+  const { amount, note, method, date } = req.body;
+  if (!amount || isNaN(Number(amount)) || Number(amount) <= 0) {
+    res.status(400).json({ error: "A positive amount is required" });
+    return;
+  }
+  const payment = await PartnerPayment.create({
+    partnerId: new import_mongoose7.default.Types.ObjectId(id),
+    amount: Number(amount),
+    note: note || "",
+    method: method || "Cash",
+    date: date ? new Date(date) : /* @__PURE__ */ new Date()
+  });
+  res.status(201).json({
+    id: payment._id,
+    partnerName: partner.name,
+    amount: payment.amount,
+    note: payment.note,
+    method: payment.method,
+    date: payment.date.toISOString(),
+    createdAt: payment.createdAt.toISOString()
+  });
 });
 router4.get("/finance/partners", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;

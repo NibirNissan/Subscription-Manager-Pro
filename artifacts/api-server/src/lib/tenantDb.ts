@@ -120,6 +120,19 @@ export function getPartnerModel(conn: mongoose.Connection) {
   return conn.models["Partner"] || conn.model("Partner", partnerSchema);
 }
 
+const partnerPaymentSchema = new mongoose.Schema({
+  partnerId: { type: mongoose.Schema.Types.ObjectId, required: true },
+  amount: { type: Number, required: true },
+  note: { type: String, default: "" },
+  method: { type: String, default: "Cash" },
+  date: { type: Date, default: Date.now },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export function getPartnerPaymentModel(conn: mongoose.Connection) {
+  return conn.models["PartnerPayment"] || conn.model("PartnerPayment", partnerPaymentSchema);
+}
+
 const knowledgeBaseSchema = new mongoose.Schema({
   topic: { type: String, required: true },
   question: { type: String, required: true },
