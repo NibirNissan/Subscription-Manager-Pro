@@ -16,8 +16,10 @@ async function getSellerKB(sellerUsername: string) {
 
 router.post("/ai/chat", async (req, res): Promise<void> => {
   const apiKey = process.env.GEMINI_API_KEY;
+  console.log(`[AI chat] GEMINI_API_KEY present: ${!!apiKey}`);
   if (!apiKey) {
-    res.status(500).json({ error: "GEMINI_API_KEY is not configured." });
+    console.error("[AI chat] GEMINI_API_KEY is missing from environment.");
+    res.status(500).json({ error: "GEMINI_API_KEY is not configured. Add it to Replit Secrets and restart the server." });
     return;
   }
 
@@ -90,7 +92,7 @@ RULES:
     res.write(`data: ${JSON.stringify({ done: true })}\n\n`);
     res.end();
   } catch (err: any) {
-    console.error("[AI chat] Gemini error:", err?.message);
+    console.error("[AI chat] Gemini error — status:", err?.status, "| message:", err?.message, "| details:", JSON.stringify(err?.errorDetails ?? err?.body ?? ""));
     const fallback =
       "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.";
     res.write(`data: ${JSON.stringify({ content: fallback })}\n\n`);
