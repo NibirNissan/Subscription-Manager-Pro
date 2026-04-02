@@ -586,6 +586,11 @@ export default function Finance() {
     toast({ title: "CSV exported with product breakdown" });
   };
 
+  const knownProducts = useMemo(() => {
+    if (categoryNames.length > 0) return categoryNames;
+    return Array.from(new Set(((data as any)?.productRevenueChart || []).map((x: any) => x.product as string)));
+  }, [data, categoryNames]);
+
   if (isAuthLoading || (user && user.role !== "admin")) return null;
 
   const netProfit = data?.monthlyNetProfit ?? 0;
@@ -603,11 +608,6 @@ export default function Finance() {
   const monthlyExpensesByCategory: [string, number][] = Object.entries(
     (data as any)?.monthlyExpensesByCategory || {}
   ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
-
-  const knownProducts = useMemo(() => {
-    if (categoryNames.length > 0) return categoryNames;
-    return Array.from(new Set(((data as any)?.productRevenueChart || []).map((x: any) => x.product as string)));
-  }, [data, categoryNames]);
 
   const partnerPayoutsThisMonth: number = (data as any)?.partnerPayoutsThisMonth ?? 0;
 
