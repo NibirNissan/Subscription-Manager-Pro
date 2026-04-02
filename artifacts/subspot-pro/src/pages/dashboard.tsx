@@ -24,7 +24,7 @@ import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { EditAccountForm } from "@/components/edit-account-form";
 import { useCategories } from "@/hooks/use-categories";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -71,6 +71,11 @@ export default function Dashboard() {
   const [shiftProfile, setShiftProfile] = useState("");
   const [portalLinkCopied, setPortalLinkCopied] = useState(false);
   const [renewalCollapsed, setRenewalCollapsed] = useState(false);
+  const [generalPage, setGeneralPage]           = useState(1);
+  const [sharedPage, setSharedPage]             = useState(1);
+
+  const GENERAL_PAGE_SIZE = 20;
+  const SHARED_PAGE_SIZE  = 10;
 
   const { data: summary } = useGetDashboardSummary({
     query: { queryKey: getGetDashboardSummaryQueryKey() }
@@ -275,6 +280,9 @@ export default function Dashboard() {
 
   const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
   const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
+
+  // Reset pagination when tab or search changes
+  useEffect(() => { setGeneralPage(1); setSharedPage(1); }, [activeTab, searchQuery]);
   const PRODUCT_TABS = ["All", ...categories.map(c => c.name), "Today's Reminders"];
 
   const filteredShared = activeTab === "All"
@@ -317,65 +325,65 @@ export default function Dashboard() {
     const followStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
     const statusRowClass = STATUS_CONFIG[followStatus]?.rowClass || "";
     return (
-      <div key={sub.id} className={`px-4 sm:px-6 py-4 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : ''} ${statusRowClass}`}>
-        <div className="flex flex-col lg:flex-row justify-between gap-4">
-          <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
-            <div className="min-w-0 w-40 shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
-              <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
-              <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
-              <div className="mt-1"><FollowUpBadge status={followStatus} /></div>
+      <div key={sub.id} className={`px-3 sm:px-5 py-2 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : ''} ${statusRowClass}`}>
+        <div className="flex flex-col lg:flex-row justify-between gap-2">
+          <div className="flex flex-wrap items-start gap-x-5 gap-y-1 flex-1 min-w-0">
+            <div className="min-w-0 w-36 shrink-0">
+              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
+              <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+              <p className="text-[11px] text-muted-foreground truncate">{sub.whatsappNumber}</p>
+              <div className="mt-0.5"><FollowUpBadge status={followStatus} /></div>
             </div>
             {showProduct && (
-              <div className="min-w-0 w-28 shrink-0">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Product</p>
-                <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
-              </div>
-            )}
-            <div className="min-w-0 w-36 shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">{sub.profileName ? 'Profile' : 'Info'}</p>
-              {sub.profileName && <p className="text-sm font-medium truncate" title={sub.profileName}>{sub.profileName}</p>}
-              {sub.deviceName && <p className="text-xs text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</p>}
-            </div>
-            {showProduct && sub.gmail && (
-              <div className="min-w-0 w-40 shrink-0">
-                <div className="flex items-center gap-1">
-                  <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Account</p>
-                  {user.role === "admin" && (
-                    <Button variant="ghost" size="icon" className="h-5 w-5 text-muted-foreground hover:text-primary -mt-1" onClick={() => setEditingAccount({ product: sub.product, gmail: sub.gmail, accountPassword: sub.accountPassword })} title="Edit Account">
-                      <Pencil size={10} />
-                    </Button>
-                  )}
-                </div>
-                <p className="text-xs text-muted-foreground truncate" title={sub.gmail}>{sub.gmail}</p>
-                {sub.accountPassword && <p className="text-xs font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
+              <div className="min-w-0 w-24 shrink-0">
+                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Product</p>
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{sub.product}</Badge>
               </div>
             )}
             <div className="min-w-0 w-28 shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Status</p>
+              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">{sub.profileName ? 'Profile' : 'Info'}</p>
+              {sub.profileName && <p className="text-xs font-medium truncate" title={sub.profileName}>{sub.profileName}</p>}
+              {sub.deviceName && <p className="text-[11px] text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</p>}
+            </div>
+            {showProduct && sub.gmail && (
+              <div className="min-w-0 w-36 shrink-0">
+                <div className="flex items-center gap-1">
+                  <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Account</p>
+                  {user.role === "admin" && (
+                    <Button variant="ghost" size="icon" className="h-4 w-4 text-muted-foreground hover:text-primary -mt-0.5" onClick={() => setEditingAccount({ product: sub.product, gmail: sub.gmail, accountPassword: sub.accountPassword })} title="Edit Account">
+                      <Pencil size={9} />
+                    </Button>
+                  )}
+                </div>
+                <p className="text-[11px] text-muted-foreground truncate" title={sub.gmail}>{sub.gmail}</p>
+                {sub.accountPassword && <p className="text-[11px] font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
+              </div>
+            )}
+            <div className="min-w-0 w-24 shrink-0">
+              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
               <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft, sub.isOneTime)}</div>
             </div>
             {sub.pin && (
-              <div className="min-w-0 w-28 shrink-0">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">PIN</p>
-                <p className="text-sm font-mono font-medium text-foreground truncate">{sub.pin}</p>
+              <div className="min-w-0 w-20 shrink-0">
+                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">PIN</p>
+                <p className="text-xs font-mono font-medium text-foreground truncate">{sub.pin}</p>
               </div>
             )}
             {!sub.isOneTime && (
-              <div className="min-w-0 w-32 shrink-0">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Date</p>
-                <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-                <p className="text-xs text-muted-foreground">৳{sub.price}</p>
+              <div className="min-w-0 w-28 shrink-0">
+                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry</p>
+                <p className="text-xs font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+                <p className="text-[11px] text-muted-foreground">৳{sub.price}</p>
               </div>
             )}
             {sub.isOneTime && (
-              <div className="min-w-0 w-32 shrink-0">
-                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Price</p>
-                <p className="text-xs text-muted-foreground">৳{sub.price}</p>
+              <div className="min-w-0 w-20 shrink-0">
+                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Price</p>
+                <p className="text-[11px] text-muted-foreground">৳{sub.price}</p>
               </div>
             )}
           </div>
-          <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+          <div className="flex items-center gap-0.5 shrink-0 flex-wrap justify-end">
             <FollowUpDropdown
               subscriptionId={sub.id}
               currentStatus={followStatus}
@@ -709,35 +717,35 @@ export default function Dashboard() {
                 </Button>
               </div>
             )}
-            <div className="grid grid-cols-1 gap-4 sm:gap-6">
-              {filteredShared.map((account: any) => {
+            <div className="grid grid-cols-1 gap-3 sm:gap-4">
+              {filteredShared.slice(0, sharedPage * SHARED_PAGE_SIZE).map((account: any) => {
                 const isFull = account.usedSlots >= account.totalSlots;
-                const slotBorderClass = isFull ? "border-red-500" : "border-indigo-500";
+                const slotBorderClass = isFull ? "border-red-500/60" : "border-indigo-500/50";
                 return (
                   <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass}`}>
-                    <CardHeader className="border-b border-border py-3 px-3 sm:px-6 bg-muted/30">
-                      <div className="flex justify-between items-center">
+                    <CardHeader className="border-b border-border py-2.5 px-3 sm:px-5 bg-muted/30">
+                      <div className="flex justify-between items-center gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
-                            <Badge variant="secondary" className="text-xs shrink-0">{account.product}</Badge>
-                            <CardTitle className="text-xs sm:text-sm font-bold text-foreground truncate" title={account.gmail}>
+                            <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">{account.product}</Badge>
+                            <CardTitle className="text-xs font-bold text-foreground truncate" title={account.gmail}>
                               {account.gmail}
                             </CardTitle>
                           </div>
                           {account.profiles?.[0]?.accountPassword && (
-                            <p className="text-xs text-muted-foreground mt-1">
+                            <p className="text-[11px] text-muted-foreground mt-0.5">
                               Password: <span className="font-mono font-medium text-foreground">{account.profiles[0].accountPassword}</span>
                             </p>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 ml-2 shrink-0">
+                        <div className="flex items-center gap-1.5 ml-1 shrink-0">
                           {user.role === "admin" && (
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={() => setEditingAccount({ product: account.product, gmail: account.gmail, accountPassword: account.profiles?.[0]?.accountPassword })} title="Edit Account Credentials">
-                              <Pencil size={14} />
+                            <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={() => setEditingAccount({ product: account.product, gmail: account.gmail, accountPassword: account.profiles?.[0]?.accountPassword })} title="Edit Account Credentials">
+                              <Pencil size={12} />
                             </Button>
                           )}
                           <Badge
-                            className={`font-mono text-xs px-2 py-0.5 border ${
+                            className={`font-mono text-[10px] px-1.5 py-0 border ${
                               isFull
                                 ? "bg-red-500/15 text-red-400 border-red-500/40"
                                 : "bg-indigo-500/15 text-indigo-400 border-indigo-500/40"
@@ -750,9 +758,12 @@ export default function Dashboard() {
                     </CardHeader>
                     <CardContent className="p-0 flex-1">
                       {account.profiles.length === 0 ? (
-                        <div className="p-6 text-center text-sm text-muted-foreground">No profiles yet.</div>
+                        <div className="py-4 text-center text-xs text-muted-foreground">No profiles yet.</div>
                       ) : (
-                        <div className="divide-y divide-border">
+                        <div
+                          className="divide-y divide-border overflow-y-auto scrollbar-dark"
+                          style={{ maxHeight: account.profiles.length > 4 ? "260px" : undefined }}
+                        >
                           {account.profiles.map((sub: any) => renderProfileRow(sub))}
                         </div>
                       )}
@@ -761,14 +772,30 @@ export default function Dashboard() {
                 );
               })}
             </div>
+            {filteredShared.length > sharedPage * SHARED_PAGE_SIZE && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10"
+                  onClick={() => setSharedPage(p => p + 1)}
+                >
+                  <ChevronDown size={14} />
+                  Load More ({filteredShared.length - sharedPage * SHARED_PAGE_SIZE} remaining)
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
         {showGeneral && filteredGeneral.length > 0 && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">
+              <h2 className="text-base sm:text-lg font-bold text-foreground flex items-center gap-2">
                 {activeTab === "All" ? "Individual Subscriptions" : `${activeTab}`}
+                <span className="text-xs font-normal text-muted-foreground">
+                  ({Math.min(generalPage * GENERAL_PAGE_SIZE, filteredGeneral.length)} of {filteredGeneral.length})
+                </span>
               </h2>
               <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV(activeTab === "All" ? "Individual" : activeTab, filteredGeneral)}>
                 <Download size={14} /> Export CSV
@@ -776,8 +803,24 @@ export default function Dashboard() {
             </div>
             <Card className="overflow-hidden">
               <div className="divide-y divide-border">
-                {filteredGeneral.map((sub: any) => renderProfileRow(sub, true))}
+                {filteredGeneral.slice(0, generalPage * GENERAL_PAGE_SIZE).map((sub: any) => renderProfileRow(sub, true))}
               </div>
+              {filteredGeneral.length > generalPage * GENERAL_PAGE_SIZE && (
+                <div className="px-4 py-3 border-t border-border bg-muted/10 flex items-center justify-between gap-3">
+                  <p className="text-xs text-muted-foreground">
+                    Showing {generalPage * GENERAL_PAGE_SIZE} of {filteredGeneral.length} subscriptions
+                  </p>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="gap-2 border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10 shrink-0"
+                    onClick={() => setGeneralPage(p => p + 1)}
+                  >
+                    <ChevronDown size={13} />
+                    Load {Math.min(GENERAL_PAGE_SIZE, filteredGeneral.length - generalPage * GENERAL_PAGE_SIZE)} more
+                  </Button>
+                </div>
+              )}
             </Card>
           </div>
         )}
