@@ -1,19 +1,38 @@
 import { useGetCustomers, getGetCustomersQueryKey, useDeleteCustomer } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
+import { getAuthToken } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useEffect, useState } from "react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Copy, MessageCircle, Download, Trash2, Search } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
+import { useBulkSelection } from "@/hooks/use-bulk-selection";
+import { BulkActionBar } from "@/components/bulk-action-bar";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
+} from "@/components/ui/dialog";
+
+function getApiBase() {
+  return import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+function authHeaders(): Record<string, string> {
+  const token = getAuthToken();
+  const h: Record<string, string> = { "Content-Type": "application/json" };
+  if (token) h["Authorization"] = `Bearer ${token}`;
+  return h;
+}
 
 function exportCSV(records: any[], filename: string) {
   if (!records.length) return;
@@ -35,6 +54,9 @@ export default function Customers() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
+  const [expiryDialogOpen, setExpiryDialogOpen] = useState(false);
+  const [expiryMonths, setExpiryMonths] = useState("1");
+  const [bulkLoading, setBulkLoading] = useState(false);
 
   useEffect(() => {
     if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
@@ -46,6 +68,21 @@ export default function Customers() {
 
   const deleteMutation = useDeleteCustomer();
 
+  const filteredCustomers = (customers || []).filter((c: any) => {
+    if (!searchQuery.trim()) return true;
+    try {
+      const q = searchQuery.trim().toLowerCase();
+      const name = (c.name || "").toLowerCase();
+      const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
+      const product = (c.lastProduct || "").toLowerCase();
+      return name.includes(q) || phone.includes(q.replace(/\s+/g, "")) || product.includes(q);
+    } catch {
+      return false;
+    }
+  });
+
+  const selection = useBulkSelection(filteredCustomers.map((c: any) => c.id));
+
   const handleDelete = async (id: string) => {
     if (!window.confirm("Delete this customer from the master list?")) return;
     try {
@@ -54,6 +91,46 @@ export default function Customers() {
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
     } catch (error: any) {
       toast({ title: "Failed to delete", description: error?.data?.error, variant: "destructive" });
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    setBulkLoading(true);
+    try {
+      const res = await fetch(`${getApiBase()}/api/customers/bulk-action`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ action: "delete", ids: [...selection.selectedIds] }),
+      });
+      if (!res.ok) throw new Error();
+      toast({ title: `${selection.count} customer(s) deleted` });
+      selection.clear();
+      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+    } catch {
+      toast({ title: "Bulk delete failed", variant: "destructive" });
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleBulkUpdateExpiry = async () => {
+    const months = parseInt(expiryMonths) || 1;
+    setBulkLoading(true);
+    try {
+      const res = await fetch(`${getApiBase()}/api/subscriptions/bulk-action`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ action: "update-expiry", ids: [...selection.selectedIds], durationMonths: months }),
+      });
+      if (!res.ok) throw new Error();
+      toast({ title: `Expiry extended by ${months} month(s) for ${selection.count} subscription(s)` });
+      selection.clear();
+      setExpiryDialogOpen(false);
+      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+    } catch {
+      toast({ title: "Bulk update failed", variant: "destructive" });
+    } finally {
+      setBulkLoading(false);
     }
   };
 
@@ -79,19 +156,6 @@ export default function Customers() {
     toast({ title: "CSV exported" });
   };
 
-  const filteredCustomers = (customers || []).filter((c: any) => {
-    if (!searchQuery.trim()) return true;
-    try {
-      const q = searchQuery.trim().toLowerCase();
-      const name = (c.name || "").toLowerCase();
-      const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
-      const product = (c.lastProduct || "").toLowerCase();
-      return name.includes(q) || phone.includes(q.replace(/\s+/g, "")) || product.includes(q);
-    } catch {
-      return false;
-    }
-  });
-
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "active": return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30">Active</Badge>;
@@ -105,7 +169,7 @@ export default function Customers() {
 
   return (
     <Layout>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-24">
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>
@@ -129,62 +193,146 @@ export default function Customers() {
         <Card>
           <CardContent className="p-0">
             <div className="overflow-x-auto">
-            <Table>
-              <TableHeader className="bg-muted/30">
-                <TableRow>
-                  <TableHead className="pl-4 sm:pl-6 whitespace-nowrap">Name</TableHead>
-                  <TableHead className="whitespace-nowrap">WhatsApp</TableHead>
-                  <TableHead className="whitespace-nowrap hidden sm:table-cell">Purchases</TableHead>
-                  <TableHead className="whitespace-nowrap hidden md:table-cell">Last Product</TableHead>
-                  <TableHead className="whitespace-nowrap hidden lg:table-cell">First Seen</TableHead>
-                  <TableHead className="whitespace-nowrap hidden md:table-cell">Last Active</TableHead>
-                  <TableHead className="whitespace-nowrap">Status</TableHead>
-                  <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {isLoading ? (
-                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
-                ) : filteredCustomers.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No customers found.</TableCell></TableRow>
-                ) : (
-                  filteredCustomers.map((customer: any) => (
-                    <TableRow key={customer.id}>
-                      <TableCell className="pl-4 sm:pl-6 font-medium text-foreground text-sm">{customer.name}</TableCell>
-                      <TableCell className="font-mono text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{customer.whatsappNumber}</TableCell>
-                      <TableCell className="hidden sm:table-cell">
-                        <Badge variant="secondary" className="font-mono">{customer.purchaseCount}x</Badge>
-                      </TableCell>
-                      <TableCell className="hidden md:table-cell">
-                        {customer.lastProduct ? (
-                          <Badge variant="outline" className="text-xs">{customer.lastProduct}</Badge>
-                        ) : <span className="text-muted-foreground text-sm">—</span>}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden lg:table-cell">{format(new Date(customer.firstSeen), "MMM d, yyyy")}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden md:table-cell">{format(new Date(customer.lastSeen), "MMM d, yyyy")}</TableCell>
-                      <TableCell>{getStatusBadge(customer.status)}</TableCell>
-                      <TableCell className="text-right pr-4 sm:pr-6">
-                        <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => {
-                            const clean = (customer.whatsappNumber || "").replace(/\s+/g, "").replace(/^\+/, "");
-                            window.open(`https://web.whatsapp.com/send?phone=${clean}`, "SubspotWhatsAppWindow");
-                          }}>
-                            <MessageCircle size={14} />
-                          </Button>
-                          <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
-                            <Trash2 size={14} />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+              <Table>
+                <TableHeader className="bg-muted/30">
+                  <TableRow>
+                    <TableHead className="pl-4 w-10">
+                      <Checkbox
+                        checked={selection.allSelected}
+                        onCheckedChange={selection.toggleAll}
+                        aria-label="Select all"
+                        className="data-[state=indeterminate]:bg-indigo-500"
+                        {...(selection.someSelected ? { "data-state": "indeterminate" } : {})}
+                      />
+                    </TableHead>
+                    <TableHead className="whitespace-nowrap">Name</TableHead>
+                    <TableHead className="whitespace-nowrap">WhatsApp</TableHead>
+                    <TableHead className="whitespace-nowrap hidden sm:table-cell">Purchases</TableHead>
+                    <TableHead className="whitespace-nowrap hidden md:table-cell">Last Product</TableHead>
+                    <TableHead className="whitespace-nowrap hidden lg:table-cell">First Seen</TableHead>
+                    <TableHead className="whitespace-nowrap hidden md:table-cell">Last Active</TableHead>
+                    <TableHead className="whitespace-nowrap">Status</TableHead>
+                    <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isLoading ? (
+                    <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  ) : filteredCustomers.length === 0 ? (
+                    <TableRow><TableCell colSpan={9} className="text-center py-8 text-muted-foreground">No customers found.</TableCell></TableRow>
+                  ) : (
+                    filteredCustomers.map((customer: any) => {
+                      const selected = selection.isSelected(customer.id);
+                      return (
+                        <TableRow
+                          key={customer.id}
+                          className={selected ? "bg-blue-900/20 hover:bg-blue-900/30" : ""}
+                        >
+                          <TableCell className="pl-4 w-10">
+                            <Checkbox
+                              checked={selected}
+                              onCheckedChange={() => selection.toggle(customer.id)}
+                              aria-label={`Select ${customer.name}`}
+                            />
+                          </TableCell>
+                          <TableCell className="font-medium text-foreground text-sm">{customer.name}</TableCell>
+                          <TableCell className="font-mono text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{customer.whatsappNumber}</TableCell>
+                          <TableCell className="hidden sm:table-cell">
+                            <Badge variant="secondary" className="font-mono">{customer.purchaseCount}x</Badge>
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell">
+                            {customer.lastProduct ? (
+                              <Badge variant="outline" className="text-xs">{customer.lastProduct}</Badge>
+                            ) : <span className="text-muted-foreground text-sm">—</span>}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden lg:table-cell">{format(new Date(customer.firstSeen), "MMM d, yyyy")}</TableCell>
+                          <TableCell className="text-muted-foreground text-xs sm:text-sm whitespace-nowrap hidden md:table-cell">{format(new Date(customer.lastSeen), "MMM d, yyyy")}</TableCell>
+                          <TableCell>{getStatusBadge(customer.status)}</TableCell>
+                          <TableCell className="text-right pr-4 sm:pr-6">
+                            <div className="flex items-center justify-end gap-1">
+                              <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => {
+                                const clean = (customer.whatsappNumber || "").replace(/\s+/g, "").replace(/^\+/, "");
+                                window.open(`https://web.whatsapp.com/send?phone=${clean}`, "SubspotWhatsAppWindow");
+                              }}>
+                                <MessageCircle size={14} />
+                              </Button>
+                              <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
+                                <Trash2 size={14} />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <BulkActionBar
+        count={selection.count}
+        onClear={selection.clear}
+        actions={[
+          {
+            label: "Bulk Delete",
+            icon: <Trash2 size={14} />,
+            className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
+            onClick: handleBulkDelete,
+            confirm: {
+              title: `Delete ${selection.count} customer(s)?`,
+              description: `This will permanently remove ${selection.count} customer record(s) from the master list. This action cannot be undone.`,
+              confirmLabel: `Delete ${selection.count}`,
+              confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
+            },
+          },
+          {
+            label: "Update Expiry",
+            icon: <CalendarDays size={14} />,
+            className: "text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10",
+            onClick: () => setExpiryDialogOpen(true),
+          },
+        ]}
+      />
+
+      <Dialog open={expiryDialogOpen} onOpenChange={setExpiryDialogOpen}>
+        <DialogContent className="bg-slate-900 border-slate-700 max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-white">Extend Expiry for {selection.count} Subscription(s)</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-2">
+            <p className="text-slate-400 text-sm">
+              Enter the number of months to extend from each subscription's current expiry date (or today if already expired).
+            </p>
+            <div className="space-y-1.5">
+              <Label className="text-slate-300">Months to add</Label>
+              <Input
+                type="number"
+                min="1"
+                max="24"
+                value={expiryMonths}
+                onChange={(e) => setExpiryMonths(e.target.value)}
+                className="bg-slate-800 border-slate-700 text-white w-full"
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="border-slate-700 text-slate-300" onClick={() => setExpiryDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleBulkUpdateExpiry}
+              disabled={bulkLoading || !expiryMonths || parseInt(expiryMonths) < 1}
+              className="bg-indigo-600 hover:bg-indigo-700 text-white"
+            >
+              <CheckCheck size={14} className="mr-1.5" />
+              Extend {expiryMonths}m for {selection.count} sub(s)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }

@@ -9,6 +9,9 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Plus, Pencil, Trash2, ShoppingBag, Loader2, Tag, Layers } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useBulkSelection } from "@/hooks/use-bulk-selection";
+import { BulkActionBar } from "@/components/bulk-action-bar";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthToken } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -46,6 +49,30 @@ export default function ShopManager() {
   const [editingItem, setEditingItem] = useState<Product | null>(null);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState<string | null>(null);
+
+  const productSelection = useBulkSelection(products.map(p => p.id));
+
+  const handleBulkDeleteProducts = async () => {
+    const ids = [...productSelection.selectedIds];
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${getApiBase()}/api/products/bulk-action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action: "delete", ids }),
+      });
+      if (!res.ok) throw new Error();
+      const idsSet = new Set(ids);
+      toast({ title: `${ids.length} product(s) deleted` });
+      productSelection.clear();
+      setProducts(prev => prev.filter(p => !idsSet.has(p.id)));
+    } catch {
+      toast({ title: "Bulk delete failed", variant: "destructive" });
+    }
+  };
 
   const [form, setForm] = useState({ productName: "", description: "", price: "", category: "General" });
 
@@ -138,7 +165,7 @@ export default function ShopManager() {
 
   return (
     <Layout>
-      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-5xl mx-auto pb-24">
         {/* Header */}
         <div className="flex items-center justify-between mb-6">
           <div>
@@ -203,13 +230,22 @@ export default function ShopManager() {
                   <span className="text-slate-600 text-xs">{items.length} product{items.length !== 1 ? "s" : ""}</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {items.map((item) => (
-                    <Card key={item.id} className="border-slate-800 bg-slate-900/50 hover:border-indigo-500/30 transition-colors group overflow-hidden relative">
+                  {items.map((item) => {
+                    const isProductSelected = productSelection.isSelected(item.id);
+                    return (
+                    <Card key={item.id} className={`border-slate-800 bg-slate-900/50 hover:border-indigo-500/30 transition-colors group overflow-hidden relative ${isProductSelected ? 'border-indigo-500/60 bg-blue-900/20' : ''}`}>
                       <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-violet-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
                       <CardContent className="p-5 relative">
                         <div className="flex items-start justify-between gap-2 mb-3">
-                          <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0">
-                            <Tag size={15} className="text-indigo-400" />
+                          <div className="flex items-center gap-2">
+                            <Checkbox
+                              checked={isProductSelected}
+                              onCheckedChange={() => productSelection.toggle(item.id)}
+                              aria-label={`Select ${item.productName}`}
+                            />
+                            <div className="w-9 h-9 rounded-xl bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center shrink-0">
+                              <Tag size={15} className="text-indigo-400" />
+                            </div>
                           </div>
                           <span className="text-xl font-bold text-white font-mono">
                             ৳<span className="text-indigo-400">{item.price}</span>
@@ -242,13 +278,32 @@ export default function ShopManager() {
                         </div>
                       </CardContent>
                     </Card>
-                  ))}
+                  ); })}
                 </div>
               </div>
             ))}
           </div>
         )}
       </div>
+
+      <BulkActionBar
+        count={productSelection.count}
+        onClear={productSelection.clear}
+        actions={[
+          {
+            label: "Delete Selected",
+            icon: <Trash2 size={14} />,
+            className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
+            onClick: handleBulkDeleteProducts,
+            confirm: {
+              title: `Delete ${productSelection.count} product(s)?`,
+              description: `This will permanently remove ${productSelection.count} product(s) from your shop. This action cannot be undone.`,
+              confirmLabel: `Delete ${productSelection.count}`,
+              confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
+            },
+          },
+        ]}
+      />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="bg-slate-900 border-slate-700 max-w-md">

@@ -587,4 +587,57 @@ router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req,
   });
 });
 
+router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const { action, ids, durationMonths } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+
+  const validIds = ids
+    .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+    .map((id: string) => new mongoose.Types.ObjectId(id));
+
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+
+  switch (action) {
+    case "delete": {
+      await Sub.deleteMany({ _id: { $in: validIds } });
+      res.json({ affected: validIds.length });
+      break;
+    }
+    case "update-expiry": {
+      const months = Math.max(1, Number(durationMonths) || 1);
+      const now = new Date();
+      const subs = await Sub.find({ _id: { $in: validIds } });
+      for (const sub of subs) {
+        const base = new Date(sub.expiryDate) > now ? new Date(sub.expiryDate) : now;
+        const newExpiry = new Date(base);
+        newExpiry.setDate(newExpiry.getDate() + months * 30);
+        await Sub.updateOne({ _id: sub._id }, { $set: { expiryDate: newExpiry } });
+      }
+      res.json({ affected: validIds.length });
+      break;
+    }
+    case "mark-messaged": {
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Messaged" } });
+      res.json({ affected: validIds.length });
+      break;
+    }
+    case "hide": {
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Cancelled" } });
+      res.json({ affected: validIds.length });
+      break;
+    }
+    default:
+      res.status(400).json({ error: "Invalid action" });
+  }
+});
+
 export default router;

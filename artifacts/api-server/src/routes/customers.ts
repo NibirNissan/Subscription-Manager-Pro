@@ -82,4 +82,30 @@ router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Pro
   res.json({ message: "Customer deleted successfully" });
 });
 
+router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const { action, ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+
+  const validIds = ids
+    .filter((id: string) => mongoose.Types.ObjectId.isValid(id))
+    .map((id: string) => new mongoose.Types.ObjectId(id));
+
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+
+  if (action === "delete") {
+    await Sub.deleteMany({ _id: { $in: validIds } });
+    res.json({ deleted: validIds.length });
+  } else {
+    res.status(400).json({ error: "Invalid action" });
+  }
+});
+
 export default router;

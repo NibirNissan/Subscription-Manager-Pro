@@ -87,4 +87,27 @@ router.delete("/products/:id", requireAuth, requireAdmin, async (req, res): Prom
   res.json({ message: "Deleted successfully" });
 });
 
+router.post("/products/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const { action, ids } = req.body;
+
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+
+  const validIds = ids.filter((id: string) => mongoose.Types.ObjectId.isValid(id));
+
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+
+  if (action === "delete") {
+    await getProd(req).deleteMany({ _id: { $in: validIds.map((id: string) => new mongoose.Types.ObjectId(id)) } });
+    res.json({ deleted: validIds.length });
+  } else {
+    res.status(400).json({ error: "Invalid action" });
+  }
+});
+
 export default router;

@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -25,6 +25,10 @@ import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { EditAccountForm } from "@/components/edit-account-form";
 import { useCategories } from "@/hooks/use-categories";
 import { useState, useMemo } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { getAuthToken } from "@/lib/auth";
+import { useBulkSelection } from "@/hooks/use-bulk-selection";
+import { BulkActionBar } from "@/components/bulk-action-bar";
 
 interface EditAccountState {
   product: string;
@@ -233,6 +237,30 @@ export default function Dashboard() {
   const todayReminders = useMemo(() => {
     return allProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 3);
   }, [allProfiles]);
+
+  const reminderSelection = useBulkSelection(todayReminders.map((r: any) => r.id));
+
+  const handleBulkReminderAction = async (action: "mark-messaged" | "hide") => {
+    const ids = [...reminderSelection.selectedIds];
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/subscriptions/bulk-action`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify({ action, ids }),
+      });
+      if (!res.ok) throw new Error();
+      const label = action === "mark-messaged" ? "Marked as Messaged" : "Hidden";
+      toast({ title: `${ids.length} reminder(s) ${label}` });
+      reminderSelection.clear();
+      invalidateAll();
+    } catch {
+      toast({ title: "Bulk action failed", variant: "destructive" });
+    }
+  };
 
   const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
   const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
@@ -543,19 +571,39 @@ export default function Dashboard() {
               </Card>
             ) : (
               <Card className="overflow-hidden">
+                <div className="px-4 sm:px-6 py-2.5 border-b border-border bg-muted/20 flex items-center gap-3">
+                  <Checkbox
+                    checked={reminderSelection.allSelected}
+                    onCheckedChange={reminderSelection.toggleAll}
+                    aria-label="Select all reminders"
+                    {...(reminderSelection.someSelected ? { "data-state": "indeterminate" } : {})}
+                  />
+                  <span className="text-xs text-muted-foreground">
+                    {reminderSelection.hasSelection ? `${reminderSelection.count} of ${todayReminders.length} selected` : `${todayReminders.length} reminder(s)`}
+                  </span>
+                </div>
                 <div className="divide-y divide-border">
                   {todayReminders.map((sub: any) => {
                     const reminderStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
                     const reminderRowClass = STATUS_CONFIG[reminderStatus]?.rowClass || "";
+                    const isReminderSelected = reminderSelection.isSelected(sub.id);
                     return (
-                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'} ${reminderRowClass}`}>
+                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${isReminderSelected ? 'bg-blue-900/20' : sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'} ${isReminderSelected ? '' : reminderRowClass}`}>
                       <div className="flex flex-col lg:flex-row justify-between gap-4">
                         <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
-                          <div className="min-w-0 w-40 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
-                            <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
-                            <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
-                            <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
+                          <div className="flex items-start gap-3 min-w-0 w-44 shrink-0">
+                            <Checkbox
+                              checked={isReminderSelected}
+                              onCheckedChange={() => reminderSelection.toggle(sub.id)}
+                              aria-label={`Select ${sub.customerName}`}
+                              className="mt-1 shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
+                              <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+                              <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+                              <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
+                            </div>
                           </div>
                           <div className="min-w-0 w-28 shrink-0">
                             <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Product</p>
@@ -600,6 +648,26 @@ export default function Dashboard() {
                   )})}
                 </div>
               </Card>
+            )}
+            {reminderSelection.hasSelection && (
+              <BulkActionBar
+                count={reminderSelection.count}
+                onClear={reminderSelection.clear}
+                actions={[
+                  {
+                    label: "Mark as Messaged",
+                    icon: <CheckCheck size={14} />,
+                    className: "text-blue-400 hover:text-blue-300 hover:bg-blue-500/10",
+                    onClick: () => handleBulkReminderAction("mark-messaged"),
+                  },
+                  {
+                    label: "Hide",
+                    icon: <EyeOff size={14} />,
+                    className: "text-slate-400 hover:text-slate-200 hover:bg-slate-700",
+                    onClick: () => handleBulkReminderAction("hide"),
+                  },
+                ]}
+              />
             )}
           </div>
         )}
