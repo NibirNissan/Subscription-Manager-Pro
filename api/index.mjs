@@ -104319,7 +104319,6 @@ var support_default = router13;
 
 // src/routes/ai.ts
 var import_express14 = __toESM(require_express2(), 1);
-import { GoogleGenerativeAI } from "@google/generative-ai";
 var router14 = (0, import_express14.Router)();
 async function getSellerKB(sellerUsername) {
   const seller = await Seller.findOne({ username: sellerUsername });
@@ -104329,12 +104328,21 @@ async function getSellerKB(sellerUsername) {
   const kbEntries = await KB.find({});
   return { seller, kbEntries };
 }
+function buildClient() {
+  const base = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL;
+  const key = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
+  if (!base || !key) {
+    throw new Error("AI integration is not configured. AI_INTEGRATIONS_OPENAI_BASE_URL and AI_INTEGRATIONS_OPENAI_API_KEY must be set.");
+  }
+  return new OpenAI({ baseURL: base, apiKey: key });
+}
 router14.post("/ai/chat", async (req, res) => {
-  const apiKey = process.env.GEMINI_API_KEY;
-  console.log(`[AI chat] GEMINI_API_KEY present: ${!!apiKey}`);
-  if (!apiKey) {
-    console.error("[AI chat] GEMINI_API_KEY is missing from environment.");
-    res.status(500).json({ error: "GEMINI_API_KEY is not configured. Add it to Replit Secrets and restart the server." });
+  let client;
+  try {
+    client = buildClient();
+  } catch (err) {
+    console.error("[AI chat] Init error:", err.message);
+    res.status(500).json({ error: err.message });
     return;
   }
   const { message, history = [], sellerUsername } = req.body;
@@ -104359,7 +104367,7 @@ A: ${e.answer}`).join("\n\n");
       console.error("[AI chat] KB load error:", err);
     }
   }
-  const systemInstruction = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
+  const systemPrompt = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
 
 TROUBLESHOOTING GUIDE:
 ${kbContext}
@@ -104370,23 +104378,26 @@ RULES:
 3. If you cannot find a solution in the guide, say exactly: "I'm not able to resolve this issue. I recommend submitting a support ticket so our team can assist you directly."
 4. Never invent credentials, passwords, or account details that aren't in the guide.
 5. Keep responses under 200 words unless a step-by-step guide is truly needed.`;
+  const messages = [
+    { role: "system", content: systemPrompt },
+    ...history.slice(-10).filter((m) => m.content?.trim()).map((m) => ({
+      role: m.role === "assistant" ? "assistant" : "user",
+      content: m.content
+    })),
+    { role: "user", content: message.trim() }
+  ];
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({
-      model: "gemini-2.0-flash",
-      systemInstruction
+    const stream = await client.chat.completions.create({
+      model: "gpt-4o-mini",
+      messages,
+      stream: true,
+      max_tokens: 400
     });
-    const formattedHistory = history.slice(-10).filter((m) => m.content?.trim()).map((m) => ({
-      role: m.role === "assistant" ? "model" : "user",
-      parts: [{ text: m.content }]
-    }));
-    const chat = model.startChat({ history: formattedHistory });
-    const result = await chat.sendMessageStream(message.trim());
-    for await (const chunk of result.stream) {
-      const text = chunk.text();
+    for await (const chunk of stream) {
+      const text = chunk.choices[0]?.delta?.content;
       if (text) {
         res.write(`data: ${JSON.stringify({ content: text })}
 
@@ -104397,8 +104408,9 @@ RULES:
 
 `);
     res.end();
+    console.log(`[AI chat] \u2705 Streamed response for sellerUsername="${sellerUsername || "none"}"`);
   } catch (err) {
-    console.error("[AI chat] Gemini error \u2014 status:", err?.status, "| message:", err?.message, "| details:", JSON.stringify(err?.errorDetails ?? err?.body ?? ""));
+    console.error("[AI chat] Stream error:", err?.message, err?.status);
     const fallback = "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.";
     res.write(`data: ${JSON.stringify({ content: fallback })}
 
