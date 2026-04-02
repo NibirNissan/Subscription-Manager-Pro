@@ -3,6 +3,7 @@ import { logger } from "./lib/logger";
 import { connectDB } from "./models/db";
 import { Seller } from "./models/Seller";
 import { Employee } from "./models/Employee";
+import { checkSmtpConnection } from "./lib/mailer";
 
 const rawPort = process.env["PORT"];
 
@@ -63,6 +64,7 @@ async function start() {
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
+    checkSmtpConnection();
   });
 }
 

@@ -25,6 +25,39 @@ function getTransporter() {
   });
 }
 
+export async function checkSmtpConnection(): Promise<void> {
+  const email = process.env.SMTP_EMAIL;
+  const password = process.env.SMTP_PASSWORD;
+
+  if (!email || !password) {
+    console.error("[SMTP] Startup check FAILED — SMTP_EMAIL or SMTP_PASSWORD secret is missing.");
+    return;
+  }
+
+  console.log(`[SMTP] Startup check — host: smtp.hostinger.com | port: 465 | secure: true | user: ${email}`);
+
+  const transporter = nodemailer.createTransport({
+    host: "smtp.hostinger.com",
+    port: 465,
+    secure: true,
+    auth: { user: email, pass: password },
+    tls: { rejectUnauthorized: true },
+    connectionTimeout: 10000,
+    greetingTimeout: 10000,
+    socketTimeout: 15000,
+  });
+
+  try {
+    await transporter.verify();
+    console.log("[SMTP] ✅ SMTP Connection Success — authenticated as", email);
+  } catch (err: any) {
+    console.error("[SMTP] ❌ Startup check FAILED:");
+    console.error("  Code    :", err.code);
+    console.error("  Message :", err.message);
+    console.error("  Response:", err.response);
+  }
+}
+
 export async function sendOtpEmail(to: string, otp: string, businessName?: string): Promise<void> {
   const transporter = getTransporter();
   const from = `"The Subspot Pro" <${process.env.SMTP_EMAIL}>`;
