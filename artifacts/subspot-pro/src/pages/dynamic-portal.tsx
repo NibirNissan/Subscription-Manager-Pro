@@ -11,6 +11,7 @@ import {
   MessageCircle, RefreshCw,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
+import { PortalChatWidget } from "@/components/portal-chat-widget";
 
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -576,14 +577,14 @@ export default function DynamicPortal() {
         </p>
       </main>
 
-      {/* Floating WhatsApp Support Button */}
+      {/* Floating WhatsApp Button — shifted left to make room for AI chat */}
       {waNumber && (
         <a
           href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${businessName}, I need help with my subscription.`)}`}
           target="_blank"
           rel="noopener noreferrer"
           title={`Chat with ${businessName} on WhatsApp`}
-          className="fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-200 hover:scale-110 active:scale-95"
+          className="fixed bottom-6 right-24 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-200 hover:scale-110 active:scale-95"
           style={{ background: "#25D366", boxShadow: "0 4px 24px 0 rgba(37,211,102,0.45)" }}
         >
           <svg viewBox="0 0 32 32" width="30" height="30" fill="white" xmlns="http://www.w3.org/2000/svg">
@@ -591,6 +592,13 @@ export default function DynamicPortal() {
           </svg>
         </a>
       )}
+
+      {/* AI Support Chat Widget */}
+      <PortalChatWidget
+        sellerUsername={sellerUsername}
+        sellerBusinessName={businessName}
+        customerPhone={sessionStorage.getItem(`portal_phone_${sellerUsername}`) || ""}
+      />
     </div>
   );
 }

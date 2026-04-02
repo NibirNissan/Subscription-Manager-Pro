@@ -108,3 +108,29 @@ export function getPriceListModel(conn: mongoose.Connection) {
 export function getProductModel(conn: mongoose.Connection) {
   return conn.models["Product"] || conn.model("Product", productSchema);
 }
+
+const knowledgeBaseSchema = new mongoose.Schema({
+  topic: { type: String, required: true },
+  question: { type: String, required: true },
+  answer: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+const supportTicketSchema = new mongoose.Schema({
+  customerName: { type: String, required: true },
+  phone: { type: String, default: "" },
+  product: { type: String, default: "" },
+  issue: { type: String, required: true },
+  conversationSummary: { type: String, default: "" },
+  status: { type: String, default: "open", enum: ["open", "in_progress", "resolved"] },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export function getKnowledgeBaseModel(conn: mongoose.Connection) {
+  return conn.models["KnowledgeBase"] || conn.model("KnowledgeBase", knowledgeBaseSchema);
+}
+
+export function getSupportTicketModel(conn: mongoose.Connection) {
+  return conn.models["SupportTicket"] || conn.model("SupportTicket", supportTicketSchema);
+}

@@ -11,6 +11,7 @@ import employeesRouter from "./employees";
 import sellersRouter from "./sellers";
 import portalRouter from "./portal";
 import trashRouter from "./trash";
+import supportRouter from "./support";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use(employeesRouter);
 router.use(sellersRouter);
 router.use(portalRouter);
 router.use(trashRouter);
+router.use(supportRouter);
 
 export default router;

@@ -21,6 +21,7 @@ import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
 import CategoryManager from "@/pages/category-manager";
 import Trash from "@/pages/trash";
+import KnowledgeBase from "@/pages/knowledge-base";
 import ForgotPassword from "@/pages/forgot-password";
 import VerifyOtp from "@/pages/verify-otp";
 import ResetPassword from "@/pages/reset-password";
@@ -53,6 +54,7 @@ function Router() {
       <Route path="/admin/import" component={ImportSubscriptions} />
       <Route path="/admin/categories" component={CategoryManager} />
       <Route path="/admin/trash" component={Trash} />
+      <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route component={NotFound} />
     </Switch>
   );
