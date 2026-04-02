@@ -96227,6 +96227,7 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
   let totalExpenses = 0;
   const revenueByMonth = {};
   const revenueByProduct = {};
+  const monthlyRevenueByProduct = {};
   const last6Months = [];
   for (let i = 5; i >= 0; i--) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -96242,6 +96243,9 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
     if (mk in revenueByMonth) revenueByMonth[mk] += r.price;
     const product = r.product || "Netflix";
     revenueByProduct[product] = (revenueByProduct[product] || 0) + r.price;
+    if (new Date(r.date) >= startOfMonth) {
+      monthlyRevenueByProduct[product] = (monthlyRevenueByProduct[product] || 0) + r.price;
+    }
     return {
       id: r._id,
       date: r.date.toISOString(),
@@ -96253,9 +96257,14 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
       type: r.type
     };
   });
+  const monthlyExpensesByCategory = {};
   const formattedExpenses = expenses.map((e) => {
     totalExpenses += e.amount;
-    if (new Date(e.date) >= startOfMonth) monthlyExpenses += e.amount;
+    if (new Date(e.date) >= startOfMonth) {
+      monthlyExpenses += e.amount;
+      const cat = e.category || "other";
+      monthlyExpensesByCategory[cat] = (monthlyExpensesByCategory[cat] || 0) + e.amount;
+    }
     return {
       id: e._id,
       description: e.description,
@@ -96281,7 +96290,9 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
     monthlyNetProfit: monthlyRevenue - monthlyExpenses,
     totalNetProfit: totalRevenue - totalExpenses,
     monthlyRevenueChart,
-    productRevenueChart
+    productRevenueChart,
+    monthlyRevenueByProduct,
+    monthlyExpensesByCategory
   });
 });
 router4.post("/finance/expenses", requireAuth, requireAdmin, async (req, res) => {

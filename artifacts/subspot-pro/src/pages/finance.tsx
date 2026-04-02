@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -31,6 +31,217 @@ import {
 const RECORDS_PER_PAGE = 20;
 
 const CHART_COLORS = ["#3b82f6", "#60a5fa", "#8b5cf6", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
+
+const CATEGORY_LABELS: Record<string, string> = {
+  ad_cost: "Ad Cost",
+  account_buying: "Account Buying",
+  tools: "Tools & Software",
+  other: "Other",
+};
+
+type CalcMode = "calc" | "margin";
+
+function FinanceCalculator() {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<CalcMode>("calc");
+  const [display, setDisplay] = useState("0");
+  const [expr, setExpr] = useState("");
+  const [fresh, setFresh] = useState(false);
+  const [marginRev, setMarginRev] = useState("");
+  const [marginExp, setMarginExp] = useState("");
+  const [marginResult, setMarginResult] = useState("");
+
+  function press(btn: string) {
+    if (btn === "C") { setDisplay("0"); setExpr(""); setFresh(false); return; }
+    if (btn === "←") { setDisplay(d => d.length <= 1 ? "0" : d.slice(0, -1)); return; }
+    if (btn === "=") {
+      const full = expr + display;
+      try {
+        // eslint-disable-next-line no-new-func
+        const result = Function(`"use strict"; return (${full.replace(/×/g, "*").replace(/÷/g, "/")})`)();
+        const rounded = +parseFloat(String(result)).toFixed(10);
+        setDisplay(String(rounded));
+        setExpr("");
+        setFresh(true);
+      } catch { setDisplay("Error"); setExpr(""); setFresh(true); }
+      return;
+    }
+    if (["+", "-", "×", "÷"].includes(btn)) {
+      setExpr(expr + display + btn);
+      setDisplay("0");
+      setFresh(false);
+      return;
+    }
+    if (btn === "%") {
+      setDisplay(d => String(parseFloat(d) / 100));
+      return;
+    }
+    if (fresh) {
+      setDisplay(btn === "." ? "0." : btn);
+      setFresh(false);
+      return;
+    }
+    if (btn === "." && display.includes(".")) return;
+    setDisplay(d => (d === "0" && btn !== ".") ? btn : d + btn);
+  }
+
+  function calcMargin() {
+    const rev = parseFloat(marginRev);
+    const exp = parseFloat(marginExp);
+    if (isNaN(rev) || isNaN(exp)) { setMarginResult("Enter valid numbers"); return; }
+    const profit = rev - exp;
+    const margin = rev > 0 ? (profit / rev) * 100 : 0;
+    setMarginResult(`Profit: ৳${profit.toFixed(2)} | Margin: ${margin.toFixed(1)}%`);
+  }
+
+  const BUTTON_ROWS = [
+    ["C", "←", "%", "÷"],
+    ["7", "8", "9", "×"],
+    ["4", "5", "6", "-"],
+    ["1", "2", "3", "+"],
+    [".", "0", "="],
+  ];
+
+  const isOp = (b: string) => ["÷", "×", "-", "+"].includes(b);
+  const isEq = (b: string) => b === "=";
+  const isClear = (b: string) => b === "C";
+
+  return (
+    <div className="fixed bottom-6 right-5 z-50 flex flex-col items-end gap-2">
+      {open && (
+        <div
+          className="rounded-2xl overflow-hidden shadow-2xl"
+          style={{
+            width: 260,
+            background: "rgba(10,12,28,0.97)",
+            border: "1px solid rgba(99,102,241,0.35)",
+            backdropFilter: "blur(20px)",
+            boxShadow: "0 0 60px -10px rgba(99,102,241,0.4), 0 20px 60px -20px rgba(0,0,0,0.8)",
+          }}
+        >
+          {/* Header */}
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-indigo-500/15">
+            <div className="flex items-center gap-1.5">
+              <Calculator size={14} className="text-indigo-400" />
+              <span className="text-xs font-bold text-white">Finance Calculator</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setMode(m => m === "calc" ? "margin" : "calc")}
+                className="text-[10px] px-2 py-0.5 rounded-md font-semibold transition-all"
+                style={{
+                  background: mode === "margin" ? "rgba(99,102,241,0.3)" : "rgba(99,102,241,0.1)",
+                  border: "1px solid rgba(99,102,241,0.3)",
+                  color: "#a5b4fc",
+                }}
+              >
+                Profit Margin
+              </button>
+              <button onClick={() => setOpen(false)} className="text-slate-500 hover:text-slate-300 ml-1 transition-colors">
+                <X size={14} />
+              </button>
+            </div>
+          </div>
+
+          {mode === "calc" ? (
+            <>
+              {/* Display */}
+              <div className="px-4 py-3 text-right">
+                <p className="text-slate-600 text-[10px] h-4 truncate">{expr}</p>
+                <p className="text-white text-2xl font-bold tracking-tight truncate">{display}</p>
+              </div>
+              {/* Buttons */}
+              <div className="px-3 pb-3 space-y-1.5">
+                {BUTTON_ROWS.map((row, ri) => (
+                  <div key={ri} className={`grid gap-1.5 ${row.length === 4 ? "grid-cols-4" : "grid-cols-3"}`}>
+                    {row.map(btn => (
+                      <button
+                        key={btn}
+                        onClick={() => press(btn)}
+                        className={`rounded-xl py-2.5 text-sm font-bold transition-all active:scale-95 ${
+                          isEq(btn)
+                            ? "col-span-1 text-white"
+                            : isOp(btn)
+                            ? "text-indigo-300"
+                            : isClear(btn)
+                            ? "text-rose-400"
+                            : btn === "←"
+                            ? "text-amber-400"
+                            : "text-slate-200"
+                        }`}
+                        style={{
+                          background: isEq(btn)
+                            ? "linear-gradient(135deg, #4f46e5, #7c3aed)"
+                            : isOp(btn)
+                            ? "rgba(99,102,241,0.2)"
+                            : isClear(btn)
+                            ? "rgba(239,68,68,0.15)"
+                            : btn === "←"
+                            ? "rgba(245,158,11,0.15)"
+                            : "rgba(255,255,255,0.06)",
+                          boxShadow: isEq(btn) ? "0 0 16px -4px rgba(99,102,241,0.6)" : undefined,
+                        }}
+                      >
+                        {btn === "←" ? <Delete size={14} className="mx-auto" /> : btn}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="px-4 py-4 space-y-3">
+              <p className="text-slate-500 text-[10px] uppercase tracking-wider font-semibold">Profit Margin Calculator</p>
+              <div className="space-y-2">
+                <div>
+                  <label className="text-[10px] text-slate-500 uppercase tracking-wider">Revenue (৳)</label>
+                  <input
+                    type="number" value={marginRev} onChange={e => { setMarginRev(e.target.value); setMarginResult(""); }}
+                    placeholder="0.00"
+                    className="w-full mt-1 px-3 py-2 rounded-xl text-sm text-white font-bold bg-white/5 border border-indigo-500/20 outline-none focus:border-indigo-500/50 placeholder:text-slate-700"
+                  />
+                </div>
+                <div>
+                  <label className="text-[10px] text-slate-500 uppercase tracking-wider">Expense (৳)</label>
+                  <input
+                    type="number" value={marginExp} onChange={e => { setMarginExp(e.target.value); setMarginResult(""); }}
+                    placeholder="0.00"
+                    className="w-full mt-1 px-3 py-2 rounded-xl text-sm text-white font-bold bg-white/5 border border-indigo-500/20 outline-none focus:border-indigo-500/50 placeholder:text-slate-700"
+                  />
+                </div>
+              </div>
+              <button
+                onClick={calcMargin}
+                className="w-full py-2.5 rounded-xl text-sm font-bold text-white transition-all active:scale-95"
+                style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }}
+              >
+                Calculate Profit
+              </button>
+              {marginResult && (
+                <div className="p-3 rounded-xl text-center" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.25)" }}>
+                  <p className="text-indigo-300 text-xs font-bold leading-relaxed">{marginResult}</p>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Toggle button */}
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-2xl transition-all active:scale-95 hover:scale-105"
+        style={{
+          background: open ? "rgba(10,12,28,0.95)" : "linear-gradient(135deg, #4f46e5, #7c3aed)",
+          border: "1px solid rgba(99,102,241,0.4)",
+          boxShadow: "0 0 32px -6px rgba(99,102,241,0.6)",
+        }}
+      >
+        {open ? <X size={18} className="text-indigo-400" /> : <Calculator size={18} className="text-white" />}
+      </button>
+    </div>
+  );
+}
 
 function exportCSV(records: any[], filename: string) {
   if (!records.length) return;
@@ -192,7 +403,7 @@ export default function Finance() {
   };
 
   const handleExportCSV = () => {
-    const rows = filteredRecords.map((r: any) => ({
+    const rows: any[] = filteredRecords.map((r: any) => ({
       Date: format(new Date(r.date), "yyyy-MM-dd"),
       Customer: r.customerName,
       Gmail: r.gmail,
@@ -201,8 +412,25 @@ export default function Finance() {
       Type: r.type,
       "Amount (BDT)": r.price,
     }));
+
+    if (monthlyRevenueByProduct.length > 0) {
+      rows.push({});
+      rows.push({ Date: "--- Revenue by Product (This Month) ---", Customer: "", Gmail: "", Product: "", Profile: "", Type: "", "Amount (BDT)": "" });
+      monthlyRevenueByProduct.forEach(([product, amount]) => {
+        rows.push({ Date: product, Customer: "", Gmail: "", Product: "", Profile: "", Type: "", "Amount (BDT)": (amount as number).toFixed(2) });
+      });
+    }
+
+    if (monthlyExpensesByCategory.length > 0) {
+      rows.push({});
+      rows.push({ Date: "--- Expenses by Category (This Month) ---", Customer: "", Gmail: "", Product: "", Profile: "", Type: "", "Amount (BDT)": "" });
+      monthlyExpensesByCategory.forEach(([cat, amount]) => {
+        rows.push({ Date: CATEGORY_LABELS[cat] || cat, Customer: "", Gmail: "", Product: "", Profile: "", Type: "", "Amount (BDT)": (amount as number).toFixed(2) });
+      });
+    }
+
     exportCSV(rows, `finance-records-${format(new Date(), "yyyy-MM-dd")}.csv`);
-    toast({ title: "CSV exported" });
+    toast({ title: "CSV exported with product breakdown" });
   };
 
   if (isAuthLoading || (user && user.role !== "admin")) return null;
@@ -214,6 +442,14 @@ export default function Finance() {
     ...item,
     fill: CHART_COLORS[i % CHART_COLORS.length],
   }));
+
+  const monthlyRevenueByProduct: [string, number][] = Object.entries(
+    (data as any)?.monthlyRevenueByProduct || {}
+  ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
+
+  const monthlyExpensesByCategory: [string, number][] = Object.entries(
+    (data as any)?.monthlyExpensesByCategory || {}
+  ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
 
   return (
     <Layout>
@@ -271,21 +507,41 @@ export default function Finance() {
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <Card className="bg-primary text-primary-foreground border-none shadow-lg shadow-primary/20">
-            <CardContent className="p-4 sm:p-6">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex items-center gap-1.5 mb-1">
                 <TrendingUp size={14} className="text-primary-foreground/80 shrink-0" />
                 <p className="text-primary-foreground/80 font-medium text-xs sm:text-sm">Monthly Revenue</p>
               </div>
               <h2 className="text-xl sm:text-3xl font-bold">৳{data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
+              {monthlyRevenueByProduct.length > 0 && (
+                <div className="mt-2.5 space-y-1 max-h-24 overflow-y-auto scrollbar-dark border-t border-white/10 pt-2">
+                  {monthlyRevenueByProduct.map(([product, amount]) => (
+                    <div key={product} className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-primary-foreground/70 truncate">{product}</span>
+                      <span className="text-[10px] font-bold text-primary-foreground/90 shrink-0">৳{(amount as number).toFixed(0)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
           <Card>
-            <CardContent className="p-4 sm:p-6">
+            <CardContent className="p-4 sm:p-5">
               <div className="flex items-center gap-1.5 mb-1">
                 <TrendingDown size={14} className="text-destructive shrink-0" />
                 <p className="text-muted-foreground font-medium text-xs sm:text-sm">Monthly Expenses</p>
               </div>
               <h2 className="text-xl sm:text-3xl font-bold text-destructive">৳{data?.monthlyExpenses?.toFixed(2) || "0.00"}</h2>
+              {monthlyExpensesByCategory.length > 0 && (
+                <div className="mt-2.5 space-y-1 max-h-24 overflow-y-auto scrollbar-dark border-t border-border pt-2">
+                  {monthlyExpensesByCategory.map(([cat, amount]) => (
+                    <div key={cat} className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] text-muted-foreground truncate">{CATEGORY_LABELS[cat] || cat}</span>
+                      <span className="text-[10px] font-bold text-destructive shrink-0">৳{(amount as number).toFixed(0)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </CardContent>
           </Card>
           <Card className={`border-2 ${netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/50' : 'border-destructive/20 bg-destructive/5'}`}>
@@ -531,6 +787,7 @@ export default function Finance() {
           </Card>
         )}
       </div>
+      <FinanceCalculator />
     </Layout>
   );
 }

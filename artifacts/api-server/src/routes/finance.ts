@@ -32,6 +32,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
 
   const revenueByMonth: Record<string, number> = {};
   const revenueByProduct: Record<string, number> = {};
+  const monthlyRevenueByProduct: Record<string, number> = {};
 
   const last6Months: string[] = [];
   for (let i = 5; i >= 0; i--) {
@@ -51,6 +52,9 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
 
     const product = r.product || "Netflix";
     revenueByProduct[product] = (revenueByProduct[product] || 0) + r.price;
+    if (new Date(r.date) >= startOfMonth) {
+      monthlyRevenueByProduct[product] = (monthlyRevenueByProduct[product] || 0) + r.price;
+    }
 
     return {
       id: r._id,
@@ -64,9 +68,14 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     };
   });
 
+  const monthlyExpensesByCategory: Record<string, number> = {};
   const formattedExpenses = expenses.map((e: any) => {
     totalExpenses += e.amount;
-    if (new Date(e.date) >= startOfMonth) monthlyExpenses += e.amount;
+    if (new Date(e.date) >= startOfMonth) {
+      monthlyExpenses += e.amount;
+      const cat = e.category || "other";
+      monthlyExpensesByCategory[cat] = (monthlyExpensesByCategory[cat] || 0) + e.amount;
+    }
     return {
       id: e._id,
       description: e.description,
@@ -99,6 +108,8 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     totalNetProfit: totalRevenue - totalExpenses,
     monthlyRevenueChart,
     productRevenueChart,
+    monthlyRevenueByProduct,
+    monthlyExpensesByCategory,
   });
 });
 
