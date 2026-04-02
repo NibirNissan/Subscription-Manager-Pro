@@ -241,8 +241,17 @@ export default function Finance() {
   const [partnerReport, setPartnerReport] = useState<PartnerReport | null>(null);
   const [isReportOpen, setIsReportOpen] = useState(false);
   const [reportLoading, setReportLoading] = useState(false);
+  const [categoryNames, setCategoryNames] = useState<string[]>([]);
 
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  useEffect(() => {
+    const token = getAuthToken();
+    fetch(`${apiBase}/api/sellers/categories`, { headers: { Authorization: `Bearer ${token}` } })
+      .then(r => r.ok ? r.json() : [])
+      .then((cats: any[]) => setCategoryNames(cats.map((c: any) => c.name as string)))
+      .catch(() => {});
+  }, []);
 
   const fetchPartners = async () => {
     setPartnersLoading(true);
@@ -474,11 +483,9 @@ export default function Finance() {
   ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
 
   const knownProducts = useMemo(() => {
-    const fromData = ((data as any)?.productRevenueChart || []).map((x: any) => x.product as string);
-    const defaults = ["Netflix", "Prime", "Canva", "Spotify", "YouTube Premium", "ChatGPT", "Disney+", "Crunchyroll"];
-    const all = Array.from(new Set([...fromData, ...defaults]));
-    return all;
-  }, [data]);
+    if (categoryNames.length > 0) return categoryNames;
+    return Array.from(new Set(((data as any)?.productRevenueChart || []).map((x: any) => x.product as string)));
+  }, [data, categoryNames]);
 
   const partnerPayoutsThisMonth: number = (data as any)?.partnerPayoutsThisMonth ?? 0;
 
@@ -968,7 +975,11 @@ export default function Finance() {
               <Label>Product-wise Profit Share (%)</Label>
               <p className="text-xs text-muted-foreground -mt-1">Enter the % of each product's sale revenue that goes to this partner. Leave blank or 0 to skip.</p>
               <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
-                {knownProducts.map(product => (
+                {knownProducts.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-2">
+                    No categories found. Add categories in the <strong>Category Manager</strong> first — they'll appear here automatically.
+                  </p>
+                ) : knownProducts.map(product => (
                   <div key={product} className="flex items-center gap-3">
                     <span className="text-sm font-medium w-36 shrink-0 truncate">{product}</span>
                     <div className="flex items-center gap-1.5 flex-1">
