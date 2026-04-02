@@ -549,19 +549,31 @@ export default function Dashboard() {
         )}
 
         <div className="flex gap-1 border-b border-border pb-0 overflow-x-auto">
-          {PRODUCT_TABS.map(tab => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-            >
-              {tab === "Today's Reminders" && <Bell size={14} />}
-              {tab}
-              {tab === "Today's Reminders" && todayReminders.length > 0 && (
-                <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 ml-1">{todayReminders.length}</Badge>
-              )}
-            </button>
-          ))}
+          {PRODUCT_TABS.map(tab => {
+            const count = tabCounts[tab] ?? 0;
+            const isReminders = tab === "Today's Reminders";
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
+              >
+                {isReminders && <Bell size={14} />}
+                {tab}
+                {isReminders ? (
+                  count > 0 && (
+                    <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 ml-1">{count}</Badge>
+                  )
+                ) : (
+                  count > 0 && (
+                    <span className={`inline-flex items-center justify-center text-[10px] font-semibold px-1.5 py-0 h-4 min-w-[16px] rounded-full ml-1 transition-colors ${activeTab === tab ? 'bg-indigo-500/25 text-indigo-300' : 'bg-slate-700/60 text-slate-400'}`}>
+                      {count}
+                    </span>
+                  )
+                )}
+              </button>
+            );
+          })}
         </div>
 
         {showReminders && (
