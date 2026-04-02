@@ -104449,13 +104449,23 @@ async function getSellerData(sellerUsername) {
   }
   return { seller, kbEntries, geminiKey };
 }
-function streamMsg(res, content, done = false) {
-  if (content) res.write(`data: ${JSON.stringify({ content })}
+function sseMsg(res, content) {
+  res.write(`data: ${JSON.stringify({ content })}
 
 `);
-  if (done) res.write(`data: ${JSON.stringify({ done: true })}
+}
+function sseDone(res) {
+  res.write(`data: ${JSON.stringify({ done: true })}
 
 `);
+  res.end();
+}
+function classifyGeminiError(err) {
+  const status = err?.status ?? err?.statusCode ?? err?.httpStatus ?? err?.code;
+  const msg = (err?.message || err?.errorDetails?.[0]?.reason || String(err)).toLowerCase();
+  if (status === 429 || msg.includes("429") || msg.includes("quota") || msg.includes("resource_exhausted")) return "quota";
+  if (status === 400 || status === 403 || msg.includes("api_key") || msg.includes("api key") || msg.includes("invalid") || msg.includes("unauthorized")) return "invalid_key";
+  return "other";
 }
 router14.post("/ai/chat", async (req, res) => {
   const { message, history = [], sellerUsername } = req.body;
@@ -104464,14 +104474,13 @@ router14.post("/ai/chat", async (req, res) => {
     return;
   }
   res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
+  res.setHeader("Cache-Control", "no-cache, no-transform");
   res.setHeader("Connection", "keep-alive");
+  res.setHeader("X-Accel-Buffering", "no");
+  res.flushHeaders();
   if (!sellerUsername) {
-    streamMsg(res, "\u26A0\uFE0F AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
-    res.write(`data: ${JSON.stringify({ done: true })}
-
-`);
-    res.end();
+    sseMsg(res, "\u{1F4A1} Please configure your AI API Key in Settings to start chatting.");
+    sseDone(res);
     return;
   }
   let businessName = sellerUsername;
@@ -104481,7 +104490,7 @@ router14.post("/ai/chat", async (req, res) => {
     const { seller, kbEntries, geminiKey: key } = await getSellerData(sellerUsername);
     geminiKey = key;
     if (seller) {
-      businessName = seller.businessName || seller.displayName || sellerUsername;
+      businessName = seller.publicBrandName || seller.businessName || seller.displayName || sellerUsername;
       if (kbEntries.length > 0) {
         kbContext = kbEntries.map((e) => `Topic: ${e.topic}
 Q: ${e.question}
@@ -104491,12 +104500,13 @@ A: ${e.answer}`).join("\n\n");
   } catch (err) {
     console.error("[AI chat] Seller/KB load error:", err);
   }
+  if (!geminiKey && process.env.GEMINI_API_KEY) {
+    geminiKey = process.env.GEMINI_API_KEY;
+    console.log(`[AI chat] Using env GEMINI_API_KEY fallback for seller="${sellerUsername}"`);
+  }
   if (!geminiKey) {
-    streamMsg(res, "\u26A0\uFE0F AI Support is currently disabled. Please contact the administrator or add your API key in settings.");
-    res.write(`data: ${JSON.stringify({ done: true })}
-
-`);
-    res.end();
+    sseMsg(res, "\u{1F4A1} AI Support is not configured yet. Please ask the seller to add a Gemini API key in their Settings to activate the chatbot.");
+    sseDone(res);
     return;
   }
   const systemInstruction = `You are the AI assistant for ${businessName}, a subscription service reseller. Your job is to help customers resolve issues with their subscriptions quickly and clearly.
@@ -104528,25 +104538,20 @@ RULES:
 
 `);
     }
-    res.write(`data: ${JSON.stringify({ done: true })}
-
-`);
-    res.end();
+    sseDone(res);
     console.log(`[AI chat] \u2705 Gemini response streamed for seller="${sellerUsername}"`);
   } catch (err) {
-    const status = err?.status;
-    const msg = err?.message || "";
-    if (status === 429) {
-      console.error(`[AI chat] Gemini quota exceeded for seller="${sellerUsername}":`, msg.slice(0, 200));
-      streamMsg(res, "\u26A0\uFE0F The AI service is temporarily unavailable (quota exceeded). Please try again later or contact the administrator.");
+    const kind = classifyGeminiError(err);
+    const rawMsg = err?.message || String(err);
+    console.error(`[AI chat] Gemini error (${kind}) for seller="${sellerUsername}":`, rawMsg.slice(0, 300));
+    if (kind === "quota") {
+      sseMsg(res, "\u26A0\uFE0F The AI is temporarily unavailable (usage limit reached). Please try again later, or ask the seller to upgrade their Gemini plan.");
+    } else if (kind === "invalid_key") {
+      sseMsg(res, "\u26A0\uFE0F The AI API key appears to be invalid or expired. Please ask the seller to update their API key in Settings.");
     } else {
-      console.error(`[AI chat] Gemini error [${status}] for seller="${sellerUsername}":`, msg.slice(0, 200));
-      streamMsg(res, "I'm having trouble connecting right now. Please submit a support ticket and our team will help you shortly.");
+      sseMsg(res, "\u26A0\uFE0F There was an issue connecting to the AI service. Please try again in a moment, or submit a support ticket.");
     }
-    res.write(`data: ${JSON.stringify({ done: true })}
-
-`);
-    res.end();
+    sseDone(res);
   }
 });
 var ai_default = router14;

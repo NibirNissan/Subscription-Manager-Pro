@@ -61,6 +61,8 @@ export function PortalChatWidget({ sellerUsername, sellerBusinessName, customerP
     setMessages(newMessages);
     setMessages((prev) => [...prev, { role: "assistant", content: "", streaming: true }]);
 
+    let fullContent = "";
+
     try {
       const res = await fetch(`${getApiBase()}/api/ai/chat`, {
         method: "POST",
@@ -72,46 +74,60 @@ export function PortalChatWidget({ sellerUsername, sellerBusinessName, customerP
         }),
       });
 
-      if (!res.ok || !res.body) throw new Error("Failed");
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+
+      if (!res.body) {
+        throw new Error("No response body");
+      }
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let partial = "";
-      let fullContent = "";
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        partial += decoder.decode(value, { stream: true });
-        const lines = partial.split("\n");
-        partial = lines.pop()!;
-        for (const line of lines) {
-          if (line.startsWith("data: ")) {
-            try {
-              const json = JSON.parse(line.slice(6));
-              if (json.content) {
-                fullContent += json.content;
-                setMessages((prev) => [
-                  ...prev.slice(0, -1),
-                  { role: "assistant", content: fullContent, streaming: true },
-                ]);
-              }
-            } catch {}
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          partial += decoder.decode(value, { stream: true });
+          const lines = partial.split("\n");
+          partial = lines.pop()!;
+          for (const line of lines) {
+            if (line.startsWith("data: ")) {
+              try {
+                const json = JSON.parse(line.slice(6));
+                if (json.content) {
+                  fullContent += json.content;
+                  setMessages((prev) => [
+                    ...prev.slice(0, -1),
+                    { role: "assistant", content: fullContent, streaming: true },
+                  ]);
+                }
+              } catch {}
+            }
           }
         }
+      } catch (streamErr) {
+        console.warn("[chat] Stream read error (content so far preserved):", streamErr);
       }
 
       setMessages((prev) => [
         ...prev.slice(0, -1),
-        { role: "assistant", content: fullContent || "I couldn't process that. Please try again." },
+        {
+          role: "assistant",
+          content: fullContent || "I couldn't process that. Please try again.",
+        },
       ]);
-    } catch {
+    } catch (err) {
+      console.error("[chat] Fetch error:", err);
       setMessages((prev) => [
         ...prev.slice(0, -1),
         {
           role: "assistant",
-          content:
-            "Sorry, I'm having trouble connecting right now. You can submit a support ticket and our team will help you.",
+          content: fullContent
+            ? fullContent
+            : "⚠️ Could not reach the AI service right now. Please check your connection or submit a support ticket.",
         },
       ]);
     } finally {

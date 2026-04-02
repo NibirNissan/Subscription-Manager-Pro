@@ -70,6 +70,16 @@ export default defineConfig({
       "/api": {
         target: "http://localhost:8080",
         changeOrigin: true,
+        configure: (proxy) => {
+          proxy.on("proxyRes", (proxyRes, _req, res: any) => {
+            const ct = proxyRes.headers["content-type"] || "";
+            if (ct.includes("text/event-stream")) {
+              proxyRes.headers["x-accel-buffering"] = "no";
+              proxyRes.headers["cache-control"] = "no-cache, no-transform";
+              if (res.flushHeaders) res.flushHeaders();
+            }
+          });
+        },
       },
     },
   },
