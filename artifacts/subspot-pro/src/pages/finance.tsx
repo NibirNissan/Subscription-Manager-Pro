@@ -16,7 +16,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake } from "lucide-react";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -29,6 +30,21 @@ import {
 } from "recharts";
 
 const RECORDS_PER_PAGE = 20;
+
+type PartnerData = {
+  id: string;
+  name: string;
+  contact: string;
+  productShares: Record<string, number>;
+  createdAt: string;
+};
+
+type PartnerReport = {
+  partner: { id: string; name: string; contact: string; productShares: Record<string, number> };
+  totalRevenue: number;
+  totalPartnerShare: number;
+  transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number }>;
+};
 
 const CHART_COLORS = ["#3b82f6", "#60a5fa", "#8b5cf6", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
 
@@ -297,6 +313,95 @@ export default function Finance() {
   const [page, setPage] = useState(1);
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<"overview" | "partners">("overview");
+  const [partners, setPartners] = useState<PartnerData[]>([]);
+  const [partnersLoading, setPartnersLoading] = useState(false);
+  const [isPartnerFormOpen, setIsPartnerFormOpen] = useState(false);
+  const [editingPartner, setEditingPartner] = useState<PartnerData | null>(null);
+  const [partnerName, setPartnerName] = useState("");
+  const [partnerContact, setPartnerContact] = useState("");
+  const [partnerShares, setPartnerShares] = useState<Record<string, string>>({});
+  const [partnerReport, setPartnerReport] = useState<PartnerReport | null>(null);
+  const [isReportOpen, setIsReportOpen] = useState(false);
+  const [reportLoading, setReportLoading] = useState(false);
+
+  const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+  const fetchPartners = async () => {
+    setPartnersLoading(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${apiBase}/api/finance/partners`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setPartners(await res.json());
+    } finally { setPartnersLoading(false); }
+  };
+
+  useEffect(() => {
+    if (activeTab === "partners" && user?.role === "admin") fetchPartners();
+  }, [activeTab, user]);
+
+  const openAddPartner = () => {
+    setEditingPartner(null);
+    setPartnerName(""); setPartnerContact(""); setPartnerShares({});
+    setIsPartnerFormOpen(true);
+  };
+
+  const openEditPartner = (p: PartnerData) => {
+    setEditingPartner(p);
+    setPartnerName(p.name); setPartnerContact(p.contact);
+    const s: Record<string, string> = {};
+    Object.entries(p.productShares).forEach(([k, v]) => { s[k] = String(v); });
+    setPartnerShares(s);
+    setIsPartnerFormOpen(true);
+  };
+
+  const handleSavePartner = async () => {
+    if (!partnerName.trim()) { toast({ title: "Partner name is required", variant: "destructive" }); return; }
+    const productShares: Record<string, number> = {};
+    Object.entries(partnerShares).forEach(([k, v]) => {
+      const n = parseFloat(v); if (!isNaN(n) && n > 0) productShares[k] = n;
+    });
+    const token = getAuthToken();
+    try {
+      if (editingPartner) {
+        await fetch(`${apiBase}/api/finance/partners/${editingPartner.id}`, {
+          method: "PUT", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name: partnerName.trim(), contact: partnerContact, productShares }),
+        });
+        toast({ title: "Partner updated" });
+      } else {
+        await fetch(`${apiBase}/api/finance/partners`, {
+          method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ name: partnerName.trim(), contact: partnerContact, productShares }),
+        });
+        toast({ title: "Partner added" });
+      }
+      setIsPartnerFormOpen(false);
+      fetchPartners();
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch { toast({ title: "Failed to save partner", variant: "destructive" }); }
+  };
+
+  const handleDeletePartner = async (id: string, name: string) => {
+    if (!window.confirm(`Delete partner "${name}"?`)) return;
+    const token = getAuthToken();
+    try {
+      await fetch(`${apiBase}/api/finance/partners/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      toast({ title: "Partner deleted" });
+      fetchPartners();
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch { toast({ title: "Failed to delete partner", variant: "destructive" }); }
+  };
+
+  const handleViewReport = async (id: string) => {
+    setIsReportOpen(true); setReportLoading(true); setPartnerReport(null);
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/partners/${id}/report`, { headers: { Authorization: `Bearer ${token}` } });
+      if (res.ok) setPartnerReport(await res.json());
+    } finally { setReportLoading(false); }
+  };
+
   useEffect(() => {
     if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
   }, [user, isAuthLoading, setLocation]);
@@ -345,7 +450,7 @@ export default function Finance() {
   const products = useMemo(() => {
     if (!data?.records) return [];
     const set = new Set(data.records.map((r: any) => r.product || "Netflix"));
-    return Array.from(set).sort();
+    return Array.from(set).sort() as string[];
   }, [data?.records]);
 
   const filteredRecords = useMemo(() => {
@@ -451,6 +556,15 @@ export default function Finance() {
     (data as any)?.monthlyExpensesByCategory || {}
   ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
 
+  const knownProducts = useMemo(() => {
+    const fromData = ((data as any)?.productRevenueChart || []).map((x: any) => x.product as string);
+    const defaults = ["Netflix", "Prime", "Canva", "Spotify", "YouTube Premium", "ChatGPT", "Disney+", "Crunchyroll"];
+    const all = Array.from(new Set([...fromData, ...defaults]));
+    return all;
+  }, [data]);
+
+  const partnerPayoutsThisMonth: number = (data as any)?.partnerPayoutsThisMonth ?? 0;
+
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-24">
@@ -460,9 +574,18 @@ export default function Finance() {
             <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in ৳ BDT.</p>
           </div>
           <div className="flex gap-2 w-full sm:w-auto">
-            <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleExportCSV}>
-              <Download size={16} /> Export CSV
-            </Button>
+            {activeTab === "overview" && (
+              <>
+                <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleExportCSV}>
+                  <Download size={16} /> Export CSV
+                </Button>
+              </>
+            )}
+            {activeTab === "partners" && (
+              <Button className="gap-2 flex-1 sm:flex-none" onClick={openAddPartner}>
+                <Plus size={16} /> Add Partner
+              </Button>
+            )}
             <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
               <DialogTrigger asChild>
                 <Button variant="outline" className="gap-2 flex-1 sm:flex-none"><Plus size={16} /> Add Expense</Button>
@@ -503,6 +626,23 @@ export default function Finance() {
               </DialogContent>
             </Dialog>
           </div>
+        </div>
+
+        {/* Tab switcher */}
+        <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          {(["overview", "partners"] as const).map((tab) => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+              style={activeTab === tab
+                ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
+                : { color: "rgba(148,163,184,0.8)" }}
+            >
+              {tab === "overview" ? <TrendingUp size={14} /> : <Users size={14} />}
+              {tab === "overview" ? "Overview" : "Business Partners"}
+            </button>
+          ))}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -563,8 +703,100 @@ export default function Finance() {
               <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">Rev: ৳{data?.totalRevenue?.toFixed(2) || "0.00"} − Exp: ৳{data?.totalExpenses?.toFixed(2) || "0.00"}</p>
             </CardContent>
           </Card>
+          <Card
+            className="col-span-2 lg:col-span-4 cursor-pointer transition-all"
+            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.12) 0%, rgba(124,58,237,0.08) 100%)", border: "1px solid rgba(99,102,241,0.25)" }}
+            onClick={() => setActiveTab("partners")}
+          >
+            <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(99,102,241,0.2)" }}>
+                  <Handshake size={18} className="text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-indigo-300/80">Partner Payouts (This Month)</p>
+                  <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{partnerPayoutsThisMonth.toFixed(2)}</h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium">
+                <Users size={13} />
+                <span>{partners.length > 0 ? `${partners.length} partner${partners.length > 1 ? "s" : ""}` : "Manage →"}</span>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
+        {activeTab === "partners" && (
+          <div className="space-y-4">
+            {partnersLoading ? (
+              <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading partners…</div>
+            ) : partners.length === 0 ? (
+              <Card style={{ background: "rgba(99,102,241,0.06)", border: "1px dashed rgba(99,102,241,0.25)" }}>
+                <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
+                  <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "rgba(99,102,241,0.15)" }}>
+                    <Handshake size={28} className="text-indigo-400" />
+                  </div>
+                  <div className="text-center">
+                    <p className="font-semibold text-foreground">No business partners yet</p>
+                    <p className="text-sm text-muted-foreground mt-1">Add a partner to track product-wise profit sharing.</p>
+                  </div>
+                  <Button onClick={openAddPartner} className="gap-2"><Plus size={14} /> Add First Partner</Button>
+                </CardContent>
+              </Card>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {partners.map((p) => {
+                  const shares = Object.entries(p.productShares).filter(([, v]) => v > 0);
+                  return (
+                    <Card key={p.id} className="group" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                      <CardContent className="p-5 space-y-3">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-bold text-sm text-indigo-300" style={{ background: "rgba(99,102,241,0.2)" }}>
+                              {p.name.charAt(0).toUpperCase()}
+                            </div>
+                            <div>
+                              <p className="font-semibold text-foreground text-sm">{p.name}</p>
+                              {p.contact && (
+                                <p className="text-xs text-muted-foreground flex items-center gap-1 mt-0.5">
+                                  <Phone size={10} /> {p.contact}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0" onClick={() => openEditPartner(p)}><Edit2 size={12} /></Button>
+                            <Button variant="ghost" size="sm" className="h-7 w-7 p-0 text-destructive hover:text-destructive" onClick={() => handleDeletePartner(p.id, p.name)}><Trash2 size={12} /></Button>
+                          </div>
+                        </div>
+                        {shares.length > 0 ? (
+                          <div className="space-y-1.5">
+                            <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Product Shares</p>
+                            <div className="flex flex-wrap gap-1.5">
+                              {shares.map(([product, pct]) => (
+                                <span key={product} className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                                  {product}: {pct}%
+                                </span>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="text-xs text-muted-foreground">No product shares configured</p>
+                        )}
+                        <Button variant="outline" size="sm" className="w-full gap-2 mt-1 text-xs" onClick={() => handleViewReport(p.id)}>
+                          <Eye size={12} /> View Ledger Report
+                        </Button>
+                      </CardContent>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "overview" && (
+        <>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card>
             <CardHeader className="border-b border-border bg-muted/20 pb-4">
@@ -786,7 +1018,118 @@ export default function Finance() {
             </CardContent>
           </Card>
         )}
+        </>
+        )}
       </div>
+
+      {/* Add / Edit Partner Dialog */}
+      <Dialog open={isPartnerFormOpen} onOpenChange={setIsPartnerFormOpen}>
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{editingPartner ? "Edit Partner" : "Add Business Partner"}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 pt-2">
+            <div className="space-y-2">
+              <Label>Partner Name <span className="text-destructive">*</span></Label>
+              <Input placeholder="e.g. Rahim Hossain" value={partnerName} onChange={e => setPartnerName(e.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>WhatsApp / Contact Number</Label>
+              <Input placeholder="e.g. 01XXXXXXXXX" value={partnerContact} onChange={e => setPartnerContact(e.target.value)} />
+            </div>
+            <div className="space-y-3">
+              <Label>Product-wise Profit Share (%)</Label>
+              <p className="text-xs text-muted-foreground -mt-1">Enter the % of each product's sale revenue that goes to this partner. Leave blank or 0 to skip.</p>
+              <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                {knownProducts.map(product => (
+                  <div key={product} className="flex items-center gap-3">
+                    <span className="text-sm font-medium w-36 shrink-0 truncate">{product}</span>
+                    <div className="flex items-center gap-1.5 flex-1">
+                      <Input
+                        type="number" min="0" max="100" step="0.1"
+                        placeholder="0"
+                        value={partnerShares[product] ?? ""}
+                        onChange={e => setPartnerShares(s => ({ ...s, [product]: e.target.value }))}
+                        className="h-8 text-sm"
+                      />
+                      <span className="text-muted-foreground text-sm shrink-0">%</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div className="flex gap-2 pt-1">
+              <Button variant="outline" className="flex-1" onClick={() => setIsPartnerFormOpen(false)}>Cancel</Button>
+              <Button className="flex-1" onClick={handleSavePartner}>{editingPartner ? "Update" : "Add Partner"}</Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Partner Ledger Report Sheet */}
+      <Sheet open={isReportOpen} onOpenChange={setIsReportOpen}>
+        <SheetContent className="w-full sm:max-w-lg overflow-y-auto">
+          <SheetHeader className="mb-4">
+            <SheetTitle className="flex items-center gap-2">
+              <Handshake size={16} className="text-indigo-400" />
+              {partnerReport ? partnerReport.partner.name : "Partner Report"}
+            </SheetTitle>
+          </SheetHeader>
+          {reportLoading ? (
+            <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading report…</div>
+          ) : partnerReport ? (
+            <div className="space-y-5">
+              {partnerReport.partner.contact && (
+                <p className="text-sm text-muted-foreground flex items-center gap-1.5"><Phone size={12} /> {partnerReport.partner.contact}</p>
+              )}
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-xl p-4" style={{ background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)" }}>
+                  <p className="text-xs text-blue-300/70 font-medium uppercase tracking-wider">Total Revenue</p>
+                  <p className="text-xl font-bold text-blue-300 mt-1">৳{partnerReport.totalRevenue.toFixed(2)}</p>
+                </div>
+                <div className="rounded-xl p-4" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                  <p className="text-xs text-indigo-300/70 font-medium uppercase tracking-wider">Total Share</p>
+                  <p className="text-xl font-bold text-indigo-300 mt-1">৳{partnerReport.totalPartnerShare.toFixed(2)}</p>
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Product Shares</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(partnerReport.partner.productShares).filter(([, v]) => v > 0).map(([product, pct]) => (
+                    <span key={product} className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                      {product}: {pct}%
+                    </span>
+                  ))}
+                </div>
+              </div>
+              <div className="space-y-2">
+                <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Transactions ({partnerReport.transactions.length})</p>
+                {partnerReport.transactions.length === 0 ? (
+                  <p className="text-sm text-muted-foreground py-4 text-center">No transactions found for this partner.</p>
+                ) : (
+                  <div className="space-y-2 max-h-96 overflow-y-auto">
+                    {partnerReport.transactions.map((tx) => (
+                      <div key={tx.id} className="rounded-lg p-3 flex items-center justify-between gap-2" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium truncate">{tx.customerName}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">
+                            {format(new Date(tx.date), "MMM d, yyyy")} · {tx.product} · {tx.sharePercent}%
+                          </p>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <p className="text-xs text-muted-foreground">৳{tx.revenue.toFixed(0)}</p>
+                          <p className="text-sm font-bold text-indigo-400">৳{tx.partnerShare.toFixed(2)}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : null}
+        </SheetContent>
+      </Sheet>
+
       <FinanceCalculator />
     </Layout>
   );

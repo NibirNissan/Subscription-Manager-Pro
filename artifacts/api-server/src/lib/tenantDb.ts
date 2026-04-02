@@ -109,6 +109,17 @@ export function getProductModel(conn: mongoose.Connection) {
   return conn.models["Product"] || conn.model("Product", productSchema);
 }
 
+const partnerSchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  contact: { type: String, default: "" },
+  productShares: { type: Map, of: Number, default: {} },
+  createdAt: { type: Date, default: Date.now },
+});
+
+export function getPartnerModel(conn: mongoose.Connection) {
+  return conn.models["Partner"] || conn.model("Partner", partnerSchema);
+}
+
 const knowledgeBaseSchema = new mongoose.Schema({
   topic: { type: String, required: true },
   question: { type: String, required: true },

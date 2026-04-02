@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { getFinanceRecordModel, getExpenseModel } from "../lib/tenantDb";
+import { getFinanceRecordModel, getExpenseModel, getPartnerModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -19,8 +19,12 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);
-  const records = await FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: 1 });
-  const expenses = await Expense.find().sort({ date: 1 });
+  const Partner = getPartnerModel(db);
+  const [records, expenses, partners] = await Promise.all([
+    FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: 1 }),
+    Expense.find().sort({ date: 1 }),
+    Partner.find().sort({ createdAt: 1 }),
+  ]);
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -97,6 +101,17 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     .map(([product, revenue]) => ({ product, revenue }))
     .sort((a, b) => b.revenue - a.revenue);
 
+  let partnerPayoutsThisMonth = 0;
+  for (const record of records) {
+    if (new Date((record as any).date) < startOfMonth) continue;
+    const product = (record as any).product || "Netflix";
+    for (const partner of partners) {
+      const shares = (partner as any).productShares as Map<string, number>;
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) partnerPayoutsThisMonth += ((record as any).price * pct) / 100;
+    }
+  }
+
   res.json({
     records: formatted,
     expenses: formattedExpenses,
@@ -110,6 +125,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     productRevenueChart,
     monthlyRevenueByProduct,
     monthlyExpensesByCategory,
+    partnerPayoutsThisMonth,
   });
 });
 
@@ -175,6 +191,110 @@ router.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (re
   } else {
     res.status(400).json({ error: "Invalid action" });
   }
+});
+
+router.get("/finance/partners", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const partners = await Partner.find().sort({ createdAt: 1 });
+  res.json(partners.map((p: any) => ({
+    id: p._id,
+    name: p.name,
+    contact: p.contact,
+    productShares: Object.fromEntries(p.productShares || new Map()),
+    createdAt: p.createdAt,
+  })));
+});
+
+router.post("/finance/partners", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const { name, contact, productShares } = req.body;
+  if (!name) { res.status(400).json({ error: "Partner name is required" }); return; }
+  const partner = await Partner.create({ name, contact: contact || "", productShares: productShares || {} });
+  res.status(201).json({
+    id: (partner as any)._id,
+    name: (partner as any).name,
+    contact: (partner as any).contact,
+    productShares: Object.fromEntries((partner as any).productShares || new Map()),
+    createdAt: (partner as any).createdAt,
+  });
+});
+
+router.put("/finance/partners/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  const { name, contact, productShares } = req.body;
+  const partner = await Partner.findByIdAndUpdate(id, { $set: { name, contact, productShares: productShares || {} } }, { new: true });
+  if (!partner) { res.status(404).json({ error: "Partner not found" }); return; }
+  res.json({
+    id: (partner as any)._id,
+    name: (partner as any).name,
+    contact: (partner as any).contact,
+    productShares: Object.fromEntries((partner as any).productShares || new Map()),
+    createdAt: (partner as any).createdAt,
+  });
+});
+
+router.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+  const partner = await Partner.findByIdAndDelete(id);
+  if (!partner) { res.status(404).json({ error: "Partner not found" }); return; }
+  res.json({ message: "Partner deleted" });
+});
+
+router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const FinanceRecord = getFinanceRecordModel(db);
+  const { id } = req.params;
+  if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const partner = await Partner.findById(id);
+  if (!partner) { res.status(404).json({ error: "Partner not found" }); return; }
+
+  const shares = (partner as any).productShares as Map<string, number>;
+  const records = await FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: -1 });
+
+  let totalRevenue = 0;
+  let totalPartnerShare = 0;
+  const transactions: any[] = [];
+
+  for (const r of records) {
+    const product = (r as any).product || "Netflix";
+    const pct = shares?.get(product) ?? 0;
+    if (pct <= 0) continue;
+    const revenue = (r as any).price;
+    const partnerShare = (revenue * pct) / 100;
+    totalRevenue += revenue;
+    totalPartnerShare += partnerShare;
+    transactions.push({
+      id: r._id,
+      date: (r as any).date.toISOString(),
+      customerName: (r as any).customerName,
+      product,
+      revenue,
+      sharePercent: pct,
+      partnerShare,
+    });
+  }
+
+  res.json({
+    partner: {
+      id: (partner as any)._id,
+      name: (partner as any).name,
+      contact: (partner as any).contact,
+      productShares: Object.fromEntries(shares || new Map()),
+    },
+    totalRevenue,
+    totalPartnerShare,
+    transactions,
+  });
 });
 
 export default router;
