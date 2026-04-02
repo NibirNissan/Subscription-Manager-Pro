@@ -32,10 +32,14 @@ export default function ForgotPassword() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || "Something went wrong.");
+        if (res.status === 404) {
+          setError("No account found with this email. If you haven't set a recovery email yet, sign in and go to Branding Settings → Admin Email to add one.");
+        } else {
+          setError(data.error || "Something went wrong. Please try again.");
+        }
         return;
       }
-      sessionStorage.setItem("otp_email", trimmed);
+      sessionStorage.setItem("otp_email", trimmed.toLowerCase());
       toast({ title: "OTP Sent!", description: "Check your inbox for the 6-digit code." });
       setLocation("/verify-otp");
     } catch {

@@ -10,6 +10,8 @@ interface User {
   businessName: string;
   logoUrl: string;
   phone: string;
+  email: string;
+  isSuperAdmin: boolean;
 }
 
 interface AuthContextType {
@@ -44,7 +46,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/");
+  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password";
 
   useEffect(() => {
     if (!token && !isPublicRoute) {
