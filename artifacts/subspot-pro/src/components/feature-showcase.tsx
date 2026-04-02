@@ -167,30 +167,30 @@ function FeatureCard({
         }}
       />
 
-      <div className={`flex items-start gap-3 ${compact ? "p-3" : "p-3.5"}`}>
+      <div className={`flex items-start gap-2.5 ${compact ? "p-3" : "p-2.5"}`}>
         {/* Floating icon */}
         <div
-          className={`${f.floatClass} shrink-0 ${compact ? "w-8 h-8 rounded-lg" : "w-10 h-10 rounded-xl"} flex items-center justify-center`}
+          className={`${f.floatClass} shrink-0 ${compact ? "w-8 h-8 rounded-lg" : "w-8 h-8 rounded-lg"} flex items-center justify-center`}
           style={{
             background: `radial-gradient(circle at 38% 38%, ${f.glow.replace("0.5", "0.22").replace("0.4", "0.18")} 0%, ${f.glow.replace("0.5", "0.04").replace("0.4", "0.04")} 70%)`,
             border: `1px solid ${f.glow.replace("0.5", "0.38").replace("0.4", "0.32")}`,
             boxShadow: `0 0 22px -4px ${f.glow}`,
           }}
         >
-          <Icon size={compact ? 13 : 16} className={f.iconColor} />
+          <Icon size={compact ? 13 : 14} className={f.iconColor} />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <p className={`text-white font-bold leading-tight ${compact ? "text-[11px]" : "text-[13px]"}`}>
+            <p className={`text-white font-bold leading-tight ${compact ? "text-[11px]" : "text-[12px]"}`}>
               {f.title}
               {f.titleSub && (
-                <span className="text-slate-400 font-normal ml-1 text-[11px]">{f.titleSub}</span>
+                <span className="text-slate-500 font-normal ml-1 text-[10px]">{f.titleSub}</span>
               )}
             </p>
             {!compact && (
               <span
-                className={`shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded-full uppercase tracking-wider ${f.iconColor}`}
+                className={`shrink-0 text-[8px] font-bold px-1 py-0.5 rounded-full uppercase tracking-wide ${f.iconColor}`}
                 style={{
                   background: f.glow.replace("0.5", "0.11").replace("0.4", "0.09"),
                   border: `1px solid ${f.glow.replace("0.5", "0.28").replace("0.4", "0.24")}`,
@@ -201,7 +201,7 @@ function FeatureCard({
             )}
           </div>
           <p
-            className={`leading-relaxed text-slate-400 transition-all ${compact ? "text-[10.5px] line-clamp-2" : "text-[11.5px]"}`}
+            className={`leading-relaxed text-slate-400 transition-all ${compact ? "text-[10.5px] line-clamp-2" : "text-[11px]"}`}
             style={{
               fontFamily: lang === "bn" ? "'Noto Sans Bengali', 'Inter', sans-serif" : "'Inter', sans-serif",
             }}
@@ -240,11 +240,11 @@ export function FeatureShowcase() {
       <div className="absolute top-1/2 left-1/3 w-56 h-56 bg-emerald-600/6 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header */}
-      <div className="relative z-10 px-6 pt-6 pb-3 shrink-0">
+      <div className="relative z-10 px-4 pt-5 pb-2.5 shrink-0">
         {/* Top row: badge + lang switcher */}
-        <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center justify-between mb-2.5 gap-1.5">
           <div
-            className="px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-[0.14em]"
+            className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-[0.12em] truncate"
             style={{
               background: "linear-gradient(90deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))",
               border: "1px solid rgba(99,102,241,0.35)",
@@ -258,34 +258,34 @@ export function FeatureShowcase() {
 
         {/* Headline — switches with language */}
         {lang === "en" ? (
-          <h2 className="text-[21px] font-extrabold text-white leading-snug">
-            Run your subscription business{" "}
+          <h2 className="text-[16px] font-extrabold text-white leading-snug">
+            Built for subscription{" "}
             <span
               className="bg-clip-text text-transparent"
               style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #c084fc, #34d399)" }}
             >
-              smarter.
+              sellers.
             </span>
           </h2>
         ) : (
-          <h2 className="text-[21px] font-extrabold text-white leading-snug">
-            সাবস্ক্রিপশন ব্যবসা চালান{" "}
+          <h2 className="text-[16px] font-extrabold text-white leading-snug">
+            সাবস্ক্রিপশন ব্যবসার{" "}
             <span
               className="bg-clip-text text-transparent"
               style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #c084fc, #34d399)" }}
             >
-              আরও স্মার্টলি।
+              সেরা টুলস।
             </span>
           </h2>
         )}
-        <p className="text-slate-500 text-xs mt-1.5 leading-relaxed">
-          The Subspot Pro — built exclusively for subscription resellers in Bangladesh.
+        <p className="text-slate-600 text-[10.5px] mt-1 leading-relaxed">
+          Enterprise-grade tools for resellers in Bangladesh.
         </p>
       </div>
 
       {/* Scrollable feature cards — key={lang} triggers fade-in-up on switch */}
-      <div className="relative z-10 flex-1 overflow-y-auto px-6 pb-5 scrollbar-dark">
-        <div key={lang} className="space-y-2">
+      <div className="relative z-10 flex-1 overflow-y-auto px-4 pb-4 scrollbar-dark">
+        <div key={lang} className="space-y-1.5">
           {FEATURES.map((f, i) => (
             <FeatureCard key={i} f={f} i={i} lang={lang} />
           ))}
@@ -293,7 +293,7 @@ export function FeatureShowcase() {
       </div>
 
       {/* Footer */}
-      <div className="relative z-10 px-6 py-3 border-t border-white/[0.04] shrink-0 flex items-center justify-between">
+      <div className="relative z-10 px-4 py-2.5 border-t border-white/[0.04] shrink-0 flex items-center justify-between">
         <p className="text-[10px] text-slate-700">&copy; {new Date().getFullYear()} The Subspot Pro</p>
         <p className="text-[10px] text-slate-700">Powered by Nibir Nissan</p>
       </div>
