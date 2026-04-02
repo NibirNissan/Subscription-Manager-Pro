@@ -2,7 +2,7 @@ import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, u
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
@@ -272,6 +272,12 @@ export default function Finance() {
   const [paymentHistory, setPaymentHistory]         = useState<PartnerPayment[]>([]);
   const [historyLoading, setHistoryLoading]         = useState(false);
 
+  const invoiceRef                                  = useRef<HTMLDivElement>(null);
+  const [invoiceData, setInvoiceData]               = useState<{
+    payment: PartnerPayment; partnerName: string; balance: number;
+  } | null>(null);
+  const [invoiceDownloading, setInvoiceDownloading] = useState(false);
+
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
   useEffect(() => {
@@ -294,6 +300,36 @@ export default function Finance() {
   useEffect(() => {
     if (activeTab === "partners" && user?.role === "admin") fetchPartners();
   }, [activeTab, user]);
+
+  useEffect(() => {
+    if (!invoiceData) return;
+    const timer = setTimeout(async () => {
+      const el = invoiceRef.current;
+      if (!el) return;
+      setInvoiceDownloading(true);
+      try {
+        const { default: html2canvas } = await import("html2canvas");
+        const canvas = await html2canvas(el, {
+          scale: 2.5,
+          useCORS: true,
+          backgroundColor: null,
+          logging: false,
+          allowTaint: true,
+        });
+        const id = invoiceData.payment.id.slice(-8).toUpperCase();
+        const link = document.createElement("a");
+        link.download = `receipt-${id}.png`;
+        link.href = canvas.toDataURL("image/png");
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } finally {
+        setInvoiceData(null);
+        setInvoiceDownloading(false);
+      }
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [invoiceData]);
 
   const fetchPayoutsSummary = async () => {
     setPayoutsLoading(true);
@@ -348,32 +384,8 @@ export default function Finance() {
     finally { setPaymentSaving(false); }
   };
 
-  function generateInvoice(payment: PartnerPayment, partnerName: string, brandName = "The Subspot Pro") {
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"/><title>Invoice</title>
-<style>body{font-family:sans-serif;padding:40px;color:#111;max-width:600px;margin:auto}
-.logo{font-size:22px;font-weight:900;color:#4f46e5;letter-spacing:-0.5px}
-.title{font-size:30px;font-weight:700;color:#111;margin:24px 0 4px}
-.sub{color:#666;font-size:14px;margin-bottom:32px}
-table{width:100%;border-collapse:collapse;margin-bottom:24px}
-td{padding:10px 0;border-bottom:1px solid #eee;font-size:15px}
-td:last-child{text-align:right;font-weight:600}
-.amount{font-size:28px;font-weight:900;color:#4f46e5;margin:24px 0}
-.footer{color:#aaa;font-size:12px;text-align:center;margin-top:40px;border-top:1px solid #eee;padding-top:16px}
-@media print{body{padding:0}}</style></head><body>
-<div class="logo">${brandName}</div>
-<div class="title">Payment Receipt</div>
-<div class="sub">Invoice #${payment.id.slice(-8).toUpperCase()}</div>
-<table>
-<tr><td>Partner Name</td><td>${partnerName}</td></tr>
-<tr><td>Payment Method</td><td>${payment.method}</td></tr>
-<tr><td>Date</td><td>${format(new Date(payment.date), "dd MMM yyyy")}</td></tr>
-${payment.note ? `<tr><td>Note</td><td>${payment.note}</td></tr>` : ""}
-</table>
-<div class="amount">৳${Number(payment.amount).toFixed(2)} BDT</div>
-<div class="footer">This is a computer-generated receipt. Issued by ${brandName}.</div>
-<script>window.onload=()=>window.print()</script></body></html>`;
-    const w = window.open("", "_blank");
-    if (w) { w.document.write(html); w.document.close(); }
+  function downloadInvoiceImage(payment: PartnerPayment, partnerName: string, balance: number) {
+    setInvoiceData({ payment, partnerName, balance });
   }
 
   const openAddPartner = () => {
@@ -1353,8 +1365,11 @@ ${payment.note ? `<tr><td>Note</td><td>${payment.note}</td></tr>` : ""}
                     {pmt.note && <p className="text-xs text-slate-400 truncate">{pmt.note}</p>}
                   </div>
                   <Button size="sm" variant="outline" className="shrink-0 h-8 px-2.5 text-xs gap-1.5 border-slate-700 text-slate-400 hover:text-white hover:border-indigo-500/50"
-                    onClick={() => generateInvoice(pmt, historyPartner?.name || "Partner")}>
-                    <Receipt size={12} /> Invoice
+                    disabled={invoiceDownloading}
+                    onClick={() => downloadInvoiceImage(pmt, historyPartner?.name || "Partner", historyPartner?.balance ?? 0)}>
+                    {invoiceDownloading && invoiceData?.payment.id === pmt.id
+                      ? <><div className="w-3 h-3 border-2 border-slate-500 border-t-white rounded-full animate-spin" /> Generating…</>
+                      : <><ImageDown size={12} /> Download</>}
                   </Button>
                 </div>
               ))}
@@ -1362,6 +1377,188 @@ ${payment.note ? `<tr><td>Note</td><td>${payment.note}</td></tr>` : ""}
           )}
         </SheetContent>
       </Sheet>
+
+      {/* ── Off-screen invoice renderer (captured by html2canvas) ── */}
+      {invoiceData && (
+        <div
+          ref={invoiceRef}
+          style={{
+            position: "fixed",
+            left: "-9999px",
+            top: 0,
+            width: 520,
+            fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif",
+            background: "#0d1117",
+            borderRadius: 16,
+            overflow: "hidden",
+            boxShadow: "0 25px 80px rgba(0,0,0,0.8)",
+          }}
+        >
+          {/* Header */}
+          <div style={{
+            background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4c1d95 100%)",
+            padding: "28px 32px 24px",
+            display: "flex",
+            alignItems: "flex-start",
+            justifyContent: "space-between",
+            borderBottom: "1px solid rgba(99,102,241,0.3)",
+          }}>
+            <div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <div style={{
+                  width: 28, height: 28, borderRadius: 8,
+                  background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                }}>
+                  <div style={{ width: 10, height: 10, borderRadius: 3, background: "#fff" }} />
+                </div>
+                <span style={{ fontSize: 15, fontWeight: 800, color: "#e0e7ff", letterSpacing: -0.5 }}>THE SUBSPOT PRO</span>
+              </div>
+              <div style={{ fontSize: 11, color: "rgba(165,180,252,0.6)", letterSpacing: 0.3 }}>thesubspot.com</div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{
+                fontSize: 10, fontWeight: 700, color: "#a5b4fc",
+                letterSpacing: 2, textTransform: "uppercase", marginBottom: 4,
+              }}>Payment Receipt</div>
+              <div style={{
+                fontSize: 12, fontWeight: 700, color: "rgba(255,255,255,0.5)",
+                fontFamily: "monospace", letterSpacing: 1,
+              }}>#{invoiceData.payment.id.slice(-8).toUpperCase()}</div>
+            </div>
+          </div>
+
+          {/* Body */}
+          <div style={{ padding: "28px 32px" }}>
+            {/* Billed To */}
+            <div style={{ marginBottom: 24 }}>
+              <div style={{ fontSize: 10, fontWeight: 600, color: "rgba(165,180,252,0.5)", letterSpacing: 2, textTransform: "uppercase", marginBottom: 6 }}>
+                Billed To
+              </div>
+              <div style={{ fontSize: 22, fontWeight: 800, color: "#f1f5f9", letterSpacing: -0.5 }}>
+                {invoiceData.partnerName}
+              </div>
+            </div>
+
+            {/* Meta row */}
+            <div style={{
+              display: "flex", gap: 0,
+              borderRadius: 10, overflow: "hidden",
+              border: "1px solid rgba(255,255,255,0.06)",
+              marginBottom: 24,
+            }}>
+              {[
+                { label: "Date", value: format(new Date(invoiceData.payment.date), "dd MMM yyyy") },
+                { label: "Method", value: invoiceData.payment.method },
+                { label: "Transaction ID", value: `#${invoiceData.payment.id.slice(-8).toUpperCase()}` },
+              ].map((item, i) => (
+                <div key={item.label} style={{
+                  flex: 1,
+                  padding: "12px 14px",
+                  background: i % 2 === 0 ? "rgba(255,255,255,0.03)" : "rgba(255,255,255,0.015)",
+                  borderRight: i < 2 ? "1px solid rgba(255,255,255,0.06)" : "none",
+                }}>
+                  <div style={{ fontSize: 9, fontWeight: 600, color: "rgba(165,180,252,0.5)", letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 4 }}>
+                    {item.label}
+                  </div>
+                  <div style={{ fontSize: 12, fontWeight: 700, color: "#e2e8f0", fontFamily: item.label === "Transaction ID" ? "monospace" : "inherit" }}>
+                    {item.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Amount box */}
+            <div style={{
+              background: "linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(124,58,237,0.15) 100%)",
+              border: "1px solid rgba(99,102,241,0.4)",
+              borderRadius: 12,
+              padding: "20px 24px",
+              marginBottom: 16,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+            }}>
+              <div>
+                <div style={{ fontSize: 10, fontWeight: 600, color: "rgba(165,180,252,0.6)", letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>
+                  Amount Paid
+                </div>
+                <div style={{ fontSize: 36, fontWeight: 900, color: "#a5b4fc", letterSpacing: -1, lineHeight: 1 }}>
+                  ৳{Number(invoiceData.payment.amount).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </div>
+                <div style={{ fontSize: 10, color: "rgba(165,180,252,0.4)", marginTop: 4 }}>Bangladeshi Taka (BDT)</div>
+              </div>
+              <div style={{
+                width: 52, height: 52, borderRadius: 14,
+                background: "rgba(99,102,241,0.25)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+              }}>
+                <div style={{ fontSize: 24 }}>✓</div>
+              </div>
+            </div>
+
+            {/* Balance row */}
+            {invoiceData.balance > 0 ? (
+              <div style={{
+                display: "flex", alignItems: "center", justifyContent: "space-between",
+                padding: "10px 14px", borderRadius: 8,
+                background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.2)",
+                marginBottom: invoiceData.payment.note ? 16 : 0,
+              }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(252,165,165,0.8)" }}>Remaining Balance Due</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#fca5a5" }}>
+                  ৳{invoiceData.balance.toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </span>
+              </div>
+            ) : (
+              <div style={{
+                display: "flex", alignItems: "center", gap: 8,
+                padding: "10px 14px", borderRadius: 8,
+                background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.2)",
+                marginBottom: invoiceData.payment.note ? 16 : 0,
+              }}>
+                <span style={{ fontSize: 14, color: "#6ee7b7" }}>✓</span>
+                <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(110,231,183,0.8)" }}>Account Fully Settled</span>
+              </div>
+            )}
+
+            {/* Note */}
+            {invoiceData.payment.note && (
+              <div style={{
+                padding: "10px 14px", borderRadius: 8,
+                background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.06)",
+              }}>
+                <div style={{ fontSize: 9, fontWeight: 600, color: "rgba(148,163,184,0.5)", letterSpacing: 1.5, textTransform: "uppercase", marginBottom: 4 }}>Note</div>
+                <div style={{ fontSize: 12, color: "#94a3b8" }}>{invoiceData.payment.note}</div>
+              </div>
+            )}
+          </div>
+
+          {/* Footer */}
+          <div style={{
+            borderTop: "1px solid rgba(255,255,255,0.06)",
+            padding: "18px 32px",
+            background: "rgba(255,255,255,0.02)",
+            display: "flex", alignItems: "center", justifyContent: "space-between",
+          }}>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "#a5b4fc", marginBottom: 2 }}>
+                Thank you for your partnership!
+              </div>
+              <div style={{ fontSize: 10, color: "rgba(148,163,184,0.45)" }}>
+                This is a computer-generated receipt. No signature required.
+              </div>
+            </div>
+            <div style={{
+              fontSize: 10, fontWeight: 600, color: "rgba(99,102,241,0.5)",
+              textAlign: "right", lineHeight: 1.6,
+            }}>
+              thesubspot.com<br />
+              <span style={{ color: "rgba(148,163,184,0.3)", fontWeight: 400 }}>support@thesubspot.com</span>
+            </div>
+          </div>
+        </div>
+      )}
 
       <FinanceCalculator />
     </Layout>
