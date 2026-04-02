@@ -149,14 +149,14 @@ function FeatureCard({
 
   return (
     <div
-      className={`feat-card rounded-2xl border overflow-hidden`}
+      className={`feat-card rounded-xl border overflow-hidden`}
       style={{
-        borderColor: f.glow.replace("0.5", "0.25").replace("0.4", "0.25"),
+        borderColor: f.glow.replace("0.5", "0.22").replace("0.4", "0.22"),
         background: "linear-gradient(135deg, rgba(14,18,38,0.88) 0%, rgba(10,13,30,0.75) 100%)",
         backdropFilter: "blur(14px)",
         WebkitBackdropFilter: "blur(14px)",
-        boxShadow: `0 0 0 1px ${f.glow.replace("0.5", "0.1").replace("0.4", "0.1")}, 0 4px 28px -8px ${f.glow.replace("0.5", "0.22").replace("0.4", "0.18")}`,
-        animationDelay: compact ? `${i * 0.055}s` : f.delay,
+        boxShadow: `0 0 0 1px ${f.glow.replace("0.5", "0.09").replace("0.4", "0.09")}, 0 3px 18px -6px ${f.glow.replace("0.5", "0.2").replace("0.4", "0.16")}`,
+        animationDelay: compact ? `${i * 0.05}s` : f.delay,
       }}
     >
       {/* Top accent line */}
@@ -167,22 +167,22 @@ function FeatureCard({
         }}
       />
 
-      <div className={`flex items-start gap-3.5 ${compact ? "p-3.5" : "p-4"}`}>
+      <div className={`flex items-start gap-3 ${compact ? "p-3" : "p-3.5"}`}>
         {/* Floating icon */}
         <div
-          className={`${f.floatClass} shrink-0 ${compact ? "w-9 h-9 rounded-xl" : "w-11 h-11 rounded-2xl"} flex items-center justify-center`}
+          className={`${f.floatClass} shrink-0 ${compact ? "w-8 h-8 rounded-lg" : "w-10 h-10 rounded-xl"} flex items-center justify-center`}
           style={{
             background: `radial-gradient(circle at 38% 38%, ${f.glow.replace("0.5", "0.22").replace("0.4", "0.18")} 0%, ${f.glow.replace("0.5", "0.04").replace("0.4", "0.04")} 70%)`,
             border: `1px solid ${f.glow.replace("0.5", "0.38").replace("0.4", "0.32")}`,
             boxShadow: `0 0 22px -4px ${f.glow}`,
           }}
         >
-          <Icon size={compact ? 15 : 18} className={f.iconColor} />
+          <Icon size={compact ? 13 : 16} className={f.iconColor} />
         </div>
 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 mb-1 flex-wrap">
-            <p className={`text-white font-bold leading-tight ${compact ? "text-xs" : "text-sm"}`}>
+            <p className={`text-white font-bold leading-tight ${compact ? "text-[11px]" : "text-[13px]"}`}>
               {f.title}
               {f.titleSub && (
                 <span className="text-slate-400 font-normal ml-1 text-[11px]">{f.titleSub}</span>
@@ -201,7 +201,7 @@ function FeatureCard({
             )}
           </div>
           <p
-            className={`leading-relaxed text-slate-400 transition-all ${compact ? "text-[11px] line-clamp-2" : "text-[12.5px]"}`}
+            className={`leading-relaxed text-slate-400 transition-all ${compact ? "text-[10.5px] line-clamp-2" : "text-[11.5px]"}`}
             style={{
               fontFamily: lang === "bn" ? "'Noto Sans Bengali', 'Inter', sans-serif" : "'Inter', sans-serif",
             }}
@@ -240,7 +240,7 @@ export function FeatureShowcase() {
       <div className="absolute top-1/2 left-1/3 w-56 h-56 bg-emerald-600/6 rounded-full blur-3xl pointer-events-none" />
 
       {/* Header */}
-      <div className="relative z-10 px-7 pt-7 pb-4 shrink-0">
+      <div className="relative z-10 px-6 pt-6 pb-3 shrink-0">
         {/* Top row: badge + lang switcher */}
         <div className="flex items-center justify-between mb-3">
           <div
@@ -284,8 +284,8 @@ export function FeatureShowcase() {
       </div>
 
       {/* Scrollable feature cards — key={lang} triggers fade-in-up on switch */}
-      <div className="relative z-10 flex-1 overflow-y-auto px-7 pb-6 scrollbar-dark">
-        <div key={lang} className="space-y-2.5">
+      <div className="relative z-10 flex-1 overflow-y-auto px-6 pb-5 scrollbar-dark">
+        <div key={lang} className="space-y-2">
           {FEATURES.map((f, i) => (
             <FeatureCard key={i} f={f} i={i} lang={lang} />
           ))}
@@ -293,7 +293,7 @@ export function FeatureShowcase() {
       </div>
 
       {/* Footer */}
-      <div className="relative z-10 px-7 py-3.5 border-t border-white/[0.04] shrink-0 flex items-center justify-between">
+      <div className="relative z-10 px-6 py-3 border-t border-white/[0.04] shrink-0 flex items-center justify-between">
         <p className="text-[10px] text-slate-700">&copy; {new Date().getFullYear()} The Subspot Pro</p>
         <p className="text-[10px] text-slate-700">Powered by Nibir Nissan</p>
       </div>

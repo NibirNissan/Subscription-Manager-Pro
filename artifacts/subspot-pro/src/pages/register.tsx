@@ -70,7 +70,7 @@ export default function Register() {
   return (
     <div className="min-h-screen flex" style={{ background: "#080c1a" }}>
       {/* ── Left: Register Form ── */}
-      <div className="flex-1 lg:w-1/2 flex flex-col justify-start items-center px-6 sm:px-10 py-10 relative overflow-auto min-h-screen">
+      <div className="lg:w-2/5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto flex flex-col justify-start items-center px-6 sm:px-10 py-10 relative overflow-auto min-h-screen scrollbar-dark">
         {/* Background blobs */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-1/4 left-1/3 w-72 h-72 bg-indigo-600/8 rounded-full blur-3xl" />
@@ -204,7 +204,7 @@ export default function Register() {
       </div>
 
       {/* ── Right: Feature Showcase (desktop only) ── */}
-      <div className="hidden lg:block w-1/2">
+      <div className="hidden lg:block lg:w-3/5">
         <FeatureShowcase />
       </div>
     </div>

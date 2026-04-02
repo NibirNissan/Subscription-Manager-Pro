@@ -55,7 +55,7 @@ export default function Login() {
   return (
     <div className="min-h-screen flex" style={{ background: "#080c1a" }}>
       {/* ── Left: Login Form ── */}
-      <div className="flex-1 lg:w-1/2 flex flex-col justify-center items-center px-6 sm:px-10 py-12 relative overflow-hidden min-h-screen">
+      <div className="lg:w-2/5 lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto flex flex-col justify-center items-center px-6 sm:px-10 py-12 relative overflow-hidden min-h-screen scrollbar-dark">
         {/* Background blobs */}
         <div className="absolute inset-0 pointer-events-none overflow-hidden">
           <div className="absolute top-1/4 left-1/3 w-72 h-72 bg-indigo-600/8 rounded-full blur-3xl" />
@@ -182,7 +182,7 @@ export default function Login() {
       </div>
 
       {/* ── Right: Feature Showcase (desktop only) ── */}
-      <div className="hidden lg:block w-1/2">
+      <div className="hidden lg:block lg:w-3/5">
         <FeatureShowcase />
       </div>
 
