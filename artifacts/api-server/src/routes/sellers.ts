@@ -100,18 +100,37 @@ router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> =
   res.json({ message: "Password updated successfully" });
 });
 
+const VALID_TYPES = ["shared", "individual", "direct"] as const;
+const ALL_FIELDS = ["phone", "email", "password", "profileName", "pin", "deviceName", "expiryDate"];
+
+function getDefaultFields(type: string): string[] {
+  if (type === "shared") return ["phone", "email", "password", "profileName", "deviceName", "expiryDate"];
+  if (type === "direct") return ["phone", "email", "profileName"];
+  return ["phone", "email", "password", "deviceName", "expiryDate"];
+}
+
+function serializeCategory(c: any) {
+  const type: string = c.type || (c.isShared ? "shared" : "individual");
+  const fields: string[] = (c.fields && c.fields.length > 0) ? c.fields : getDefaultFields(type);
+  return {
+    id: c._id.toString(),
+    name: c.name,
+    type,
+    slotCount: c.slotCount ?? 1,
+    isShared: type === "shared",
+    fields,
+    order: c.order ?? 0,
+  };
+}
+
 router.get("/sellers/categories", requireAuth, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.sellerId;
   const seller = await Seller.findById(sellerId);
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
-  const categories = ((seller as any).categories || []).sort((a: any, b: any) => a.order - b.order);
-  res.json(categories.map((c: any) => ({
-    id: c._id.toString(),
-    name: c.name,
-    slotCount: c.slotCount,
-    isShared: c.isShared,
-    order: c.order,
-  })));
+  const categories = ((seller as any).categories || [])
+    .sort((a: any, b: any) => (a.order ?? 0) - (b.order ?? 0))
+    .map(serializeCategory);
+  res.json(categories);
 });
 
 router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> => {
@@ -132,9 +151,25 @@ router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> =
       res.status(400).json({ error: "Each category must have a non-empty name" });
       return;
     }
-    if (cat.slotCount !== undefined && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
+    const type = cat.type || (cat.isShared ? "shared" : "individual");
+    if (!VALID_TYPES.includes(type as any)) {
+      res.status(400).json({ error: `Invalid type "${type}" for category "${cat.name}"` });
+      return;
+    }
+    if (type === "shared" && cat.slotCount !== undefined && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
       res.status(400).json({ error: `Slot count for "${cat.name}" must be between 1 and 100` });
       return;
+    }
+    if (cat.fields !== undefined && !Array.isArray(cat.fields)) {
+      res.status(400).json({ error: `Fields for "${cat.name}" must be an array` });
+      return;
+    }
+    if (Array.isArray(cat.fields)) {
+      const invalidFields = cat.fields.filter((f: string) => !ALL_FIELDS.includes(f));
+      if (invalidFields.length > 0) {
+        res.status(400).json({ error: `Unknown fields for "${cat.name}": ${invalidFields.join(", ")}` });
+        return;
+      }
     }
   }
 
@@ -144,12 +179,17 @@ router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const normalized = categories.map((c: any, i: number) => ({
-    name: c.name.trim(),
-    slotCount: Number(c.slotCount) || 1,
-    isShared: Boolean(c.isShared),
-    order: i,
-  }));
+  const normalized = categories.map((c: any, i: number) => {
+    const type = c.type || (c.isShared ? "shared" : "individual");
+    const fields: string[] = Array.isArray(c.fields) ? c.fields.filter((f: string) => ALL_FIELDS.includes(f)) : getDefaultFields(type);
+    return {
+      name: c.name.trim(),
+      type,
+      slotCount: type === "shared" ? (Number(c.slotCount) || 5) : 1,
+      fields,
+      order: i,
+    };
+  });
 
   const seller = await Seller.findByIdAndUpdate(
     currentUser.sellerId,
@@ -158,16 +198,7 @@ router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> =
   );
 
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
-
-  const saved = ((seller as any).categories || []).map((c: any) => ({
-    id: c._id.toString(),
-    name: c.name,
-    slotCount: c.slotCount,
-    isShared: c.isShared,
-    order: c.order,
-  }));
-
-  res.json(saved);
+  res.json(((seller as any).categories || []).map(serializeCategory));
 });
 
 router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {

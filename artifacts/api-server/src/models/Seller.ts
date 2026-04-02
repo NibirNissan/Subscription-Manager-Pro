@@ -2,8 +2,9 @@ import mongoose from "mongoose";
 
 const categorySchema = new mongoose.Schema({
   name: { type: String, required: true },
+  type: { type: String, enum: ["shared", "individual", "direct"], default: "individual" },
   slotCount: { type: Number, default: 1, min: 1, max: 100 },
-  isShared: { type: Boolean, default: false },
+  fields: { type: [String], default: [] },
   order: { type: Number, default: 0 },
 }, { _id: true });
 

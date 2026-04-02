@@ -13,24 +13,51 @@ function isValidId(id: string): boolean {
 
 interface SellerCategory {
   name: string;
+  type: string;
   slotCount: number;
   isShared: boolean;
+  fields: string[];
 }
+
+const DEFAULT_FIELDS_BY_TYPE: Record<string, string[]> = {
+  shared: ["phone", "email", "password", "profileName", "deviceName", "expiryDate"],
+  individual: ["phone", "email", "password", "deviceName", "expiryDate"],
+  direct: ["phone", "email", "profileName"],
+};
 
 async function getSellerCategories(sellerId: string): Promise<SellerCategory[]> {
   const seller = await Seller.findById(sellerId).lean();
   if (!seller) return [];
-  return ((seller as any).categories || []) as SellerCategory[];
+  return ((seller as any).categories || []).map((c: any) => {
+    const type: string = c.type || (c.isShared ? "shared" : "individual");
+    return {
+      name: c.name,
+      type,
+      slotCount: c.slotCount ?? 1,
+      isShared: type === "shared",
+      fields: (c.fields && c.fields.length > 0) ? c.fields : (DEFAULT_FIELDS_BY_TYPE[type] || DEFAULT_FIELDS_BY_TYPE.individual),
+    };
+  }) as SellerCategory[];
+}
+
+function getCategoryForProduct(categories: SellerCategory[], product: string): SellerCategory | undefined {
+  return categories.find(c => c.name.toLowerCase() === product.toLowerCase());
 }
 
 function isSharedProduct(categories: SellerCategory[], product: string): boolean {
-  const cat = categories.find(c => c.name.toLowerCase() === product.toLowerCase());
+  const cat = getCategoryForProduct(categories, product);
   return cat ? cat.isShared : false;
 }
 
 function getMaxSlots(categories: SellerCategory[], product: string): number {
-  const cat = categories.find(c => c.name.toLowerCase() === product.toLowerCase());
+  const cat = getCategoryForProduct(categories, product);
   return cat ? cat.slotCount : 1;
+}
+
+function hasField(categories: SellerCategory[], product: string, field: string): boolean {
+  const cat = getCategoryForProduct(categories, product);
+  if (!cat) return true;
+  return cat.fields.includes(field);
 }
 
 function calcDaysLeft(expiryDate: Date): number {
@@ -40,20 +67,23 @@ function calcDaysLeft(expiryDate: Date): number {
 
 function formatSubscription(sub: any) {
   const expiryDate = new Date(sub.expiryDate);
-  const daysLeft = calcDaysLeft(expiryDate);
+  const isOneTime = Boolean(sub.isOneTime);
+  const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
   return {
     id: sub._id,
-    product: sub.product || "Netflix",
+    product: sub.product || "General",
     gmail: sub.gmail || "",
     profileName: sub.profileName || "",
     deviceName: sub.deviceName || "",
     accountPassword: sub.accountPassword || "",
+    pin: sub.pin || "",
     customerName: sub.customerName,
-    whatsappNumber: sub.whatsappNumber,
+    whatsappNumber: sub.whatsappNumber || "",
     startDate: new Date(sub.startDate).toISOString(),
     expiryDate: expiryDate.toISOString(),
     daysLeft,
     isExpired: daysLeft <= 0,
+    isOneTime,
     price: sub.price,
     durationMonths: sub.durationMonths || 1,
   };
@@ -170,18 +200,42 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
 
-  const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
 
-  if (!customerName || !whatsappNumber || !startDate) {
-    res.status(400).json({ error: "Customer name, WhatsApp number, and start date are required" });
+  if (!customerName) {
+    res.status(400).json({ error: "Customer name is required" });
     return;
   }
 
   const productName = product || "General";
-  const months = durationMonths || 1;
-  const start = new Date(startDate);
-  const expiry = new Date(start);
-  expiry.setDate(expiry.getDate() + (months * 30));
+  const cat = getCategoryForProduct(categories, productName);
+  const tracksExpiry = !cat || cat.fields.includes("expiryDate");
+  const isOneTime = !tracksExpiry;
+  const requiresPhone = !cat || cat.fields.includes("phone");
+
+  if (requiresPhone && !whatsappNumber) {
+    res.status(400).json({ error: "WhatsApp number is required for this category" });
+    return;
+  }
+
+  let start: Date;
+  let expiry: Date;
+  let months: number;
+
+  if (tracksExpiry) {
+    if (!startDate) {
+      res.status(400).json({ error: "Start date is required for this category" });
+      return;
+    }
+    start = new Date(startDate);
+    months = durationMonths || 1;
+    expiry = new Date(start);
+    expiry.setDate(expiry.getDate() + (months * 30));
+  } else {
+    start = new Date();
+    months = 0;
+    expiry = new Date("2099-12-31");
+  }
 
   if (isSharedProduct(categories, productName)) {
     if (!gmail) {

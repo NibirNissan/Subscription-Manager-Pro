@@ -1,17 +1,19 @@
 import mongoose from "mongoose";
 
 const subscriptionSchema = new mongoose.Schema({
-  product: { type: String, required: true, default: "Netflix" },
+  product: { type: String, required: true, default: "General" },
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
   accountPassword: { type: String, default: "" },
+  pin: { type: String, default: "" },
   customerName: { type: String, required: true },
-  whatsappNumber: { type: String, required: true },
+  whatsappNumber: { type: String, default: "" },
   startDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
+  isOneTime: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
