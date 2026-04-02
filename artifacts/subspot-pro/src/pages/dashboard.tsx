@@ -164,9 +164,11 @@ export default function Dashboard() {
     return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
   };
 
+  const WA_TAB = "SubspotWhatsApp";
+
   const handleWhatsApp = (sub: any) => {
     const text = encodeURIComponent(`Hi ${sub.customerName}, your subscription is expiring soon. Please renew to continue enjoying the service.`);
-    window.open(`https://wa.me/${sub.whatsappNumber}?text=${text}`, "_blank");
+    window.open(`https://wa.me/${sub.whatsappNumber}?text=${text}`, WA_TAB);
   };
 
   const handleReminderWhatsApp = (sub: any) => {
@@ -179,7 +181,7 @@ export default function Dashboard() {
     } else {
       msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires in ${daysLeft} day(s). Please renew to avoid interruption. Thanks, The Subspot.`;
     }
-    window.open(`https://wa.me/${sub.whatsappNumber}?text=${encodeURIComponent(msg)}`, "_blank");
+    window.open(`https://wa.me/${sub.whatsappNumber}?text=${encodeURIComponent(msg)}`, WA_TAB);
   };
 
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];

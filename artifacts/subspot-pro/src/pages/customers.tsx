@@ -165,7 +165,7 @@ export default function Customers() {
                       <TableCell>{getStatusBadge(customer.status)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
                         <div className="flex items-center justify-end gap-1">
-                          <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "_blank")}>
+                          <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => window.open(`https://wa.me/${customer.whatsappNumber}`, "SubspotWhatsApp")}>
                             <MessageCircle size={14} />
                           </Button>
                           <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
