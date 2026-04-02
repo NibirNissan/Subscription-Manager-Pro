@@ -579,14 +579,14 @@ export default function DynamicPortal() {
         </p>
       </main>
 
-      {/* Floating WhatsApp Button — shifted left to make room for AI chat */}
+      {/* Floating WhatsApp Button — bottom on mobile, side-by-side on desktop */}
       {waNumber && (
         <a
           href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${businessName}, I need help with my subscription.`)}`}
           target="_blank"
           rel="noopener noreferrer"
           title={`Chat with ${businessName} on WhatsApp`}
-          className="fixed bottom-6 right-24 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-200 hover:scale-110 active:scale-95"
+          className="fixed bottom-6 right-4 sm:right-24 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-xl transition-transform duration-200 hover:scale-110 active:scale-95"
           style={{ background: "#25D366", boxShadow: "0 4px 24px 0 rgba(37,211,102,0.45)" }}
         >
           <svg viewBox="0 0 32 32" width="30" height="30" fill="white" xmlns="http://www.w3.org/2000/svg">
