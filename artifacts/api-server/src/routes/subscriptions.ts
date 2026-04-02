@@ -256,12 +256,14 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     profileName: profileName || "",
     deviceName: deviceName || "",
     accountPassword: accountPassword || "",
+    pin: pin || "",
     customerName,
-    whatsappNumber,
+    whatsappNumber: whatsappNumber || "",
     startDate: start,
     expiryDate: expiry,
     durationMonths: months,
     price: price || 0,
+    isOneTime,
   });
 
   await Finance.create({
@@ -274,7 +276,9 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     date: new Date(),
   });
 
-  await upsertCustomer(db, whatsappNumber, customerName, productName);
+  if (whatsappNumber) {
+    await upsertCustomer(db, whatsappNumber, customerName, productName);
+  }
 
   res.status(201).json(formatSubscription(sub));
 });
@@ -306,7 +310,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
 
   const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -320,6 +324,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (gmail !== undefined) updateData.gmail = gmail;
   if (product !== undefined) updateData.product = product;
   if (accountPassword !== undefined) updateData.accountPassword = accountPassword;
+  if (pin !== undefined) updateData.pin = pin;
 
   if (startDate !== undefined || durationMonths !== undefined) {
     const newStart = startDate ? new Date(startDate) : (existing as any).startDate;

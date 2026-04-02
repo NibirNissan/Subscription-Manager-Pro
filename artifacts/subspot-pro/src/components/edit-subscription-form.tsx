@@ -19,8 +19,10 @@ import { useToast } from "@/hooks/use-toast";
 const formSchema = z.object({
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
+  accountPassword: z.string().optional(),
+  pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
-  whatsappNumber: z.string().min(1, "WhatsApp number is required"),
+  whatsappNumber: z.string().optional(),
   price: z.coerce.number().min(0, "Price must be positive"),
 });
 
@@ -32,9 +34,12 @@ interface EditSubscriptionFormProps {
     product?: string;
     profileName?: string;
     deviceName?: string;
+    accountPassword?: string;
+    pin?: string;
     customerName: string;
     whatsappNumber: string;
     price: number;
+    isOneTime?: boolean;
   };
   onSuccess?: () => void;
 }
@@ -45,15 +50,25 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
   const updateMutation = useUpdateSubscription();
 
   const { data: categories = [] } = useCategories();
-  const isShared = categories.find(c => c.name === subscription.product)?.isShared ?? false;
+  const cat = categories.find(c => c.name === subscription.product);
+  const fields = cat?.fields ?? ["phone", "email", "password", "deviceName", "expiryDate"];
+
+  const showPhone = fields.includes("phone");
+  const showEmail = fields.includes("email");
+  const showPassword = fields.includes("password");
+  const showProfileName = fields.includes("profileName");
+  const showPin = fields.includes("pin");
+  const showDevice = fields.includes("deviceName");
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       profileName: subscription.profileName || "",
       deviceName: subscription.deviceName || "",
+      accountPassword: subscription.accountPassword || "",
+      pin: subscription.pin || "",
       customerName: subscription.customerName,
-      whatsappNumber: subscription.whatsappNumber,
+      whatsappNumber: subscription.whatsappNumber || "",
       price: subscription.price,
     },
   });
@@ -61,34 +76,19 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
   const onSubmit = async (data: FormValues) => {
     try {
       await updateMutation.mutateAsync({ id: subscription.id, data });
-      toast({ title: "Success", description: "Subscription updated successfully." });
+      toast({ title: "Success", description: "Customer updated successfully." });
       queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
       onSuccess?.();
     } catch (error: any) {
-      toast({ title: "Error", description: error?.data?.error || "Failed to update subscription.", variant: "destructive" });
+      toast({ title: "Error", description: error?.data?.error || "Failed to update customer.", variant: "destructive" });
     }
   };
 
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        {isShared && (
-          <FormField
-            control={form.control}
-            name="profileName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Profile Name</FormLabel>
-                <FormControl>
-                  <Input {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        )}
         <FormField
           control={form.control}
           name="customerName"
@@ -102,32 +102,96 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             </FormItem>
           )}
         />
-        <FormField
-          control={form.control}
-          name="whatsappNumber"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>WhatsApp Number</FormLabel>
-              <FormControl>
-                <Input {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
-        <FormField
-          control={form.control}
-          name="deviceName"
-          render={({ field }) => (
-            <FormItem>
-              <FormLabel>Device Name</FormLabel>
-              <FormControl>
-                <Input placeholder="e.g. Samsung A54" {...field} />
-              </FormControl>
-              <FormMessage />
-            </FormItem>
-          )}
-        />
+        {showPhone && (
+          <FormField
+            control={form.control}
+            name="whatsappNumber"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>WhatsApp Number</FormLabel>
+                <FormControl>
+                  <Input {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        {showProfileName && (
+          <FormField
+            control={form.control}
+            name="profileName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>{cat?.type === "direct" ? "User ID / Profile Name" : "Profile Name"}</FormLabel>
+                <FormControl>
+                  <Input {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        {showEmail && (
+          <FormField
+            control={form.control}
+            name="accountPassword"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Account Password</FormLabel>
+                <FormControl>
+                  <Input placeholder="Password" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        {showPassword && !showEmail && (
+          <FormField
+            control={form.control}
+            name="accountPassword"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Account Password</FormLabel>
+                <FormControl>
+                  <Input {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        {showPin && (
+          <FormField
+            control={form.control}
+            name="pin"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>PIN / Security Code</FormLabel>
+                <FormControl>
+                  <Input {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+        {showDevice && (
+          <FormField
+            control={form.control}
+            name="deviceName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Device Name</FormLabel>
+                <FormControl>
+                  <Input placeholder="e.g. Samsung A54" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
         <FormField
           control={form.control}
           name="price"

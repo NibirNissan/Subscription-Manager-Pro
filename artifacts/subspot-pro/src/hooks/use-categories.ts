@@ -1,11 +1,31 @@
 import { useQuery } from "@tanstack/react-query";
 import { getAuthToken } from "@/lib/auth";
 
+export type CategoryType = "shared" | "individual" | "direct";
+
+export const ALL_FIELDS = [
+  { key: "phone", label: "WhatsApp / Phone Number" },
+  { key: "email", label: "Account Email" },
+  { key: "password", label: "Account Password" },
+  { key: "profileName", label: "Profile Name / User ID" },
+  { key: "pin", label: "PIN / Security Code" },
+  { key: "deviceName", label: "Device Name" },
+  { key: "expiryDate", label: "Track Expiry Date" },
+] as const;
+
+export const DEFAULT_FIELDS: Record<CategoryType, string[]> = {
+  shared: ["phone", "email", "password", "profileName", "deviceName", "expiryDate"],
+  individual: ["phone", "email", "password", "deviceName", "expiryDate"],
+  direct: ["phone", "email", "profileName"],
+};
+
 export interface Category {
   id: string;
   name: string;
+  type: CategoryType;
   slotCount: number;
   isShared: boolean;
+  fields: string[];
   order: number;
 }
 
@@ -28,7 +48,7 @@ export function useCategories() {
   });
 }
 
-export async function saveCategories(categories: Omit<Category, "id">[]): Promise<Category[]> {
+export async function saveCategories(categories: Omit<Category, "id" | "isShared">[]): Promise<Category[]> {
   const token = getAuthToken();
   const base = BASE();
   const res = await fetch(`${base}/api/sellers/categories`, {

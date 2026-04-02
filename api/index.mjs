@@ -94936,8 +94936,9 @@ var bcryptjs_default = {
 var import_mongoose = __toESM(require_mongoose2(), 1);
 var categorySchema = new import_mongoose.default.Schema({
   name: { type: String, required: true },
+  type: { type: String, enum: ["shared", "individual", "direct"], default: "individual" },
   slotCount: { type: Number, default: 1, min: 1, max: 100 },
-  isShared: { type: Boolean, default: false },
+  fields: { type: [String], default: [] },
   order: { type: Number, default: 0 }
 }, { _id: true });
 var sellerSchema = new import_mongoose.default.Schema({
@@ -95438,17 +95439,19 @@ var import_mongoose6 = __toESM(require_mongoose2(), 1);
 // src/models/Subscription.ts
 var import_mongoose5 = __toESM(require_mongoose2(), 1);
 var subscriptionSchema2 = new import_mongoose5.default.Schema({
-  product: { type: String, required: true, default: "Netflix" },
+  product: { type: String, required: true, default: "General" },
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
   accountPassword: { type: String, default: "" },
+  pin: { type: String, default: "" },
   customerName: { type: String, required: true },
-  whatsappNumber: { type: String, required: true },
+  whatsappNumber: { type: String, default: "" },
   startDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
+  isOneTime: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
@@ -95565,17 +95568,34 @@ var router3 = (0, import_express3.Router)();
 function isValidId(id) {
   return import_mongoose6.default.Types.ObjectId.isValid(id);
 }
+var DEFAULT_FIELDS_BY_TYPE = {
+  shared: ["phone", "email", "password", "profileName", "deviceName", "expiryDate"],
+  individual: ["phone", "email", "password", "deviceName", "expiryDate"],
+  direct: ["phone", "email", "profileName"]
+};
 async function getSellerCategories(sellerId) {
   const seller = await Seller.findById(sellerId).lean();
   if (!seller) return [];
-  return seller.categories || [];
+  return (seller.categories || []).map((c) => {
+    const type = c.type || (c.isShared ? "shared" : "individual");
+    return {
+      name: c.name,
+      type,
+      slotCount: c.slotCount ?? 1,
+      isShared: type === "shared",
+      fields: c.fields && c.fields.length > 0 ? c.fields : DEFAULT_FIELDS_BY_TYPE[type] || DEFAULT_FIELDS_BY_TYPE.individual
+    };
+  });
+}
+function getCategoryForProduct(categories, product) {
+  return categories.find((c) => c.name.toLowerCase() === product.toLowerCase());
 }
 function isSharedProduct(categories, product) {
-  const cat = categories.find((c) => c.name.toLowerCase() === product.toLowerCase());
+  const cat = getCategoryForProduct(categories, product);
   return cat ? cat.isShared : false;
 }
 function getMaxSlots(categories, product) {
-  const cat = categories.find((c) => c.name.toLowerCase() === product.toLowerCase());
+  const cat = getCategoryForProduct(categories, product);
   return cat ? cat.slotCount : 1;
 }
 function calcDaysLeft(expiryDate) {
@@ -95584,20 +95604,23 @@ function calcDaysLeft(expiryDate) {
 }
 function formatSubscription(sub) {
   const expiryDate = new Date(sub.expiryDate);
-  const daysLeft = calcDaysLeft(expiryDate);
+  const isOneTime = Boolean(sub.isOneTime);
+  const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
   return {
     id: sub._id,
-    product: sub.product || "Netflix",
+    product: sub.product || "General",
     gmail: sub.gmail || "",
     profileName: sub.profileName || "",
     deviceName: sub.deviceName || "",
     accountPassword: sub.accountPassword || "",
+    pin: sub.pin || "",
     customerName: sub.customerName,
-    whatsappNumber: sub.whatsappNumber,
+    whatsappNumber: sub.whatsappNumber || "",
     startDate: new Date(sub.startDate).toISOString(),
     expiryDate: expiryDate.toISOString(),
     daysLeft,
     isExpired: daysLeft <= 0,
+    isOneTime,
     price: sub.price,
     durationMonths: sub.durationMonths || 1
   };
@@ -95700,16 +95723,37 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
-  const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
-  if (!customerName || !whatsappNumber || !startDate) {
-    res.status(400).json({ error: "Customer name, WhatsApp number, and start date are required" });
+  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
+  if (!customerName) {
+    res.status(400).json({ error: "Customer name is required" });
     return;
   }
   const productName = product || "General";
-  const months = durationMonths || 1;
-  const start = new Date(startDate);
-  const expiry = new Date(start);
-  expiry.setDate(expiry.getDate() + months * 30);
+  const cat = getCategoryForProduct(categories, productName);
+  const tracksExpiry = !cat || cat.fields.includes("expiryDate");
+  const isOneTime = !tracksExpiry;
+  const requiresPhone = !cat || cat.fields.includes("phone");
+  if (requiresPhone && !whatsappNumber) {
+    res.status(400).json({ error: "WhatsApp number is required for this category" });
+    return;
+  }
+  let start;
+  let expiry;
+  let months;
+  if (tracksExpiry) {
+    if (!startDate) {
+      res.status(400).json({ error: "Start date is required for this category" });
+      return;
+    }
+    start = new Date(startDate);
+    months = durationMonths || 1;
+    expiry = new Date(start);
+    expiry.setDate(expiry.getDate() + months * 30);
+  } else {
+    start = /* @__PURE__ */ new Date();
+    months = 0;
+    expiry = /* @__PURE__ */ new Date("2099-12-31");
+  }
   if (isSharedProduct(categories, productName)) {
     if (!gmail) {
       res.status(400).json({ error: "Gmail account is required for shared products" });
@@ -95728,12 +95772,14 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
     profileName: profileName || "",
     deviceName: deviceName || "",
     accountPassword: accountPassword || "",
+    pin: pin || "",
     customerName,
-    whatsappNumber,
+    whatsappNumber: whatsappNumber || "",
     startDate: start,
     expiryDate: expiry,
     durationMonths: months,
-    price: price || 0
+    price: price || 0,
+    isOneTime
   });
   await Finance.create({
     customerName,
@@ -95744,7 +95790,9 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
     type: "new",
     date: /* @__PURE__ */ new Date()
   });
-  await upsertCustomer(db, whatsappNumber, customerName, productName);
+  if (whatsappNumber) {
+    await upsertCustomer(db, whatsappNumber, customerName, productName);
+  }
   res.status(201).json(formatSubscription(sub));
 });
 router3.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res) => {
@@ -95776,7 +95824,7 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const { profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
   const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
@@ -95791,6 +95839,7 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
   if (gmail !== void 0) updateData.gmail = gmail;
   if (product !== void 0) updateData.product = product;
   if (accountPassword !== void 0) updateData.accountPassword = accountPassword;
+  if (pin !== void 0) updateData.pin = pin;
   if (startDate !== void 0 || durationMonths !== void 0) {
     const newStart = startDate ? new Date(startDate) : existing.startDate;
     const months = durationMonths || existing.durationMonths || 1;
@@ -96595,6 +96644,26 @@ router10.patch("/sellers/password", requireAuth, async (req, res) => {
   }
   res.json({ message: "Password updated successfully" });
 });
+var VALID_TYPES = ["shared", "individual", "direct"];
+var ALL_FIELDS = ["phone", "email", "password", "profileName", "pin", "deviceName", "expiryDate"];
+function getDefaultFields(type) {
+  if (type === "shared") return ["phone", "email", "password", "profileName", "deviceName", "expiryDate"];
+  if (type === "direct") return ["phone", "email", "profileName"];
+  return ["phone", "email", "password", "deviceName", "expiryDate"];
+}
+function serializeCategory(c) {
+  const type = c.type || (c.isShared ? "shared" : "individual");
+  const fields = c.fields && c.fields.length > 0 ? c.fields : getDefaultFields(type);
+  return {
+    id: c._id.toString(),
+    name: c.name,
+    type,
+    slotCount: c.slotCount ?? 1,
+    isShared: type === "shared",
+    fields,
+    order: c.order ?? 0
+  };
+}
 router10.get("/sellers/categories", requireAuth, async (req, res) => {
   const sellerId = req.currentUser.sellerId;
   const seller = await Seller.findById(sellerId);
@@ -96602,14 +96671,8 @@ router10.get("/sellers/categories", requireAuth, async (req, res) => {
     res.status(404).json({ error: "Seller not found" });
     return;
   }
-  const categories = (seller.categories || []).sort((a, b) => a.order - b.order);
-  res.json(categories.map((c) => ({
-    id: c._id.toString(),
-    name: c.name,
-    slotCount: c.slotCount,
-    isShared: c.isShared,
-    order: c.order
-  })));
+  const categories = (seller.categories || []).sort((a, b) => (a.order ?? 0) - (b.order ?? 0)).map(serializeCategory);
+  res.json(categories);
 });
 router10.put("/sellers/categories", requireAuth, async (req, res) => {
   const currentUser = req.currentUser;
@@ -96627,9 +96690,25 @@ router10.put("/sellers/categories", requireAuth, async (req, res) => {
       res.status(400).json({ error: "Each category must have a non-empty name" });
       return;
     }
-    if (cat.slotCount !== void 0 && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
+    const type = cat.type || (cat.isShared ? "shared" : "individual");
+    if (!VALID_TYPES.includes(type)) {
+      res.status(400).json({ error: `Invalid type "${type}" for category "${cat.name}"` });
+      return;
+    }
+    if (type === "shared" && cat.slotCount !== void 0 && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
       res.status(400).json({ error: `Slot count for "${cat.name}" must be between 1 and 100` });
       return;
+    }
+    if (cat.fields !== void 0 && !Array.isArray(cat.fields)) {
+      res.status(400).json({ error: `Fields for "${cat.name}" must be an array` });
+      return;
+    }
+    if (Array.isArray(cat.fields)) {
+      const invalidFields = cat.fields.filter((f) => !ALL_FIELDS.includes(f));
+      if (invalidFields.length > 0) {
+        res.status(400).json({ error: `Unknown fields for "${cat.name}": ${invalidFields.join(", ")}` });
+        return;
+      }
     }
   }
   const names = categories.map((c) => c.name.trim().toLowerCase());
@@ -96637,12 +96716,17 @@ router10.put("/sellers/categories", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Category names must be unique" });
     return;
   }
-  const normalized = categories.map((c, i) => ({
-    name: c.name.trim(),
-    slotCount: Number(c.slotCount) || 1,
-    isShared: Boolean(c.isShared),
-    order: i
-  }));
+  const normalized = categories.map((c, i) => {
+    const type = c.type || (c.isShared ? "shared" : "individual");
+    const fields = Array.isArray(c.fields) ? c.fields.filter((f) => ALL_FIELDS.includes(f)) : getDefaultFields(type);
+    return {
+      name: c.name.trim(),
+      type,
+      slotCount: type === "shared" ? Number(c.slotCount) || 5 : 1,
+      fields,
+      order: i
+    };
+  });
   const seller = await Seller.findByIdAndUpdate(
     currentUser.sellerId,
     { $set: { categories: normalized } },
@@ -96652,14 +96736,7 @@ router10.put("/sellers/categories", requireAuth, async (req, res) => {
     res.status(404).json({ error: "Seller not found" });
     return;
   }
-  const saved = (seller.categories || []).map((c) => ({
-    id: c._id.toString(),
-    name: c.name,
-    slotCount: c.slotCount,
-    isShared: c.isShared,
-    order: c.order
-  }));
-  res.json(saved);
+  res.json((seller.categories || []).map(serializeCategory));
 });
 router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) => {
   const sellers = await Seller.find().sort({ createdAt: -1 });

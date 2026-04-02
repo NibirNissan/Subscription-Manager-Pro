@@ -140,7 +140,8 @@ export default function Dashboard() {
     }
   };
 
-  const getDaysLeftBadge = (days: number) => {
+  const getDaysLeftBadge = (days: number, isOneTime?: boolean) => {
+    if (isOneTime) return <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/30 font-mono text-xs">Active</Badge>;
     if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs bg-red-500/15 text-red-400 border-red-500/30">Expired {Math.abs(days)}d ago</Badge>;
     if (days <= 7) return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-xs">{days}d left</Badge>;
     return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
@@ -205,10 +206,10 @@ export default function Dashboard() {
 
   const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles || []), ...generalSubs];
   const searchedAllProfiles = [...searchedSharedAccounts.flatMap((a: any) => a.profiles || []), ...searchedGeneralSubs];
-  const expiredProfiles = searchedAllProfiles.filter((p: any) => p.daysLeft <= 0);
+  const expiredProfiles = searchedAllProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 0);
 
   const todayReminders = useMemo(() => {
-    return allProfiles.filter((p: any) => p.daysLeft <= 3);
+    return allProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 3);
   }, [allProfiles]);
 
   const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
@@ -288,34 +289,54 @@ export default function Dashboard() {
             )}
             <div className="min-w-0 w-28 shrink-0">
               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Status</p>
-              <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft)}</div>
+              <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft, sub.isOneTime)}</div>
             </div>
-            <div className="min-w-0 w-32 shrink-0">
-              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Date</p>
-              <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-              <p className="text-xs text-muted-foreground">৳{sub.price}</p>
-            </div>
+            {sub.pin && (
+              <div className="min-w-0 w-28 shrink-0">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">PIN</p>
+                <p className="text-sm font-mono font-medium text-foreground truncate">{sub.pin}</p>
+              </div>
+            )}
+            {!sub.isOneTime && (
+              <div className="min-w-0 w-32 shrink-0">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Date</p>
+                <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+                <p className="text-xs text-muted-foreground">৳{sub.price}</p>
+              </div>
+            )}
+            {sub.isOneTime && (
+              <div className="min-w-0 w-32 shrink-0">
+                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Price</p>
+                <p className="text-xs text-muted-foreground">৳{sub.price}</p>
+              </div>
+            )}
           </div>
           <div className="flex items-center gap-1 shrink-0">
-            <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
-              <MessageCircle size={16} />
-            </Button>
+            {sub.whatsappNumber && (
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
+                <MessageCircle size={16} />
+              </Button>
+            )}
             {user.role === "admin" && (
               <>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => setEditingSub(sub)} title="Edit">
                   <Pencil size={16} />
                 </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
-                  <Clock size={16} />
-                </Button>
+                {!sub.isOneTime && (
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
+                    <Clock size={16} />
+                  </Button>
+                )}
                 {sharedCategoryNames.includes(sub.product) && (
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
                     <ArrowRightLeft size={16} />
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
-                  <RefreshCw size={16} />
-                </Button>
+                {!sub.isOneTime && (
+                  <Button variant="ghost" size="icon" className="h-8 w-8 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
+                    <RefreshCw size={16} />
+                  </Button>
+                )}
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(sub.id)} title="Delete">
                   <Trash2 size={16} />
                 </Button>
@@ -365,11 +386,11 @@ export default function Dashboard() {
             <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
               <DialogTrigger asChild>
                 <Button className="gap-2 shadow-md w-full sm:w-auto">
-                  <Plus size={16} /> Add Subscription
+                  <Plus size={16} /> Add Customer
                 </Button>
               </DialogTrigger>
               <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-                <DialogHeader><DialogTitle>Add New Subscription</DialogTitle></DialogHeader>
+                <DialogHeader><DialogTitle>Add New Customer</DialogTitle></DialogHeader>
                 <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
               </DialogContent>
             </Dialog>

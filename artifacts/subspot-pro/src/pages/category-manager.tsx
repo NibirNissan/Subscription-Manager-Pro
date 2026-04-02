@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Layout } from "@/components/layout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -8,16 +8,42 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
-import { useCategories, saveCategories, CATEGORIES_QUERY_KEY, type Category } from "@/hooks/use-categories";
-import { Plus, Pencil, Trash2, Layers, Users, GripVertical, Info } from "lucide-react";
+import {
+  useCategories,
+  saveCategories,
+  CATEGORIES_QUERY_KEY,
+  ALL_FIELDS,
+  DEFAULT_FIELDS,
+  type Category,
+  type CategoryType,
+} from "@/hooks/use-categories";
+import { Plus, Pencil, Trash2, GripVertical, Info, Users, Layers, Zap } from "lucide-react";
 
 interface CategoryForm {
   name: string;
+  type: CategoryType;
   slotCount: number;
-  isShared: boolean;
+  fields: string[];
 }
 
-const defaultForm: CategoryForm = { name: "", slotCount: 5, isShared: false };
+const defaultForm = (type: CategoryType = "individual"): CategoryForm => ({
+  name: "",
+  type,
+  slotCount: 5,
+  fields: [...DEFAULT_FIELDS[type]],
+});
+
+const TYPE_OPTIONS: { type: CategoryType; label: string; desc: string; icon: any }[] = [
+  { type: "individual", label: "Individual", desc: "One entry per customer", icon: Layers },
+  { type: "shared", label: "Shared Account", desc: "Multiple profiles per Gmail", icon: Users },
+  { type: "direct", label: "Direct Service", desc: "One-time or no expiry tracking", icon: Zap },
+];
+
+const TYPE_BADGE_STYLES: Record<CategoryType, string> = {
+  shared: "bg-indigo-500/15 text-indigo-400 border-indigo-500/30",
+  individual: "bg-slate-500/15 text-slate-300 border-slate-500/30",
+  direct: "bg-amber-500/15 text-amber-400 border-amber-500/30",
+};
 
 export default function CategoryManager() {
   const { toast } = useToast();
@@ -26,13 +52,13 @@ export default function CategoryManager() {
   const [isSaving, setIsSaving] = useState(false);
 
   const [addOpen, setAddOpen] = useState(false);
-  const [addForm, setAddForm] = useState<CategoryForm>(defaultForm);
+  const [addForm, setAddForm] = useState<CategoryForm>(defaultForm("individual"));
 
   const [editOpen, setEditOpen] = useState(false);
   const [editIndex, setEditIndex] = useState<number | null>(null);
-  const [editForm, setEditForm] = useState<CategoryForm>(defaultForm);
+  const [editForm, setEditForm] = useState<CategoryForm>(defaultForm("individual"));
 
-  const persist = async (updated: Omit<Category, "id">[]) => {
+  const persist = async (updated: Omit<Category, "id" | "isShared">[]) => {
     setIsSaving(true);
     try {
       const saved = await saveCategories(updated);
@@ -55,13 +81,13 @@ export default function CategoryManager() {
       toast({ title: "A category with this name already exists", variant: "destructive" }); return;
     }
     const updated = [
-      ...categories.map(c => ({ name: c.name, slotCount: c.slotCount, isShared: c.isShared, order: c.order })),
-      { name: addForm.name.trim(), slotCount: addForm.isShared ? addForm.slotCount : 1, isShared: addForm.isShared, order: categories.length },
+      ...categories.map(c => ({ name: c.name, type: c.type, slotCount: c.slotCount, fields: c.fields, order: c.order })),
+      { name: addForm.name.trim(), type: addForm.type, slotCount: addForm.slotCount, fields: addForm.fields, order: categories.length },
     ];
     const ok = await persist(updated);
     if (ok) {
       setAddOpen(false);
-      setAddForm(defaultForm);
+      setAddForm(defaultForm("individual"));
       toast({ title: "Category added" });
     }
   };
@@ -77,8 +103,8 @@ export default function CategoryManager() {
     }
     const updated = categories.map((c, i) =>
       i === editIndex
-        ? { name: editForm.name.trim(), slotCount: editForm.isShared ? editForm.slotCount : 1, isShared: editForm.isShared, order: c.order }
-        : { name: c.name, slotCount: c.slotCount, isShared: c.isShared, order: c.order }
+        ? { name: editForm.name.trim(), type: editForm.type, slotCount: editForm.slotCount, fields: editForm.fields, order: c.order }
+        : { name: c.name, type: c.type, slotCount: c.slotCount, fields: c.fields, order: c.order }
     );
     const ok = await persist(updated);
     if (ok) {
@@ -90,10 +116,10 @@ export default function CategoryManager() {
 
   const handleDelete = async (index: number) => {
     const cat = categories[index];
-    if (!window.confirm(`Delete category "${cat.name}"? Existing subscriptions using this product name will still exist but will be treated as individual subscriptions.`)) return;
+    if (!window.confirm(`Delete "${cat.name}"? Existing records for this category will remain but lose their tab.`)) return;
     const updated = categories
       .filter((_, i) => i !== index)
-      .map((c, i) => ({ name: c.name, slotCount: c.slotCount, isShared: c.isShared, order: i }));
+      .map((c, i) => ({ name: c.name, type: c.type, slotCount: c.slotCount, fields: c.fields, order: i }));
     const ok = await persist(updated);
     if (ok) toast({ title: `"${cat.name}" deleted` });
   };
@@ -101,7 +127,7 @@ export default function CategoryManager() {
   const openEdit = (index: number) => {
     const c = categories[index];
     setEditIndex(index);
-    setEditForm({ name: c.name, slotCount: c.slotCount, isShared: c.isShared });
+    setEditForm({ name: c.name, type: c.type, slotCount: c.slotCount, fields: [...c.fields] });
     setEditOpen(true);
   };
 
@@ -112,10 +138,10 @@ export default function CategoryManager() {
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Category Manager</h1>
             <p className="text-muted-foreground mt-1 text-sm">
-              Define your product categories and slot configurations. These drive the Dashboard tabs.
+              Define product categories and which fields appear when adding a customer.
             </p>
           </div>
-          <Button className="gap-2 w-full sm:w-auto" onClick={() => { setAddForm(defaultForm); setAddOpen(true); }}>
+          <Button className="gap-2 w-full sm:w-auto" onClick={() => { setAddForm(defaultForm("individual")); setAddOpen(true); }}>
             <Plus size={16} /> Add Category
           </Button>
         </div>
@@ -124,8 +150,7 @@ export default function CategoryManager() {
           <CardContent className="p-4 flex gap-3">
             <Info size={16} className="text-indigo-400 mt-0.5 shrink-0" />
             <div className="text-sm text-indigo-200/80 space-y-1">
-              <p><strong className="text-indigo-300">Shared Account</strong> — multiple customer profiles share one Gmail (e.g. Netflix, Prime Video). Set the max slot count per account.</p>
-              <p><strong className="text-indigo-300">Individual</strong> — each customer gets their own subscription entry (e.g. VPN, Canva, Game Top-up).</p>
+              <p><strong className="text-indigo-300">Shared Account</strong> — profiles share one Gmail (Netflix, Prime). Set max slots. <strong className="text-indigo-300">Individual</strong> — each customer gets their own entry (VPN, Canva). <strong className="text-indigo-300">Direct Service</strong> — one-time service, no expiry tracking (Game Top-ups, Recharges).</p>
             </div>
           </CardContent>
         </Card>
@@ -137,57 +162,61 @@ export default function CategoryManager() {
             <CardContent className="p-12 text-center text-muted-foreground">
               <Layers size={40} className="mx-auto mb-3 opacity-30" />
               <p className="font-medium">No categories yet</p>
-              <p className="text-sm mt-1">Add your first category to start organising your Dashboard.</p>
-              <Button className="mt-4 gap-2" onClick={() => { setAddForm(defaultForm); setAddOpen(true); }}>
+              <p className="text-sm mt-1">Add categories to organise your Dashboard and control which fields appear per product.</p>
+              <Button className="mt-4 gap-2" onClick={() => { setAddForm(defaultForm("individual")); setAddOpen(true); }}>
                 <Plus size={16} /> Add Category
               </Button>
             </CardContent>
           </Card>
         ) : (
           <div className="space-y-3">
-            {categories.map((cat, index) => (
-              <Card key={cat.id} className="border-slate-800 hover:border-slate-700 transition-colors">
-                <CardContent className="p-4">
-                  <div className="flex items-center gap-4">
-                    <GripVertical size={16} className="text-slate-600 shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-foreground">{cat.name}</span>
-                        {cat.isShared ? (
-                          <Badge className="bg-indigo-500/15 text-indigo-400 border-indigo-500/30 text-xs gap-1">
-                            <Users size={10} /> Shared · {cat.slotCount} slots
+            {categories.map((cat, index) => {
+              const typeOption = TYPE_OPTIONS.find(t => t.type === cat.type);
+              const Icon = typeOption?.icon || Layers;
+              return (
+                <Card key={cat.id} className="border-slate-800 hover:border-slate-700 transition-colors">
+                  <CardContent className="p-4">
+                    <div className="flex items-start gap-3">
+                      <GripVertical size={16} className="text-slate-600 shrink-0 mt-1" />
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                          <span className="font-semibold text-foreground">{cat.name}</span>
+                          <Badge className={`text-xs gap-1 border ${TYPE_BADGE_STYLES[cat.type] || TYPE_BADGE_STYLES.individual}`}>
+                            <Icon size={10} /> {typeOption?.label}
+                            {cat.type === "shared" && ` · ${cat.slotCount} slots`}
                           </Badge>
-                        ) : (
-                          <Badge variant="secondary" className="text-xs gap-1">
-                            <Layers size={10} /> Individual
-                          </Badge>
-                        )}
+                        </div>
+                        <div className="flex flex-wrap gap-1">
+                          {cat.fields.map(f => {
+                            const fieldDef = ALL_FIELDS.find(af => af.key === f);
+                            return fieldDef ? (
+                              <span key={f} className="text-[10px] bg-slate-800 text-slate-400 border border-slate-700 rounded px-1.5 py-0.5">
+                                {fieldDef.label}
+                              </span>
+                            ) : null;
+                          })}
+                        </div>
                       </div>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        {cat.isShared
-                          ? `Profiles grouped by Gmail account — up to ${cat.slotCount} per account`
-                          : "Each customer listed as a separate subscription entry"}
-                      </p>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => openEdit(index)}>
+                          <Pencil size={15} />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(index)} disabled={isSaving}>
+                          <Trash2 size={15} />
+                        </Button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => openEdit(index)}>
-                        <Pencil size={15} />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(index)} disabled={isSaving}>
-                        <Trash2 size={15} />
-                      </Button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         )}
 
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
-          <DialogContent className="max-w-sm">
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Add Category</DialogTitle></DialogHeader>
-            <CategoryForm form={addForm} onChange={setAddForm} />
+            <CategoryFormUI form={addForm} onChange={setAddForm} />
             <div className="flex gap-2 pt-2">
               <Button variant="outline" className="flex-1" onClick={() => setAddOpen(false)}>Cancel</Button>
               <Button className="flex-1" onClick={handleAdd} disabled={isSaving}>
@@ -198,9 +227,9 @@ export default function CategoryManager() {
         </Dialog>
 
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
-          <DialogContent className="max-w-sm">
+          <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit Category</DialogTitle></DialogHeader>
-            <CategoryForm form={editForm} onChange={setEditForm} />
+            <CategoryFormUI form={editForm} onChange={setEditForm} />
             <div className="flex gap-2 pt-2">
               <Button variant="outline" className="flex-1" onClick={() => setEditOpen(false)}>Cancel</Button>
               <Button className="flex-1" onClick={handleEdit} disabled={isSaving}>
@@ -214,51 +243,52 @@ export default function CategoryManager() {
   );
 }
 
-function CategoryForm({ form, onChange }: { form: CategoryForm; onChange: (f: CategoryForm) => void }) {
+function CategoryFormUI({ form, onChange }: { form: CategoryForm; onChange: (f: CategoryForm) => void }) {
+  const handleTypeChange = (type: CategoryType) => {
+    onChange({ ...form, type, fields: [...DEFAULT_FIELDS[type]] });
+  };
+
+  const toggleField = (key: string) => {
+    const has = form.fields.includes(key);
+    onChange({ ...form, fields: has ? form.fields.filter(f => f !== key) : [...form.fields, key] });
+  };
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="space-y-2">
         <Label>Category Name</Label>
         <Input
-          placeholder="e.g. Netflix, VPN, Canva Pro"
+          placeholder="e.g. Netflix, VPN, Game Top-up"
           value={form.name}
           onChange={e => onChange({ ...form, name: e.target.value })}
         />
       </div>
+
       <div className="space-y-2">
         <Label>Type</Label>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => onChange({ ...form, isShared: false })}
-            className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border text-sm transition-colors ${
-              !form.isShared
-                ? "border-indigo-500 bg-indigo-500/15 text-indigo-300"
-                : "border-slate-700 text-muted-foreground hover:border-slate-600"
-            }`}
-          >
-            <Layers size={18} />
-            <span className="font-medium">Individual</span>
-            <span className="text-[10px] leading-tight text-center opacity-70">One entry per customer</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => onChange({ ...form, isShared: true })}
-            className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border text-sm transition-colors ${
-              form.isShared
-                ? "border-indigo-500 bg-indigo-500/15 text-indigo-300"
-                : "border-slate-700 text-muted-foreground hover:border-slate-600"
-            }`}
-          >
-            <Users size={18} />
-            <span className="font-medium">Shared Account</span>
-            <span className="text-[10px] leading-tight text-center opacity-70">Multiple profiles per Gmail</span>
-          </button>
+        <div className="grid grid-cols-3 gap-2">
+          {TYPE_OPTIONS.map(({ type, label, desc, icon: Icon }) => (
+            <button
+              key={type}
+              type="button"
+              onClick={() => handleTypeChange(type)}
+              className={`flex flex-col items-center gap-1.5 p-3 rounded-lg border text-sm transition-colors ${
+                form.type === type
+                  ? "border-indigo-500 bg-indigo-500/15 text-indigo-300"
+                  : "border-slate-700 text-muted-foreground hover:border-slate-600"
+              }`}
+            >
+              <Icon size={16} />
+              <span className="font-medium text-xs">{label}</span>
+              <span className="text-[9px] leading-tight text-center opacity-70">{desc}</span>
+            </button>
+          ))}
         </div>
       </div>
-      {form.isShared && (
+
+      {form.type === "shared" && (
         <div className="space-y-2">
-          <Label>Default Slot Count (max profiles per Gmail)</Label>
+          <Label>Max Profiles per Gmail Account</Label>
           <div className="flex items-center gap-3">
             <Input
               type="number"
@@ -268,10 +298,37 @@ function CategoryForm({ form, onChange }: { form: CategoryForm; onChange: (f: Ca
               onChange={e => onChange({ ...form, slotCount: Math.max(1, Math.min(100, Number(e.target.value))) })}
               className="w-24"
             />
-            <span className="text-sm text-muted-foreground">profiles per account</span>
+            <span className="text-sm text-muted-foreground">slots per account</span>
           </div>
         </div>
       )}
+
+      <div className="space-y-2">
+        <Label>Input Fields</Label>
+        <p className="text-xs text-muted-foreground">Choose which fields appear in the Add Customer form for this category.</p>
+        <div className="space-y-2 rounded-lg border border-slate-800 p-3">
+          {ALL_FIELDS.map(({ key, label }) => {
+            const active = form.fields.includes(key);
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => toggleField(key)}
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-md text-sm transition-colors ${
+                  active
+                    ? "bg-indigo-500/15 border border-indigo-500/30 text-indigo-200"
+                    : "bg-slate-800/50 border border-transparent text-slate-400 hover:bg-slate-800"
+                }`}
+              >
+                <span>{label}</span>
+                <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${active ? "bg-indigo-500 border-indigo-400" : "border-slate-600"}`}>
+                  {active && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }
