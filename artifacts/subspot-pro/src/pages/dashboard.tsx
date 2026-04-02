@@ -171,7 +171,7 @@ export default function Dashboard() {
   const openWhatsApp = (phone: string, message: string) => {
     const clean = phone.replace(/\s+/g, "").replace(/^\+/, "");
     const url = `https://web.whatsapp.com/send?phone=${clean}&text=${encodeURIComponent(message)}`;
-    window.open(url, "SubspotWhatsAppWindow");
+    window.open(url, "SubspotMessengerTab");
   };
 
   const handleWhatsApp = (sub: any) => {

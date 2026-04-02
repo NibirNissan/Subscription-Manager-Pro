@@ -252,7 +252,7 @@ export default function Customers() {
                             <div className="flex items-center justify-end gap-1">
                               <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => {
                                 const clean = (customer.whatsappNumber || "").replace(/\s+/g, "").replace(/^\+/, "");
-                                window.open(`https://web.whatsapp.com/send?phone=${clean}`, "SubspotWhatsAppWindow");
+                                window.open(`https://web.whatsapp.com/send?phone=${clean}`, "SubspotMessengerTab");
                               }}>
                                 <MessageCircle size={14} />
                               </Button>
