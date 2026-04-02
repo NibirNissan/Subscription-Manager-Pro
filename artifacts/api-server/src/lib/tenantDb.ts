@@ -22,12 +22,17 @@ const subscriptionSchema = new mongoose.Schema({
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
   accountPassword: { type: String, default: "" },
+  pin: { type: String, default: "" },
   customerName: { type: String, required: true },
-  whatsappNumber: { type: String, required: true },
+  whatsappNumber: { type: String, default: "" },
   startDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
+  isOneTime: { type: Boolean, default: false },
+  followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
@@ -52,6 +57,8 @@ const financeRecordSchema = new mongoose.Schema({
   product: { type: String, default: "Netflix" },
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 
