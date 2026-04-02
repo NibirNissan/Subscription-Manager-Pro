@@ -15,7 +15,7 @@ A full-stack **multi-tenant SaaS** subscription business management platform. Se
 - **Validation**: Zod (`zod/v4`)
 - **API codegen**: Orval (from OpenAPI spec)
 - **Build**: esbuild (CJS bundle)
-- **Frontend**: React + Vite + Tailwind CSS + shadcn/ui
+- **Frontend**: React + Vite + Tailwind CSS + shadcn/ui + @dnd-kit (drag-and-drop)
 - **Routing**: Wouter
 - **State**: TanStack Query
 

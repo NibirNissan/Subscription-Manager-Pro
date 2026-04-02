@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useCallback } from "react";
 import { Layout } from "@/components/layout";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,25 @@ import {
   type CategoryType,
 } from "@/hooks/use-categories";
 import { Plus, Pencil, Trash2, GripVertical, Info, Users, Layers, Zap } from "lucide-react";
+
+// dnd-kit imports
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+  DragOverlay,
+  DragStartEvent,
+} from "@dnd-kit/core";
+import {
+  arrayMove,
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 
 interface CategoryForm {
   name: string;
@@ -45,11 +64,127 @@ const TYPE_BADGE_STYLES: Record<CategoryType, string> = {
   direct: "bg-amber-500/15 text-amber-400 border-amber-500/30",
 };
 
+// ── Sortable card ────────────────────────────────────────────────────────────
+
+interface SortableCategoryCardProps {
+  cat: Category;
+  index: number;
+  isSaving: boolean;
+  onEdit: (index: number) => void;
+  onDelete: (index: number) => void;
+}
+
+function SortableCategoryCard({ cat, index, isSaving, onEdit, onDelete }: SortableCategoryCardProps) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: cat.id });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.35 : 1,
+    zIndex: isDragging ? 50 : undefined,
+  };
+
+  const typeOption = TYPE_OPTIONS.find(t => t.type === cat.type);
+  const Icon = typeOption?.icon || Layers;
+
+  return (
+    <div ref={setNodeRef} style={style}>
+      <Card className="border-slate-800 hover:border-slate-700 transition-colors">
+        <CardContent className="p-4">
+          <div className="flex items-start gap-3">
+            {/* Drag handle */}
+            <button
+              className="mt-1 shrink-0 cursor-grab active:cursor-grabbing text-slate-500 hover:text-slate-300 transition-colors touch-none"
+              {...attributes}
+              {...listeners}
+              aria-label="Drag to reorder"
+            >
+              <GripVertical size={16} />
+            </button>
+
+            <div className="flex-1 min-w-0">
+              <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                <span className="font-semibold text-foreground">{cat.name}</span>
+                <Badge className={`text-xs gap-1 border ${TYPE_BADGE_STYLES[cat.type] || TYPE_BADGE_STYLES.individual}`}>
+                  <Icon size={10} /> {typeOption?.label}
+                  {cat.type === "shared" && ` · ${cat.slotCount} slots`}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-1">
+                {cat.fields.map(f => {
+                  const fieldDef = ALL_FIELDS.find(af => af.key === f);
+                  return fieldDef ? (
+                    <span key={f} className="text-[10px] bg-slate-800 text-slate-400 border border-slate-700 rounded px-1.5 py-0.5">
+                      {fieldDef.label}
+                    </span>
+                  ) : null;
+                })}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              <Button
+                variant="ghost" size="icon"
+                className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10"
+                onClick={() => onEdit(index)}
+              >
+                <Pencil size={15} />
+              </Button>
+              <Button
+                variant="ghost" size="icon"
+                className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10"
+                onClick={() => onDelete(index)}
+                disabled={isSaving}
+              >
+                <Trash2 size={15} />
+              </Button>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}
+
+// ── Ghost card shown under cursor while dragging ─────────────────────────────
+
+function DragGhostCard({ cat }: { cat: Category }) {
+  const typeOption = TYPE_OPTIONS.find(t => t.type === cat.type);
+  const Icon = typeOption?.icon || Layers;
+  return (
+    <Card className="border-indigo-500/50 bg-indigo-500/10 shadow-2xl shadow-indigo-500/20 rotate-1 scale-105">
+      <CardContent className="p-4">
+        <div className="flex items-center gap-3">
+          <GripVertical size={16} className="text-indigo-400" />
+          <div className="flex-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-foreground">{cat.name}</span>
+              <Badge className={`text-xs gap-1 border ${TYPE_BADGE_STYLES[cat.type] || TYPE_BADGE_STYLES.individual}`}>
+                <Icon size={10} /> {typeOption?.label}
+              </Badge>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ── Main page ────────────────────────────────────────────────────────────────
+
 export default function CategoryManager() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: categories = [], isLoading } = useCategories();
   const [isSaving, setIsSaving] = useState(false);
+  const [activeDragId, setActiveDragId] = useState<string | null>(null);
 
   const [addOpen, setAddOpen] = useState(false);
   const [addForm, setAddForm] = useState<CategoryForm>(defaultForm("individual"));
@@ -58,7 +193,11 @@ export default function CategoryManager() {
   const [editIndex, setEditIndex] = useState<number | null>(null);
   const [editForm, setEditForm] = useState<CategoryForm>(defaultForm("individual"));
 
-  const persist = async (updated: Omit<Category, "id" | "isShared">[]) => {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } })
+  );
+
+  const persist = useCallback(async (updated: Omit<Category, "id" | "isShared">[], silent = false) => {
     setIsSaving(true);
     try {
       const saved = await saveCategories(updated);
@@ -66,12 +205,50 @@ export default function CategoryManager() {
       queryClient.invalidateQueries({ queryKey: CATEGORIES_QUERY_KEY });
       return true;
     } catch (err: any) {
-      toast({ title: "Save failed", description: err.message, variant: "destructive" });
+      if (!silent) toast({ title: "Save failed", description: err.message, variant: "destructive" });
       return false;
     } finally {
       setIsSaving(false);
     }
+  }, [queryClient, toast]);
+
+  // ── Drag handlers ──────────────────────────────────────────────────────────
+
+  const handleDragStart = (event: DragStartEvent) => {
+    setActiveDragId(event.active.id as string);
   };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    setActiveDragId(null);
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = categories.findIndex(c => c.id === active.id);
+    const newIndex = categories.findIndex(c => c.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(categories, oldIndex, newIndex);
+
+    // Optimistic update
+    queryClient.setQueryData(CATEGORIES_QUERY_KEY, reordered);
+
+    // Persist silently with new order array
+    const updated = reordered.map((c, i) => ({
+      name: c.name,
+      type: c.type,
+      slotCount: c.slotCount,
+      fields: c.fields,
+      order: i,
+    }));
+    const ok = await persist(updated, true);
+    if (!ok) {
+      // Rollback optimistic update on failure
+      queryClient.setQueryData(CATEGORIES_QUERY_KEY, categories);
+      toast({ title: "Could not save order", variant: "destructive" });
+    }
+  };
+
+  // ── CRUD handlers ──────────────────────────────────────────────────────────
 
   const handleAdd = async () => {
     if (!addForm.name.trim()) {
@@ -81,7 +258,7 @@ export default function CategoryManager() {
       toast({ title: "A category with this name already exists", variant: "destructive" }); return;
     }
     const updated = [
-      ...categories.map(c => ({ name: c.name, type: c.type, slotCount: c.slotCount, fields: c.fields, order: c.order })),
+      ...categories.map((c, i) => ({ name: c.name, type: c.type, slotCount: c.slotCount, fields: c.fields, order: i })),
       { name: addForm.name.trim(), type: addForm.type, slotCount: addForm.slotCount, fields: addForm.fields, order: categories.length },
     ];
     const ok = await persist(updated);
@@ -131,6 +308,10 @@ export default function CategoryManager() {
     setEditOpen(true);
   };
 
+  const activeDragCat = activeDragId ? categories.find(c => c.id === activeDragId) : null;
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto space-y-6">
@@ -150,7 +331,12 @@ export default function CategoryManager() {
           <CardContent className="p-4 flex gap-3">
             <Info size={16} className="text-indigo-400 mt-0.5 shrink-0" />
             <div className="text-sm text-indigo-200/80 space-y-1">
-              <p><strong className="text-indigo-300">Shared Account</strong> — profiles share one Gmail (Netflix, Prime). Set max slots. <strong className="text-indigo-300">Individual</strong> — each customer gets their own entry (VPN, Canva). <strong className="text-indigo-300">Direct Service</strong> — one-time service, no expiry tracking (Game Top-ups, Recharges).</p>
+              <p>
+                <strong className="text-indigo-300">Shared Account</strong> — profiles share one Gmail (Netflix, Prime). Set max slots.{" "}
+                <strong className="text-indigo-300">Individual</strong> — each customer gets their own entry (VPN, Canva).{" "}
+                <strong className="text-indigo-300">Direct Service</strong> — one-time service, no expiry tracking (Game Top-ups).{" "}
+                <span className="opacity-70">Drag <GripVertical size={12} className="inline" /> to reorder.</span>
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -169,50 +355,37 @@ export default function CategoryManager() {
             </CardContent>
           </Card>
         ) : (
-          <div className="space-y-3">
-            {categories.map((cat, index) => {
-              const typeOption = TYPE_OPTIONS.find(t => t.type === cat.type);
-              const Icon = typeOption?.icon || Layers;
-              return (
-                <Card key={cat.id} className="border-slate-800 hover:border-slate-700 transition-colors">
-                  <CardContent className="p-4">
-                    <div className="flex items-start gap-3">
-                      <GripVertical size={16} className="text-slate-600 shrink-0 mt-1" />
-                      <div className="flex-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                          <span className="font-semibold text-foreground">{cat.name}</span>
-                          <Badge className={`text-xs gap-1 border ${TYPE_BADGE_STYLES[cat.type] || TYPE_BADGE_STYLES.individual}`}>
-                            <Icon size={10} /> {typeOption?.label}
-                            {cat.type === "shared" && ` · ${cat.slotCount} slots`}
-                          </Badge>
-                        </div>
-                        <div className="flex flex-wrap gap-1">
-                          {cat.fields.map(f => {
-                            const fieldDef = ALL_FIELDS.find(af => af.key === f);
-                            return fieldDef ? (
-                              <span key={f} className="text-[10px] bg-slate-800 text-slate-400 border border-slate-700 rounded px-1.5 py-0.5">
-                                {fieldDef.label}
-                              </span>
-                            ) : null;
-                          })}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => openEdit(index)}>
-                          <Pencil size={15} />
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(index)} disabled={isSaving}>
-                          <Trash2 size={15} />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })}
-          </div>
+          <DndContext
+            sensors={sensors}
+            collisionDetection={closestCenter}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+          >
+            <SortableContext
+              items={categories.map(c => c.id)}
+              strategy={verticalListSortingStrategy}
+            >
+              <div className="space-y-3">
+                {categories.map((cat, index) => (
+                  <SortableCategoryCard
+                    key={cat.id}
+                    cat={cat}
+                    index={index}
+                    isSaving={isSaving}
+                    onEdit={openEdit}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            </SortableContext>
+
+            <DragOverlay dropAnimation={{ duration: 200, easing: "ease" }}>
+              {activeDragCat ? <DragGhostCard cat={activeDragCat} /> : null}
+            </DragOverlay>
+          </DndContext>
         )}
 
+        {/* Add dialog */}
         <Dialog open={addOpen} onOpenChange={setAddOpen}>
           <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Add Category</DialogTitle></DialogHeader>
@@ -226,6 +399,7 @@ export default function CategoryManager() {
           </DialogContent>
         </Dialog>
 
+        {/* Edit dialog */}
         <Dialog open={editOpen} onOpenChange={setEditOpen}>
           <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto">
             <DialogHeader><DialogTitle>Edit Category</DialogTitle></DialogHeader>
@@ -242,6 +416,8 @@ export default function CategoryManager() {
     </Layout>
   );
 }
+
+// ── Category form UI (shared between Add and Edit) ────────────────────────────
 
 function CategoryFormUI({ form, onChange }: { form: CategoryForm; onChange: (f: CategoryForm) => void }) {
   const handleTypeChange = (type: CategoryType) => {
@@ -322,7 +498,11 @@ function CategoryFormUI({ form, onChange }: { form: CategoryForm; onChange: (f: 
               >
                 <span>{label}</span>
                 <div className={`w-4 h-4 rounded border flex items-center justify-center flex-shrink-0 ${active ? "bg-indigo-500 border-indigo-400" : "border-slate-600"}`}>
-                  {active && <svg width="10" height="8" viewBox="0 0 10 8" fill="none"><path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>}
+                  {active && (
+                    <svg width="10" height="8" viewBox="0 0 10 8" fill="none">
+                      <path d="M1 4L3.5 6.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  )}
                 </div>
               </button>
             );
