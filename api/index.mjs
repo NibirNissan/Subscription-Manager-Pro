@@ -97092,6 +97092,8 @@ router11.get("/portal/:sellerUsername/check-status", async (req, res) => {
       profileName: sub.profileName || "",
       customerName: sub.customerName,
       gmail: sub.gmail || "",
+      accountPassword: sub.accountPassword || "",
+      pin: sub.pin || "",
       deviceName: sub.deviceName || "",
       startDate: new Date(sub.startDate).toISOString(),
       expiryDate: expiryDate.toISOString(),
@@ -97137,6 +97139,24 @@ router11.get("/portal/:sellerUsername/products", async (req, res) => {
       price: item.price,
       category: item.category,
       createdAt: item.createdAt.toISOString()
+    }))
+  );
+});
+router11.get("/portal/:sellerUsername/kb", async (req, res) => {
+  const { sellerUsername } = req.params;
+  const result = await getSellerDb(sellerUsername);
+  if (!result) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const KB = getKnowledgeBaseModel(result.db);
+  const entries = await KB.find().sort({ topic: 1, createdAt: 1 });
+  res.json(
+    entries.map((e) => ({
+      id: e._id.toString(),
+      topic: e.topic,
+      question: e.question,
+      answer: e.answer
     }))
   );
 });

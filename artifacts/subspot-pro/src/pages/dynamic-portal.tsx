@@ -7,8 +7,9 @@ import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import {
   Loader2, XCircle, Clock, Phone, ShoppingBag,
-  Search, ShieldCheck, Sparkles, AlertCircle, Tag, Flame,
-  MessageCircle, RefreshCw,
+  Search, ShieldCheck, Sparkles, AlertCircle, Flame,
+  MessageCircle, RefreshCw, Copy, Check, HelpCircle,
+  X, LogOut, Eye, EyeOff, BookOpen,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
@@ -22,11 +23,20 @@ interface SubInfo {
   profileName: string;
   customerName: string;
   gmail: string;
+  accountPassword: string;
+  pin: string;
   deviceName: string;
   startDate: string;
   expiryDate: string;
   daysLeft: number;
   isExpired: boolean;
+}
+
+interface KbEntry {
+  id: string;
+  topic: string;
+  question: string;
+  answer: string;
 }
 
 interface SellerInfo {
@@ -121,13 +131,19 @@ export default function DynamicPortal() {
   const [sellerInfo, setSellerInfo] = useState<SellerInfo | null>(null);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
   const [shopProducts, setShopProducts] = useState<ShopProduct[]>([]);
+  const [kbEntries, setKbEntries] = useState<KbEntry[]>([]);
+  const [kbModal, setKbModal] = useState<string | null>(null);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [showPassFor, setShowPassFor] = useState<Set<number>>(new Set());
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     async function loadAll() {
-      const [infoResult, priceResult, productResult] = await Promise.allSettled([
+      const [infoResult, priceResult, productResult, kbResult] = await Promise.allSettled([
         fetch(`${getApiBase()}/api/portal/${brandSlug}/info`),
         fetch(`${getApiBase()}/api/portal/${brandSlug}/pricelist`),
         fetch(`${getApiBase()}/api/portal/${brandSlug}/products`),
+        fetch(`${getApiBase()}/api/portal/${brandSlug}/kb`),
       ]);
       try {
         if (infoResult.status === "fulfilled" && infoResult.value.ok)
@@ -145,7 +161,14 @@ export default function DynamicPortal() {
           setShopProducts(Array.isArray(pr) ? pr : []);
         }
       } catch {}
+      try {
+        if (kbResult.status === "fulfilled" && kbResult.value.ok) {
+          const kb = await kbResult.value.json();
+          setKbEntries(Array.isArray(kb) ? kb : []);
+        }
+      } catch {}
       setPageLoading(false);
+      setTimeout(() => setMounted(true), 60);
     }
     loadAll();
   }, [brandSlug]);
@@ -196,6 +219,36 @@ export default function DynamicPortal() {
     } finally {
       setSearching(false);
     }
+  }
+
+  function copyField(key: string, value: string) {
+    const fallback = () => {
+      const el = document.createElement("textarea");
+      el.value = value; document.body.appendChild(el); el.select();
+      try { document.execCommand("copy"); } catch {}
+      document.body.removeChild(el);
+    };
+    (navigator.clipboard?.writeText(value) ?? Promise.reject()).catch(fallback).finally(() => {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    });
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  }
+
+  function togglePassFor(idx: number) {
+    setShowPassFor((prev) => {
+      const next = new Set(prev);
+      next.has(idx) ? next.delete(idx) : next.add(idx);
+      return next;
+    });
+  }
+
+  function handleLogout() {
+    sessionStorage.removeItem(`portal_phone_${brandSlug}`);
+    setSubscriptions(null);
+    setPhone("");
+    setError("");
   }
 
   const businessName = sellerInfo?.publicBrandName || sellerInfo?.businessName || sellerInfo?.displayName || "Subscription Portal";
@@ -254,9 +307,9 @@ export default function DynamicPortal() {
       </div>
 
       {/* Sticky Header */}
-      <header className="relative z-10 border-b border-slate-800/50 bg-slate-900/70 backdrop-blur-md sticky top-0">
-        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      <header className="relative z-10 border-b border-slate-800/60 bg-slate-900/80 backdrop-blur-xl sticky top-0">
+        <div className="max-w-2xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             {logoUrl ? (
               <img
                 src={logoUrl}
@@ -267,16 +320,39 @@ export default function DynamicPortal() {
             ) : (
               <img src={logoImg} alt={businessName} className="w-8 h-8 rounded-lg object-contain shrink-0" />
             )}
-            <span className="font-bold text-white tracking-tight truncate max-w-[180px] sm:max-w-xs">{businessName}</span>
+            <span className="font-bold text-white tracking-tight truncate max-w-[140px] sm:max-w-xs text-sm">{businessName}</span>
           </div>
-          <span className="px-2.5 py-0.5 rounded-full bg-indigo-500/15 border border-indigo-500/25 text-indigo-300 text-xs font-medium shrink-0">
-            Customer Portal
-          </span>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-semibold">
+              <ShieldCheck size={11} />
+              Customer Portal
+            </span>
+            <span className="flex sm:hidden items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-[11px] font-semibold">
+              <ShieldCheck size={10} />
+              Portal
+            </span>
+            {subscriptions && subscriptions.length > 0 && (
+              <button
+                onClick={handleLogout}
+                title="Sign out"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-800 hover:bg-red-500/15 border border-slate-700 hover:border-red-500/40 text-slate-400 hover:text-red-400 text-xs font-medium transition-all duration-200"
+              >
+                <LogOut size={12} />
+                <span className="hidden sm:inline">Logout</span>
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
       {/* Single scrollable page */}
-      <main className="relative z-10 max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-10">
+      <main
+        className="relative z-10 max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-10 transition-all duration-700 ease-out"
+        style={{
+          opacity: mounted ? 1 : 0,
+          transform: mounted ? "translateY(0)" : "translateY(20px)",
+        }}
+      >
 
         {/* ── Welcome + Check Status ── */}
         <div className="space-y-4">
@@ -327,30 +403,46 @@ export default function DynamicPortal() {
 
         {/* ── My Subscriptions ── */}
         {subscriptions && subscriptions.length > 0 && (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <p className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold px-1">
               My Active Subscriptions ({subscriptions.length})
             </p>
             {subscriptions.map((sub, i) => {
               const brand = getServiceBrand(sub.product);
+              const totalDays = Math.max(1, Math.ceil((new Date(sub.expiryDate).getTime() - new Date(sub.startDate).getTime()) / 86400000));
+              const pct = sub.isExpired ? 0 : Math.max(0, Math.min(100, Math.round((sub.daysLeft / totalDays) * 100)));
+              const hasCredentials = sub.gmail || sub.accountPassword || sub.pin;
+              const isPassShown = showPassFor.has(i);
+              const kbAvailable = kbEntries.length > 0;
               return (
-                <Card
+                <div
                   key={i}
-                  className={`border transition-colors ${
-                    sub.isExpired
-                      ? "border-red-500/40 bg-red-500/5"
-                      : "border-indigo-500/25 bg-indigo-500/5"
-                  }`}
+                  className="rounded-2xl overflow-hidden"
+                  style={{
+                    background: "rgba(12, 18, 38, 0.55)",
+                    backdropFilter: "blur(20px)",
+                    WebkitBackdropFilter: "blur(20px)",
+                    borderWidth: 1,
+                    borderStyle: "solid",
+                    borderColor: sub.isExpired ? "rgba(239,68,68,0.45)" : "rgba(16,185,129,0.35)",
+                    boxShadow: sub.isExpired
+                      ? "0 0 28px -4px rgba(239,68,68,0.4), inset 0 0 80px -30px rgba(239,68,68,0.07)"
+                      : "0 0 28px -4px rgba(16,185,129,0.4), inset 0 0 80px -30px rgba(16,185,129,0.07)",
+                  }}
                 >
-                  <CardContent className="p-4 sm:p-5">
+                  {/* top accent line */}
+                  <div className="h-[2px] w-full" style={{ background: sub.isExpired ? "linear-gradient(90deg,#ef444400,#ef4444,#ef444400)" : "linear-gradient(90deg,#10b98100,#10b981,#6366f1,#10b98100)" }} />
+
+                  <div className="p-4 sm:p-5">
+                    {/* Header row */}
                     <div className="flex items-start justify-between gap-3 mb-4">
                       <div className="flex items-center gap-3 min-w-0">
                         <div
-                          className="w-10 h-10 rounded-xl flex items-center justify-center text-xs font-black shrink-0 shadow-md"
+                          className="w-11 h-11 rounded-xl flex items-center justify-center text-xs font-black shrink-0"
                           style={{
                             background: brand.bg,
                             color: brand.fg,
-                            boxShadow: `0 0 14px 0 ${brand.ring}55`,
+                            boxShadow: `0 0 18px 0 ${brand.ring}55`,
                             border: `1px solid ${brand.ring}44`,
                             letterSpacing: "-0.02em",
                           }}
@@ -358,46 +450,124 @@ export default function DynamicPortal() {
                           {brand.label}
                         </div>
                         <div className="min-w-0">
-                          <p className="font-semibold text-white text-sm leading-tight truncate">{sub.product}</p>
+                          <p className="font-bold text-white text-sm leading-tight truncate">{sub.product}</p>
                           {sub.profileName && (
                             <p className="text-slate-400 text-xs truncate mt-0.5">{sub.profileName}</p>
+                          )}
+                          {sub.deviceName && (
+                            <p className="text-slate-500 text-[10px] truncate mt-0.5">📱 {sub.deviceName}</p>
                           )}
                         </div>
                       </div>
                       {getDaysLeftBadge(sub.daysLeft)}
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
+                    {/* Credentials */}
+                    {hasCredentials && (
+                      <div className="mb-4 rounded-xl bg-slate-900/60 border border-slate-700/50 divide-y divide-slate-800/60 overflow-hidden">
+                        {sub.gmail && (
+                          <div className="flex items-center justify-between px-3 py-2 gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[9px] uppercase tracking-widest text-slate-500 font-semibold mb-0.5">Account / Email</p>
+                              <p className="text-slate-200 text-xs font-mono truncate">{sub.gmail}</p>
+                            </div>
+                            <button
+                              onClick={() => copyField(`${i}-gmail`, sub.gmail)}
+                              className="shrink-0 p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-500/20 border border-slate-700 hover:border-indigo-500/40 text-slate-400 hover:text-indigo-400 transition-all duration-150"
+                              title="Copy email"
+                            >
+                              {copiedKey === `${i}-gmail` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                            </button>
+                          </div>
+                        )}
+                        {sub.accountPassword && (
+                          <div className="flex items-center justify-between px-3 py-2 gap-2">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-[9px] uppercase tracking-widest text-slate-500 font-semibold mb-0.5">Password</p>
+                              <p className="text-slate-200 text-xs font-mono truncate">
+                                {isPassShown ? sub.accountPassword : "•".repeat(Math.min(sub.accountPassword.length, 12))}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                onClick={() => togglePassFor(i)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-400 hover:text-slate-200 transition-all duration-150"
+                                title={isPassShown ? "Hide" : "Show"}
+                              >
+                                {isPassShown ? <EyeOff size={12} /> : <Eye size={12} />}
+                              </button>
+                              <button
+                                onClick={() => copyField(`${i}-pass`, sub.accountPassword)}
+                                className="p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-500/20 border border-slate-700 hover:border-indigo-500/40 text-slate-400 hover:text-indigo-400 transition-all duration-150"
+                                title="Copy password"
+                              >
+                                {copiedKey === `${i}-pass` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                        {sub.pin && (
+                          <div className="flex items-center justify-between px-3 py-2 gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[9px] uppercase tracking-widest text-slate-500 font-semibold mb-0.5">PIN</p>
+                              <p className="text-slate-200 text-xs font-mono tracking-widest">{sub.pin}</p>
+                            </div>
+                            <button
+                              onClick={() => copyField(`${i}-pin`, sub.pin)}
+                              className="shrink-0 p-1.5 rounded-lg bg-slate-800 hover:bg-indigo-500/20 border border-slate-700 hover:border-indigo-500/40 text-slate-400 hover:text-indigo-400 transition-all duration-150"
+                              title="Copy PIN"
+                            >
+                              {copiedKey === `${i}-pin` ? <Check size={12} className="text-emerald-400" /> : <Copy size={12} />}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Dates */}
+                    <div className="grid grid-cols-2 gap-3 mb-3">
                       <div>
-                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
-                        <p className="text-sm text-slate-300">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
+                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
+                        <p className="text-xs text-slate-300 font-medium">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
                       </div>
                       <div>
-                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Expiry Date</p>
-                        <p className={`text-sm font-semibold ${sub.isExpired ? "text-red-400" : "text-white"}`}>
+                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Expiry Date</p>
+                        <p className={`text-xs font-bold ${sub.isExpired ? "text-red-400" : "text-white"}`}>
                           {format(new Date(sub.expiryDate), "MMM d, yyyy")}
                         </p>
                       </div>
-                      <div>
-                        <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Status</p>
+                    </div>
+
+                    {/* Progress bar */}
+                    <div className="mb-4">
+                      <div className="flex justify-between items-center mb-1.5">
                         <div className="flex items-center gap-1.5">
                           {sub.daysLeft > 0 ? (
-                            <>
-                              <Clock size={12} className="text-emerald-400" />
-                              <span className="text-emerald-400 text-sm font-medium">{sub.daysLeft}d remaining</span>
-                            </>
+                            <><Clock size={10} className="text-emerald-400" /><span className="text-emerald-400 text-[11px] font-semibold">{sub.daysLeft}d remaining</span></>
                           ) : (
-                            <>
-                              <AlertCircle size={12} className="text-red-400" />
-                              <span className="text-red-400 text-sm font-medium">Expired</span>
-                            </>
+                            <><AlertCircle size={10} className="text-red-400" /><span className="text-red-400 text-[11px] font-semibold">Expired</span></>
                           )}
                         </div>
+                        <span className="text-[10px] text-slate-500 font-mono">{pct}%</span>
+                      </div>
+                      <div className="h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                        <div
+                          className="h-full rounded-full transition-all duration-1000"
+                          style={{
+                            width: `${Math.max(pct > 0 ? 2 : 0, pct)}%`,
+                            background: sub.isExpired
+                              ? "#ef4444"
+                              : pct <= 20
+                              ? "linear-gradient(90deg,#f59e0b,#ef4444)"
+                              : "linear-gradient(90deg,#10b981,#6366f1)",
+                          }}
+                        />
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-800/60">
-                      <a href={buildRenewUrl(sub)} target="_blank" rel="noopener noreferrer" className="block">
+                    {/* Actions */}
+                    <div className="flex gap-2 pt-3 border-t border-slate-800/50">
+                      <a href={buildRenewUrl(sub)} target="_blank" rel="noopener noreferrer" className="flex-1">
                         <Button
                           variant="outline"
                           size="sm"
@@ -407,13 +577,24 @@ export default function DynamicPortal() {
                               : "border-amber-500/35 text-amber-400 hover:bg-amber-500/10 hover:border-amber-400/55"
                           }`}
                         >
-                          <RefreshCw size={13} />
+                          <RefreshCw size={12} />
                           {sub.isExpired ? "Renew Subscription" : "Renew Now"}
                         </Button>
                       </a>
+                      {kbAvailable && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setKbModal(sub.product)}
+                          className="gap-1.5 border-slate-700 text-slate-400 hover:bg-indigo-500/10 hover:border-indigo-500/40 hover:text-indigo-300 text-xs font-medium transition-all duration-200 px-3"
+                        >
+                          <HelpCircle size={12} />
+                          How to use?
+                        </Button>
+                      )}
                     </div>
-                  </CardContent>
-                </Card>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -603,6 +784,99 @@ export default function DynamicPortal() {
           &copy; {new Date().getFullYear()} {businessName} | Powered by {businessName}
         </p>
       </main>
+
+      {/* ── Knowledge Base Modal ── */}
+      {kbModal && (
+        <div
+          className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4"
+          onClick={() => setKbModal(null)}
+        >
+          {/* Backdrop */}
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" />
+
+          {/* Panel */}
+          <div
+            className="relative w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col max-h-[85vh]"
+            style={{
+              background: "rgba(13, 18, 36, 0.97)",
+              border: "1px solid rgba(99,102,241,0.3)",
+              boxShadow: "0 0 60px -8px rgba(99,102,241,0.35)",
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Handle bar (mobile) */}
+            <div className="flex justify-center pt-3 pb-1 sm:hidden">
+              <div className="w-10 h-1 rounded-full bg-slate-700" />
+            </div>
+
+            {/* Modal header */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800/60">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-indigo-500/15 border border-indigo-500/30 flex items-center justify-center">
+                  <BookOpen size={15} className="text-indigo-400" />
+                </div>
+                <div>
+                  <p className="text-white font-semibold text-sm">How to use?</p>
+                  <p className="text-slate-500 text-[11px]">Troubleshooting guide for {kbModal}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setKbModal(null)}
+                className="p-1.5 rounded-full hover:bg-slate-800 text-slate-500 hover:text-white transition-colors"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Modal body */}
+            <div className="overflow-y-auto flex-1 p-5 space-y-4">
+              {(() => {
+                const matches = kbEntries.filter((e) => {
+                  const prod = (kbModal || "").toLowerCase();
+                  return e.topic.toLowerCase().includes(prod) || prod.includes(e.topic.toLowerCase().replace(/\s/g, "").slice(0, 4));
+                });
+                const entries = matches.length > 0 ? matches : kbEntries;
+                if (entries.length === 0) {
+                  return (
+                    <div className="text-center py-10">
+                      <HelpCircle size={32} className="mx-auto text-slate-700 mb-3" />
+                      <p className="text-slate-500 text-sm">No troubleshooting guides available yet.</p>
+                      <p className="text-slate-600 text-xs mt-1">Contact your seller directly for support.</p>
+                    </div>
+                  );
+                }
+                return entries.map((entry) => (
+                  <div key={entry.id} className="rounded-xl border border-slate-800/80 overflow-hidden">
+                    <div className="bg-slate-800/40 px-4 py-2.5">
+                      <p className="text-indigo-300 text-xs font-semibold uppercase tracking-wider">{entry.topic}</p>
+                      <p className="text-white text-sm font-medium mt-0.5">{entry.question}</p>
+                    </div>
+                    <div className="px-4 py-3">
+                      <p className="text-slate-400 text-sm leading-relaxed whitespace-pre-line">{entry.answer}</p>
+                    </div>
+                  </div>
+                ));
+              })()}
+            </div>
+
+            {/* Footer */}
+            <div className="px-5 py-4 border-t border-slate-800/60">
+              {waNumber && (
+                <a
+                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent(`Hi ${businessName}, I need help with my ${kbModal} subscription.`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Button className="w-full gap-2 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm">
+                    <MessageCircle size={14} />
+                    Still need help? Chat on WhatsApp
+                  </Button>
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Floating WhatsApp Button — bottom on mobile, side-by-side on desktop */}
       {waNumber && (
