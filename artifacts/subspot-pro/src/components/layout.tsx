@@ -1,7 +1,7 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken } from "@/lib/auth";
-import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings, LayoutGrid } from "lucide-react";
+import { LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag, ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
@@ -42,6 +42,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"] },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"] }] : []),
     { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"] },
+    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"] },
   ];
 
   return (

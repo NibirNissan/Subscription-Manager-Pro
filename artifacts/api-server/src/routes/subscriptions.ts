@@ -155,7 +155,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.sellerId;
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel((req as any).tenantDb);
-  const subs = await Sub.find().sort({ gmail: 1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ gmail: 1 });
 
   const sharedGrouped: Record<string, Record<string, any[]>> = {};
   const generalSubs: any[] = [];
@@ -356,20 +356,14 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
 router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
-  const Cust = getCustomerModel(db);
 
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const sub = await Sub.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: new Date() } }, { new: true });
   if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  const remainingSubs = await Sub.find({ whatsappNumber: (sub as any).whatsappNumber });
-  if (remainingSubs.length === 0) {
-    await Cust.updateOne({ whatsappNumber: (sub as any).whatsappNumber }, { isActive: false, status: "cancelled" });
-  }
-
-  res.json({ message: "Subscription deleted successfully" });
+  res.json({ message: "Subscription moved to trash" });
 });
 
 router.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res): Promise<void> => {
@@ -608,7 +602,7 @@ router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req,
 
   switch (action) {
     case "delete": {
-      await Sub.deleteMany({ _id: { $in: validIds } });
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: new Date() } });
       res.json({ affected: validIds.length });
       break;
     }

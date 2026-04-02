@@ -8,6 +8,8 @@ const financeRecordSchema = new mongoose.Schema({
   product: { type: String, default: "Netflix" },
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
 });
 

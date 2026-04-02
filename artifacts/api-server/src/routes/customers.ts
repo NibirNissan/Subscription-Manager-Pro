@@ -12,7 +12,7 @@ function calcDaysLeft(expiryDate: Date): number {
 
 router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
-  const subs = await Sub.find().sort({ createdAt: -1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 });
 
   const customerMap: Record<string, {
     id: string;
@@ -77,9 +77,9 @@ router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Pro
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
-  const sub = await Sub.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: new Date() } }, { new: true });
   if (!sub) { res.status(404).json({ error: "Customer not found" }); return; }
-  res.json({ message: "Customer deleted successfully" });
+  res.json({ message: "Customer moved to trash" });
 });
 
 router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -101,8 +101,8 @@ router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res
   }
 
   if (action === "delete") {
-    await Sub.deleteMany({ _id: { $in: validIds } });
-    res.json({ deleted: validIds.length });
+    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+    res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });
   }

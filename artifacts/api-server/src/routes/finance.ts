@@ -19,7 +19,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);
-  const records = await FinanceRecord.find().sort({ date: 1 });
+  const records = await FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: 1 });
   const expenses = await Expense.find().sort({ date: 1 });
 
   const now = new Date();
@@ -124,9 +124,9 @@ router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res
   const FinanceRecord = getFinanceRecordModel(db);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid record id" }); return; }
-  const record = await FinanceRecord.findByIdAndDelete(id);
+  const record = await FinanceRecord.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: new Date() } }, { new: true });
   if (!record) { res.status(404).json({ error: "Finance record not found" }); return; }
-  res.json({ message: "Finance record deleted successfully" });
+  res.json({ message: "Finance record moved to trash" });
 });
 
 router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -159,8 +159,8 @@ router.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (re
   }
 
   if (action === "delete") {
-    await FinanceRecord.deleteMany({ _id: { $in: validIds } });
-    res.json({ deleted: validIds.length });
+    await FinanceRecord.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+    res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });
   }

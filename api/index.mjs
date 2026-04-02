@@ -20481,27 +20481,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router13;
+    module.exports = Router14;
     module.exports.Route = Route;
-    function Router13(options) {
-      if (!(this instanceof Router13)) {
-        return new Router13(options);
+    function Router14(options) {
+      if (!(this instanceof Router14)) {
+        return new Router14(options);
       }
       const opts = options || {};
-      function router13(req, res, next) {
-        router13.handle(req, res, next);
+      function router14(req, res, next) {
+        router14.handle(req, res, next);
       }
-      Object.setPrototypeOf(router13, this);
-      router13.caseSensitive = opts.caseSensitive;
-      router13.mergeParams = opts.mergeParams;
-      router13.params = {};
-      router13.strict = opts.strict;
-      router13.stack = [];
-      return router13;
+      Object.setPrototypeOf(router14, this);
+      router14.caseSensitive = opts.caseSensitive;
+      router14.mergeParams = opts.mergeParams;
+      router14.params = {};
+      router14.strict = opts.strict;
+      router14.stack = [];
+      return router14;
     }
-    Router13.prototype = function() {
+    Router14.prototype = function() {
     };
-    Router13.prototype.param = function param(name, fn) {
+    Router14.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -20521,7 +20521,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router13.prototype.handle = function handle(req, res, callback) {
+    Router14.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20648,7 +20648,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router13.prototype.use = function use(handler2) {
+    Router14.prototype.use = function use(handler2) {
       let offset = 0;
       let path2 = "/";
       if (typeof handler2 !== "function") {
@@ -20681,7 +20681,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router13.prototype.route = function route(path2) {
+    Router14.prototype.route = function route(path2) {
       const route2 = new Route(path2);
       const layer = new Layer(path2, {
         sensitive: this.caseSensitive,
@@ -20696,7 +20696,7 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router13.prototype[method] = function(path2) {
+      Router14.prototype[method] = function(path2) {
         const route = this.route(path2);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -20879,13 +20879,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports = module.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router13 = null;
+      var router14 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -20894,13 +20894,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router13 === null) {
-            router13 = new Router13({
+          if (router14 === null) {
+            router14 = new Router14({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router13;
+          return router14;
         }
       });
     };
@@ -20971,15 +20971,15 @@ var require_application = __commonJS({
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router13 = this.router;
+      var router14 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router13.use(path2, fn2);
+          return router14.use(path2, fn2);
         }
         debug(".use app under %s", path2);
         fn2.mountpath = path2;
         fn2.parent = this;
-        router13.use(path2, function mounted_app(req, res, next) {
+        router14.use(path2, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -23506,7 +23506,7 @@ var require_express = __commonJS({
     var EventEmitter = __require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router13 = require_router();
+    var Router14 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23528,8 +23528,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router13.Route;
-    exports.Router = Router13;
+    exports.Route = Router14.Route;
+    exports.Router = Router14;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -80286,10 +80286,10 @@ var require_connection2 = __commonJS({
         });
       });
     };
-    async function _wrapUserTransaction(fn, session, mongoose15) {
+    async function _wrapUserTransaction(fn, session, mongoose16) {
       try {
-        const res = mongoose15.transactionAsyncLocalStorage == null ? await fn(session) : await new Promise((resolve) => {
-          mongoose15.transactionAsyncLocalStorage.run(
+        const res = mongoose16.transactionAsyncLocalStorage == null ? await fn(session) : await new Promise((resolve) => {
+          mongoose16.transactionAsyncLocalStorage.run(
             { session },
             () => resolve(fn(session))
           );
@@ -92759,7 +92759,7 @@ var require_mongoose = __commonJS({
     Mongoose.prototype.ConnectionStates = STATES;
     Mongoose.prototype.driver = driver;
     Mongoose.prototype.setDriver = function setDriver(driver2) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       if (_mongoose.__driver === driver2) {
         return _mongoose;
       }
@@ -92777,7 +92777,7 @@ var require_mongoose = __commonJS({
         }
       }
       if (driver2.SchemaTypes != null) {
-        Object.assign(mongoose15.Schema.Types, driver2.SchemaTypes);
+        Object.assign(mongoose16.Schema.Types, driver2.SchemaTypes);
       }
       const Connection = driver2.Connection;
       const oldDefaultConnection = _mongoose.connections[0];
@@ -92795,7 +92795,7 @@ var require_mongoose = __commonJS({
       return _mongoose;
     };
     Mongoose.prototype.set = function getsetOptions(key, value) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       if (key == null) {
         const error2 = new SetOptionError();
         error2.addError(String(key), new SetOptionError.SetOptionInnerError(String(key)));
@@ -92877,7 +92877,7 @@ var require_mongoose = __commonJS({
     };
     Mongoose.prototype.get = Mongoose.prototype.set;
     Mongoose.prototype.createConnection = function createConnection(uri, options) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       const Connection = _mongoose.__driver.Connection;
       const conn = new Connection(_mongoose);
       _mongoose.connections.push(conn);
@@ -92892,7 +92892,7 @@ var require_mongoose = __commonJS({
       if (typeof options === "function" || arguments.length >= 3 && typeof arguments[2] === "function") {
         throw new MongooseError("Mongoose.prototype.connect() no longer accepts a callback");
       }
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       if (_mongoose.connection == null) {
         _createDefaultConnection(_mongoose);
       }
@@ -92903,7 +92903,7 @@ var require_mongoose = __commonJS({
       if (arguments.length >= 1 && typeof arguments[0] === "function") {
         throw new MongooseError("Mongoose.prototype.disconnect() no longer accepts a callback");
       }
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       const remaining = _mongoose.connections.length;
       if (remaining <= 0) {
         return;
@@ -92911,18 +92911,18 @@ var require_mongoose = __commonJS({
       await Promise.all(_mongoose.connections.map((conn) => conn.close()));
     };
     Mongoose.prototype.startSession = function startSession() {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       return _mongoose.connection.startSession.apply(_mongoose.connection, arguments);
     };
     Mongoose.prototype.pluralize = function pluralize(fn) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       if (arguments.length > 0) {
         _mongoose._pluralize = fn;
       }
       return _mongoose._pluralize;
     };
     Mongoose.prototype.model = function model(name, schema, collection, options) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       if (typeof schema === "string") {
         collection = schema;
         schema = false;
@@ -92970,7 +92970,7 @@ var require_mongoose = __commonJS({
       return model2;
     };
     Mongoose.prototype._model = function _model(name, schema, collection, options) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       let model;
       if (typeof name === "function") {
         model = name;
@@ -93009,25 +93009,25 @@ var require_mongoose = __commonJS({
       return model;
     };
     Mongoose.prototype.deleteModel = function deleteModel(name) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       _mongoose.connection.deleteModel(name);
       delete _mongoose.models[name];
       return _mongoose;
     };
     Mongoose.prototype.modelNames = function modelNames() {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       const names = Object.keys(_mongoose.models);
       return names;
     };
     Mongoose.prototype._applyPlugins = function _applyPlugins(schema, options) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       options = options || {};
       options.applyPluginsToDiscriminators = _mongoose.options?.applyPluginsToDiscriminators || false;
       options.applyPluginsToChildSchemas = typeof _mongoose.options?.applyPluginsToChildSchemas === "boolean" ? _mongoose.options.applyPluginsToChildSchemas : true;
       applyPlugins(schema, _mongoose.plugins, options, "$globalPluginsApplied");
     };
     Mongoose.prototype.plugin = function plugin(fn, opts) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       _mongoose.plugins.push([fn, opts]);
       return _mongoose;
     };
@@ -93076,14 +93076,14 @@ var require_mongoose = __commonJS({
     Mongoose.prototype.Document = Document;
     Mongoose.prototype.ObjectId = SchemaTypes.ObjectId;
     Mongoose.prototype.isValidObjectId = function isValidObjectId(v) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       return _mongoose.Types.ObjectId.isValid(v);
     };
     Mongoose.prototype.isObjectIdOrHexString = function isObjectIdOrHexString(v) {
       return isBsonType(v, "ObjectId") || typeof v === "string" && objectIdHexRegexp.test(v);
     };
     Mongoose.prototype.syncIndexes = function syncIndexes(options) {
-      const _mongoose = this instanceof Mongoose ? this : mongoose15;
+      const _mongoose = this instanceof Mongoose ? this : mongoose16;
       return _mongoose.connection.syncIndexes(options);
     };
     Mongoose.prototype.Decimal128 = SchemaTypes.Decimal128;
@@ -93104,15 +93104,15 @@ var require_mongoose = __commonJS({
     Mongoose.prototype.overwriteMiddlewareResult = Kareem.overwriteResult;
     Mongoose.prototype.overwriteMiddlewareArguments = Kareem.overwriteArguments;
     Mongoose.prototype.omitUndefined = require_omitUndefined();
-    function _createDefaultConnection(mongoose16) {
-      if (mongoose16.connection) {
+    function _createDefaultConnection(mongoose17) {
+      if (mongoose17.connection) {
         return;
       }
-      const conn = mongoose16.createConnection();
+      const conn = mongoose17.createConnection();
       conn[defaultConnectionSymbol] = true;
-      conn.models = mongoose16.models;
+      conn.models = mongoose17.models;
     }
-    var mongoose15 = module.exports = exports = new Mongoose({
+    var mongoose16 = module.exports = exports = new Mongoose({
       [defaultMongooseSymbol]: true
     });
   }
@@ -93124,10 +93124,10 @@ var require_lib9 = __commonJS({
     "use strict";
     var mongodbDriver = require_node_mongodb_native();
     require_driver().set(mongodbDriver);
-    var mongoose15 = require_mongoose();
-    mongoose15.setDriver(mongodbDriver);
-    mongoose15.Mongoose.prototype.mongo = require_lib6();
-    module.exports = mongoose15;
+    var mongoose16 = require_mongoose();
+    mongoose16.setDriver(mongodbDriver);
+    mongoose16.Mongoose.prototype.mongo = require_lib6();
+    module.exports = mongoose16;
   }
 });
 
@@ -93135,67 +93135,67 @@ var require_lib9 = __commonJS({
 var require_mongoose2 = __commonJS({
   "../../node_modules/.pnpm/mongoose@9.3.3/node_modules/mongoose/index.js"(exports, module) {
     "use strict";
-    var mongoose15 = require_lib9();
-    module.exports = mongoose15;
-    module.exports.default = mongoose15;
-    module.exports.mongoose = mongoose15;
-    module.exports.cast = mongoose15.cast;
-    module.exports.STATES = mongoose15.STATES;
-    module.exports.setDriver = mongoose15.setDriver;
-    module.exports.set = mongoose15.set;
-    module.exports.get = mongoose15.get;
-    module.exports.createConnection = mongoose15.createConnection;
-    module.exports.connect = mongoose15.connect;
-    module.exports.disconnect = mongoose15.disconnect;
-    module.exports.startSession = mongoose15.startSession;
-    module.exports.pluralize = mongoose15.pluralize;
-    module.exports.model = mongoose15.model;
-    module.exports.deleteModel = mongoose15.deleteModel;
-    module.exports.modelNames = mongoose15.modelNames;
-    module.exports.plugin = mongoose15.plugin;
-    module.exports.connections = mongoose15.connections;
-    module.exports.version = mongoose15.version;
-    module.exports.Aggregate = mongoose15.Aggregate;
-    module.exports.Mongoose = mongoose15.Mongoose;
-    module.exports.Schema = mongoose15.Schema;
-    module.exports.SchemaType = mongoose15.SchemaType;
-    module.exports.SchemaTypes = mongoose15.SchemaTypes;
-    module.exports.VirtualType = mongoose15.VirtualType;
-    module.exports.Types = mongoose15.Types;
-    module.exports.Query = mongoose15.Query;
-    module.exports.Model = mongoose15.Model;
-    module.exports.Document = mongoose15.Document;
-    module.exports.ObjectId = mongoose15.ObjectId;
-    module.exports.isValidObjectId = mongoose15.isValidObjectId;
-    module.exports.isObjectIdOrHexString = mongoose15.isObjectIdOrHexString;
-    module.exports.syncIndexes = mongoose15.syncIndexes;
-    module.exports.Decimal128 = mongoose15.Decimal128;
-    module.exports.Mixed = mongoose15.Mixed;
-    module.exports.Date = mongoose15.Date;
-    module.exports.Number = mongoose15.Number;
-    module.exports.Error = mongoose15.Error;
-    module.exports.MongooseError = mongoose15.MongooseError;
-    module.exports.now = mongoose15.now;
-    module.exports.CastError = mongoose15.CastError;
-    module.exports.SchemaTypeOptions = mongoose15.SchemaTypeOptions;
-    module.exports.mongo = mongoose15.mongo;
-    module.exports.mquery = mongoose15.mquery;
-    module.exports.sanitizeFilter = mongoose15.sanitizeFilter;
-    module.exports.trusted = mongoose15.trusted;
-    module.exports.skipMiddlewareFunction = mongoose15.skipMiddlewareFunction;
-    module.exports.overwriteMiddlewareResult = mongoose15.overwriteMiddlewareResult;
+    var mongoose16 = require_lib9();
+    module.exports = mongoose16;
+    module.exports.default = mongoose16;
+    module.exports.mongoose = mongoose16;
+    module.exports.cast = mongoose16.cast;
+    module.exports.STATES = mongoose16.STATES;
+    module.exports.setDriver = mongoose16.setDriver;
+    module.exports.set = mongoose16.set;
+    module.exports.get = mongoose16.get;
+    module.exports.createConnection = mongoose16.createConnection;
+    module.exports.connect = mongoose16.connect;
+    module.exports.disconnect = mongoose16.disconnect;
+    module.exports.startSession = mongoose16.startSession;
+    module.exports.pluralize = mongoose16.pluralize;
+    module.exports.model = mongoose16.model;
+    module.exports.deleteModel = mongoose16.deleteModel;
+    module.exports.modelNames = mongoose16.modelNames;
+    module.exports.plugin = mongoose16.plugin;
+    module.exports.connections = mongoose16.connections;
+    module.exports.version = mongoose16.version;
+    module.exports.Aggregate = mongoose16.Aggregate;
+    module.exports.Mongoose = mongoose16.Mongoose;
+    module.exports.Schema = mongoose16.Schema;
+    module.exports.SchemaType = mongoose16.SchemaType;
+    module.exports.SchemaTypes = mongoose16.SchemaTypes;
+    module.exports.VirtualType = mongoose16.VirtualType;
+    module.exports.Types = mongoose16.Types;
+    module.exports.Query = mongoose16.Query;
+    module.exports.Model = mongoose16.Model;
+    module.exports.Document = mongoose16.Document;
+    module.exports.ObjectId = mongoose16.ObjectId;
+    module.exports.isValidObjectId = mongoose16.isValidObjectId;
+    module.exports.isObjectIdOrHexString = mongoose16.isObjectIdOrHexString;
+    module.exports.syncIndexes = mongoose16.syncIndexes;
+    module.exports.Decimal128 = mongoose16.Decimal128;
+    module.exports.Mixed = mongoose16.Mixed;
+    module.exports.Date = mongoose16.Date;
+    module.exports.Number = mongoose16.Number;
+    module.exports.Error = mongoose16.Error;
+    module.exports.MongooseError = mongoose16.MongooseError;
+    module.exports.now = mongoose16.now;
+    module.exports.CastError = mongoose16.CastError;
+    module.exports.SchemaTypeOptions = mongoose16.SchemaTypeOptions;
+    module.exports.mongo = mongoose16.mongo;
+    module.exports.mquery = mongoose16.mquery;
+    module.exports.sanitizeFilter = mongoose16.sanitizeFilter;
+    module.exports.trusted = mongoose16.trusted;
+    module.exports.skipMiddlewareFunction = mongoose16.skipMiddlewareFunction;
+    module.exports.overwriteMiddlewareResult = mongoose16.overwriteMiddlewareResult;
   }
 });
 
 // src/app.ts
-var import_express13 = __toESM(require_express2(), 1);
+var import_express14 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_pino_http = __toESM(require_logger(), 1);
 import path from "path";
 import { fileURLToPath } from "url";
 
 // src/routes/index.ts
-var import_express12 = __toESM(require_express2(), 1);
+var import_express13 = __toESM(require_express2(), 1);
 
 // src/routes/health.ts
 var import_express = __toESM(require_express2(), 1);
@@ -95453,6 +95453,8 @@ var subscriptionSchema2 = new import_mongoose5.default.Schema({
   price: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
   followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  isDeleted: { type: Boolean, default: false },
+  deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
@@ -95686,7 +95688,7 @@ router3.get("/subscriptions", requireAuth, async (req, res) => {
   const sellerId = req.currentUser.sellerId;
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(req.tenantDb);
-  const subs = await Sub.find().sort({ gmail: 1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ gmail: 1 });
   const sharedGrouped = {};
   const generalSubs = [];
   for (const sub of subs) {
@@ -95867,22 +95869,17 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
 router3.delete("/subscriptions/:id", requireAuth, async (req, res) => {
   const db = req.tenantDb;
   const Sub = getSubscriptionModel(db);
-  const Cust = getCustomerModel(db);
   const id = req.params.id;
   if (!isValidId(id)) {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const sub = await Sub.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } }, { new: true });
   if (!sub) {
     res.status(404).json({ error: "Subscription not found" });
     return;
   }
-  const remainingSubs = await Sub.find({ whatsappNumber: sub.whatsappNumber });
-  if (remainingSubs.length === 0) {
-    await Cust.updateOne({ whatsappNumber: sub.whatsappNumber }, { isActive: false, status: "cancelled" });
-  }
-  res.json({ message: "Subscription deleted successfully" });
+  res.json({ message: "Subscription moved to trash" });
 });
 router3.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res) => {
   const Sub = getSubscriptionModel(req.tenantDb);
@@ -96106,7 +96103,7 @@ router3.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req
   }
   switch (action) {
     case "delete": {
-      await Sub.deleteMany({ _id: { $in: validIds } });
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } });
       res.json({ affected: validIds.length });
       break;
     }
@@ -96155,7 +96152,7 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);
-  const records = await FinanceRecord.find().sort({ date: 1 });
+  const records = await FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: 1 });
   const expenses = await Expense.find().sort({ date: 1 });
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -96252,12 +96249,12 @@ router4.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, re
     res.status(400).json({ error: "Invalid record id" });
     return;
   }
-  const record = await FinanceRecord.findByIdAndDelete(id);
+  const record = await FinanceRecord.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } }, { new: true });
   if (!record) {
     res.status(404).json({ error: "Finance record not found" });
     return;
   }
-  res.json({ message: "Finance record deleted successfully" });
+  res.json({ message: "Finance record moved to trash" });
 });
 router4.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;
@@ -96288,8 +96285,8 @@ router4.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (r
     return;
   }
   if (action === "delete") {
-    await FinanceRecord.deleteMany({ _id: { $in: validIds } });
-    res.json({ deleted: validIds.length });
+    await FinanceRecord.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } });
+    res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });
   }
@@ -96306,7 +96303,7 @@ function calcDaysLeft2(expiryDate) {
 }
 router5.get("/customers", requireAuth, requireAdmin, async (req, res) => {
   const Sub = getSubscriptionModel(req.tenantDb);
-  const subs = await Sub.find().sort({ createdAt: -1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 });
   const customerMap = {};
   for (const sub of subs) {
     const key = sub.whatsappNumber;
@@ -96358,12 +96355,12 @@ router5.delete("/customers/:id", requireAuth, requireAdmin, async (req, res) => 
     res.status(400).json({ error: "Invalid customer id" });
     return;
   }
-  const sub = await Sub.findByIdAndDelete(id);
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } }, { new: true });
   if (!sub) {
     res.status(404).json({ error: "Customer not found" });
     return;
   }
-  res.json({ message: "Customer deleted successfully" });
+  res.json({ message: "Customer moved to trash" });
 });
 router5.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res) => {
   const Sub = getSubscriptionModel(req.tenantDb);
@@ -96378,8 +96375,8 @@ router5.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, re
     return;
   }
   if (action === "delete") {
-    await Sub.deleteMany({ _id: { $in: validIds } });
-    res.json({ deleted: validIds.length });
+    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } });
+    res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });
   }
@@ -96991,20 +96988,129 @@ router11.get("/portal/:sellerUsername/info", async (req, res) => {
 });
 var portal_default = router11;
 
-// src/routes/index.ts
+// src/routes/trash.ts
+var import_express12 = __toESM(require_express2(), 1);
+var import_mongoose13 = __toESM(require_mongoose2(), 1);
 var router12 = (0, import_express12.Router)();
-router12.use(health_default);
-router12.use(auth_default);
-router12.use(subscriptions_default);
-router12.use(finance_default);
-router12.use(customers_default);
-router12.use(dashboard_default);
-router12.use(pricelist_default);
-router12.use(products_default);
-router12.use(employees_default);
-router12.use(sellers_default);
-router12.use(portal_default);
-var routes_default = router12;
+router12.get("/trash/subscriptions", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const subs = await Sub.find({ isDeleted: true }).sort({ deletedAt: -1 });
+  const result = subs.map((s) => ({
+    id: s._id.toString(),
+    customerName: s.customerName,
+    whatsappNumber: s.whatsappNumber,
+    product: s.product,
+    gmail: s.gmail,
+    profileName: s.profileName,
+    expiryDate: s.expiryDate ? new Date(s.expiryDate).toISOString() : null,
+    price: s.price,
+    deletedAt: s.deletedAt ? new Date(s.deletedAt).toISOString() : null,
+    createdAt: s.createdAt ? new Date(s.createdAt).toISOString() : null
+  }));
+  res.json(result);
+});
+router12.get("/trash/finance", requireAuth, requireAdmin, async (req, res) => {
+  const FinanceRecord = getFinanceRecordModel(req.tenantDb);
+  const records = await FinanceRecord.find({ isDeleted: true }).sort({ deletedAt: -1 });
+  const result = records.map((r) => ({
+    id: r._id.toString(),
+    customerName: r.customerName,
+    gmail: r.gmail,
+    profileName: r.profileName,
+    product: r.product,
+    price: r.price,
+    type: r.type,
+    date: r.date ? new Date(r.date).toISOString() : null,
+    deletedAt: r.deletedAt ? new Date(r.deletedAt).toISOString() : null
+  }));
+  res.json(result);
+});
+router12.post("/trash/subscriptions/restore", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+  const validIds = ids.filter((id) => import_mongoose13.default.Types.ObjectId.isValid(id)).map((id) => new import_mongoose13.default.Types.ObjectId(id));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+  await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: false, deletedAt: null } });
+  res.json({ restored: validIds.length });
+});
+router12.delete("/trash/subscriptions", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+  const validIds = ids.filter((id) => import_mongoose13.default.Types.ObjectId.isValid(id)).map((id) => new import_mongoose13.default.Types.ObjectId(id));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+  await Sub.deleteMany({ _id: { $in: validIds }, isDeleted: true });
+  res.json({ deleted: validIds.length });
+});
+router12.post("/trash/finance/restore", requireAuth, requireAdmin, async (req, res) => {
+  const FinanceRecord = getFinanceRecordModel(req.tenantDb);
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+  const validIds = ids.filter((id) => import_mongoose13.default.Types.ObjectId.isValid(id)).map((id) => new import_mongoose13.default.Types.ObjectId(id));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+  await FinanceRecord.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: false, deletedAt: null } });
+  res.json({ restored: validIds.length });
+});
+router12.delete("/trash/finance", requireAuth, requireAdmin, async (req, res) => {
+  const FinanceRecord = getFinanceRecordModel(req.tenantDb);
+  const { ids } = req.body;
+  if (!Array.isArray(ids) || ids.length === 0) {
+    res.status(400).json({ error: "ids required" });
+    return;
+  }
+  const validIds = ids.filter((id) => import_mongoose13.default.Types.ObjectId.isValid(id)).map((id) => new import_mongoose13.default.Types.ObjectId(id));
+  if (validIds.length === 0) {
+    res.status(400).json({ error: "No valid ids" });
+    return;
+  }
+  await FinanceRecord.deleteMany({ _id: { $in: validIds }, isDeleted: true });
+  res.json({ deleted: validIds.length });
+});
+router12.delete("/trash/empty", requireAuth, requireAdmin, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const FinanceRecord = getFinanceRecordModel(req.tenantDb);
+  const [subsResult, finResult] = await Promise.all([
+    Sub.deleteMany({ isDeleted: true }),
+    FinanceRecord.deleteMany({ isDeleted: true })
+  ]);
+  res.json({ deletedSubscriptions: subsResult.deletedCount, deletedFinanceRecords: finResult.deletedCount });
+});
+var trash_default = router12;
+
+// src/routes/index.ts
+var router13 = (0, import_express13.Router)();
+router13.use(health_default);
+router13.use(auth_default);
+router13.use(subscriptions_default);
+router13.use(finance_default);
+router13.use(customers_default);
+router13.use(dashboard_default);
+router13.use(pricelist_default);
+router13.use(products_default);
+router13.use(employees_default);
+router13.use(sellers_default);
+router13.use(portal_default);
+router13.use(trash_default);
+var routes_default = router13;
 
 // src/lib/logger.ts
 var import_pino = __toESM(require_pino(), 1);
@@ -97027,7 +97133,7 @@ var logger = (0, import_pino.default)({
 // src/app.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname2 = path.dirname(__filename);
-var app = (0, import_express13.default)();
+var app = (0, import_express14.default)();
 app.use(
   (0, import_pino_http.default)({
     logger,
@@ -97051,21 +97157,21 @@ app.use((0, import_cors.default)({
   origin: true,
   credentials: true
 }));
-app.use(import_express13.default.json());
-app.use(import_express13.default.urlencoded({ extended: true }));
+app.use(import_express14.default.json());
+app.use(import_express14.default.urlencoded({ extended: true }));
 app.use("/api", routes_default);
 var clientDistPath = path.join(__dirname2, "..", "..", "subspot-pro", "dist", "public");
-app.use(import_express13.default.static(clientDistPath));
+app.use(import_express14.default.static(clientDistPath));
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(path.join(clientDistPath, "index.html"));
 });
 var app_default = app;
 
 // src/models/db.ts
-var import_mongoose13 = __toESM(require_mongoose2(), 1);
+var import_mongoose14 = __toESM(require_mongoose2(), 1);
 var connectionPromise = null;
 async function connectDB() {
-  if (import_mongoose13.default.connection.readyState === 1) return;
+  if (import_mongoose14.default.connection.readyState === 1) return;
   if (connectionPromise) {
     await connectionPromise;
     return;
@@ -97074,7 +97180,7 @@ async function connectDB() {
   if (!uri) {
     throw new Error("MONGO_URI environment variable is required");
   }
-  connectionPromise = import_mongoose13.default.connect(uri, {
+  connectionPromise = import_mongoose14.default.connect(uri, {
     bufferCommands: false,
     serverSelectionTimeoutMS: 1e4,
     connectTimeoutMS: 1e4
@@ -97088,15 +97194,15 @@ async function connectDB() {
 }
 
 // src/models/User.ts
-var import_mongoose14 = __toESM(require_mongoose2(), 1);
-var userSchema = new import_mongoose14.default.Schema({
+var import_mongoose15 = __toESM(require_mongoose2(), 1);
+var userSchema = new import_mongoose15.default.Schema({
   username: { type: String, required: true, unique: true },
   password: { type: String, required: true },
   role: { type: String, required: true, default: "employee" },
   displayName: { type: String, required: true },
   createdAt: { type: Date, default: Date.now }
 });
-var User = import_mongoose14.default.models.User || import_mongoose14.default.model("User", userSchema);
+var User = import_mongoose15.default.models.User || import_mongoose15.default.model("User", userSchema);
 
 // src/serverless.ts
 var initialized = false;
