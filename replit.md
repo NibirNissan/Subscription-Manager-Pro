@@ -149,3 +149,7 @@ IDs: MongoDB ObjectId strings (not numeric)
 - `DELETE /api/customers/:id` — Delete customer (admin only)
 - `GET /api/dashboard/summary` — Stats with productCounts breakdown
 - `POST /api/subscriptions/bulk-import` — Bulk CSV import (admin only); accepts `{ rows: [] }`, returns `{ total, succeeded, failed, errors }`
+- `PATCH /api/sellers/branding` — Now also accepts `email` field; validates format, uniqueness, lowercases before save
+- `PATCH /api/sellers/password` — Change password (admin only); bcrypt hashes with cost 12 before saving
+- Login supports both bcrypt-hashed and legacy plaintext passwords (backward compatible)
+- `GET /api/auth/me` — Now returns `email` field for sellers

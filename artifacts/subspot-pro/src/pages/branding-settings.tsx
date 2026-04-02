@@ -6,7 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Palette, Building2, Phone, Image, Save, CheckCircle2, Globe, RefreshCw } from "lucide-react";
+import {
+  Palette, Building2, Phone, Image, Save, CheckCircle2,
+  Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
@@ -14,22 +17,38 @@ function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
 }
 
+function getToken() {
+  return localStorage.getItem("auth_token");
+}
+
 export default function BrandingSettings() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  // Business Identity state
   const [businessName, setBusinessName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [phone, setPhone] = useState("");
+  const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
+  // Security state
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  const [savingPwd, setSavingPwd] = useState(false);
+  const [savedPwd, setSavedPwd] = useState(false);
+  const [pwdError, setPwdError] = useState("");
+
   useEffect(() => {
     if (user) {
-      setBusinessName(user.businessName || "");
-      setLogoUrl(user.logoUrl || "");
-      setPhone(user.phone || "");
+      setBusinessName((user as any).businessName || "");
+      setLogoUrl((user as any).logoUrl || "");
+      setPhone((user as any).phone || "");
+      setEmail((user as any).email || "");
     }
   }, [user]);
 
@@ -41,24 +60,25 @@ export default function BrandingSettings() {
     setSaving(true);
     setSaved(false);
     try {
-      const token = localStorage.getItem("auth_token");
       const res = await fetch(`${getApiBase()}/api/sellers/branding`, {
         method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${token}`,
-        },
-        body: JSON.stringify({ businessName: businessName.trim(), logoUrl: logoUrl.trim(), phone: phone.trim() }),
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({
+          businessName: businessName.trim(),
+          logoUrl: logoUrl.trim(),
+          phone: phone.trim(),
+          email: email.trim(),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: data.error || "Failed to save branding", variant: "destructive" });
+        toast({ title: data.error || "Failed to save", variant: "destructive" });
         return;
       }
       await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setSaved(true);
       setTimeout(() => setSaved(false), 3000);
-      toast({ title: "Branding updated successfully" });
+      toast({ title: "Business identity updated successfully" });
     } catch {
       toast({ title: "Network error. Please try again.", variant: "destructive" });
     } finally {
@@ -66,7 +86,49 @@ export default function BrandingSettings() {
     }
   }
 
+  async function handlePasswordUpdate() {
+    setPwdError("");
+    if (!newPassword || !confirmPassword) {
+      setPwdError("Both fields are required.");
+      return;
+    }
+    if (newPassword.length < 6) {
+      setPwdError("Password must be at least 6 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setPwdError("Passwords do not match.");
+      return;
+    }
+    setSavingPwd(true);
+    setSavedPwd(false);
+    try {
+      const res = await fetch(`${getApiBase()}/api/sellers/password`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ newPassword, confirmPassword }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setPwdError(data.error || "Failed to update password.");
+        return;
+      }
+      setSavedPwd(true);
+      setNewPassword("");
+      setConfirmPassword("");
+      setTimeout(() => setSavedPwd(false), 4000);
+      toast({ title: "Password updated successfully!" });
+    } catch {
+      setPwdError("Network error. Please try again.");
+    } finally {
+      setSavingPwd(false);
+    }
+  }
+
   const logoPreviewValid = logoUrl.trim().startsWith("http");
+
+  const pwdStrength = newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /\d/.test(newPassword)
+    ? "strong" : newPassword.length >= 6 ? "medium" : newPassword.length > 0 ? "weak" : "";
 
   return (
     <Layout>
@@ -79,11 +141,11 @@ export default function BrandingSettings() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-white">Branding Settings</h1>
-            <p className="text-slate-500 text-sm">Customise your business identity across the dashboard and customer portal</p>
+            <p className="text-slate-500 text-sm">Customise your business identity, recovery email and account security</p>
           </div>
         </div>
 
-        {/* Live Preview Card */}
+        {/* Live Preview */}
         <Card className="border-indigo-500/20 bg-indigo-500/5">
           <CardHeader className="pb-3">
             <CardTitle className="text-sm font-semibold text-indigo-300 flex items-center gap-2">
@@ -97,9 +159,7 @@ export default function BrandingSettings() {
                   src={logoUrl}
                   alt={businessName}
                   className="w-10 h-10 rounded-xl object-contain shrink-0 bg-slate-800"
-                  onError={(e) => {
-                    (e.currentTarget as HTMLImageElement).style.display = "none";
-                  }}
+                  onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }}
                 />
               ) : (
                 <div className="w-10 h-10 rounded-xl bg-indigo-600/30 border border-indigo-500/30 flex items-center justify-center shrink-0">
@@ -119,7 +179,7 @@ export default function BrandingSettings() {
           </CardContent>
         </Card>
 
-        {/* Branding Form */}
+        {/* Business Identity */}
         <Card className="border-slate-800">
           <CardHeader>
             <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
@@ -128,7 +188,6 @@ export default function BrandingSettings() {
           </CardHeader>
           <CardContent className="space-y-5">
 
-            {/* Business Name */}
             <div className="space-y-2">
               <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
                 <Building2 size={13} className="text-indigo-400" /> Business Name <span className="text-red-400">*</span>
@@ -139,12 +198,9 @@ export default function BrandingSettings() {
                 placeholder="e.g. NR Digital Shop"
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
-              <p className="text-slate-600 text-xs">
-                Replaces "Subspot Pro" everywhere in your dashboard and customer portal.
-              </p>
+              <p className="text-slate-600 text-xs">Replaces "Subspot Pro" everywhere in your dashboard and customer portal.</p>
             </div>
 
-            {/* Logo URL */}
             <div className="space-y-2">
               <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
                 <Image size={13} className="text-indigo-400" /> Business Logo URL
@@ -155,17 +211,12 @@ export default function BrandingSettings() {
                 placeholder="https://example.com/your-logo.png"
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
-              <p className="text-slate-600 text-xs">
-                Paste a direct image URL (PNG, JPG, WebP). Leave blank to use an initial-based logo from your Business Name.
-              </p>
+              <p className="text-slate-600 text-xs">Paste a direct image URL (PNG, JPG, WebP). Leave blank to use an initial-based logo.</p>
               {logoUrl && !logoPreviewValid && (
-                <p className="text-amber-400 text-xs flex items-center gap-1">
-                  URL must start with "https://" to be valid.
-                </p>
+                <p className="text-amber-400 text-xs">URL must start with "https://" to be valid.</p>
               )}
             </div>
 
-            {/* WhatsApp Number */}
             <div className="space-y-2">
               <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
                 <Phone size={13} className="text-emerald-400" /> WhatsApp Number
@@ -176,9 +227,21 @@ export default function BrandingSettings() {
                 placeholder="e.g. 01712345678"
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
-              <p className="text-slate-600 text-xs">
-                Used for "Order via WhatsApp" and "Renew Now" buttons in your customer portal. Enter your number without spaces or country code — we'll handle the formatting.
-              </p>
+              <p className="text-slate-600 text-xs">Used for "Order via WhatsApp" and "Renew Now" buttons in your customer portal.</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                <Mail size={13} className="text-indigo-400" /> Admin Email
+              </Label>
+              <Input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="your@email.com"
+                className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
+              />
+              <p className="text-slate-600 text-xs">This email is used for OTP delivery and password recovery via "Forgot Password".</p>
             </div>
 
             <div className="pt-2 flex items-center gap-3">
@@ -192,19 +255,135 @@ export default function BrandingSettings() {
                 ) : saved ? (
                   <><CheckCircle2 size={14} className="text-emerald-300" /> Saved!</>
                 ) : (
-                  <><Save size={14} /> Save Branding</>
+                  <><Save size={14} /> Save Changes</>
                 )}
               </Button>
               {saved && (
                 <span className="text-emerald-400 text-sm flex items-center gap-1">
-                  <CheckCircle2 size={14} /> Changes applied to dashboard and portal
+                  <CheckCircle2 size={14} /> Changes applied
                 </span>
               )}
             </div>
           </CardContent>
         </Card>
 
-        {/* Portal Link Info */}
+        {/* Security & Password */}
+        <Card className="border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+              <ShieldCheck size={16} className="text-violet-400" /> Security & Password
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5">
+
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-violet-500/8 border border-violet-500/20">
+              <Lock size={14} className="text-violet-400 mt-0.5 shrink-0" />
+              <p className="text-violet-300 text-xs leading-relaxed">
+                Your password is encrypted with bcrypt before being stored. Leave both fields blank if you don't want to change it.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                <Lock size={13} className="text-violet-400" /> New Password
+              </Label>
+              <div className="relative">
+                <Input
+                  type={showNew ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => { setNewPassword(e.target.value); setPwdError(""); }}
+                  placeholder="At least 6 characters"
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowNew(!showNew)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                >
+                  {showNew ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+              {newPassword.length > 0 && (
+                <div className="flex gap-1.5 items-center">
+                  {["weak", "medium", "strong"].map((level) => (
+                    <div key={level} className={`h-1 flex-1 rounded-full transition-colors ${
+                      pwdStrength === "strong" ? "bg-emerald-500"
+                        : pwdStrength === "medium" && level !== "strong" ? "bg-amber-500"
+                        : pwdStrength === "weak" && level === "weak" ? "bg-red-500"
+                        : "bg-slate-700"
+                    }`} />
+                  ))}
+                  <span className={`text-[10px] font-semibold uppercase ml-1 ${
+                    pwdStrength === "strong" ? "text-emerald-400"
+                      : pwdStrength === "medium" ? "text-amber-400" : "text-red-400"
+                  }`}>{pwdStrength}</span>
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                <Lock size={13} className="text-violet-400" /> Confirm New Password
+              </Label>
+              <div className="relative">
+                <Input
+                  type={showConfirm ? "text" : "password"}
+                  value={confirmPassword}
+                  onChange={(e) => { setConfirmPassword(e.target.value); setPwdError(""); }}
+                  placeholder="Repeat your new password"
+                  className={`bg-slate-800/50 text-white placeholder:text-slate-500 pr-10 border-slate-700
+                    ${confirmPassword && newPassword !== confirmPassword ? "border-red-500/60" : ""}
+                    ${confirmPassword && newPassword === confirmPassword ? "border-emerald-500/60" : ""}
+                  `}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirm(!showConfirm)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                >
+                  {showConfirm ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+              {confirmPassword && newPassword !== confirmPassword && (
+                <p className="text-red-400 text-xs">Passwords do not match.</p>
+              )}
+              {confirmPassword && newPassword === confirmPassword && (
+                <p className="text-emerald-400 text-xs flex items-center gap-1">
+                  <CheckCircle2 size={12} /> Passwords match
+                </p>
+              )}
+            </div>
+
+            {pwdError && (
+              <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
+                {pwdError}
+              </p>
+            )}
+
+            {savedPwd && (
+              <div className="flex items-center gap-2 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
+                <CheckCircle2 size={15} />
+                <span className="text-sm font-medium">Password updated successfully!</span>
+              </div>
+            )}
+
+            <div className="pt-1">
+              <Button
+                onClick={handlePasswordUpdate}
+                disabled={savingPwd || !newPassword || !confirmPassword}
+                className="bg-violet-600 hover:bg-violet-500 text-white font-semibold gap-2"
+              >
+                {savingPwd ? (
+                  <><RefreshCw size={14} className="animate-spin" /> Updating...</>
+                ) : (
+                  <><ShieldCheck size={14} /> Update Password</>
+                )}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Portal Link */}
         {user && user.role === "admin" && (
           <Card className="border-slate-800 bg-slate-900/30">
             <CardContent className="p-4">

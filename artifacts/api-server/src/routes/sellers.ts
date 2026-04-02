@@ -1,4 +1,5 @@
 import { Router, type IRouter } from "express";
+import bcrypt from "bcryptjs";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
@@ -12,19 +13,36 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const { businessName, logoUrl, phone } = req.body;
+  const { businessName, logoUrl, phone, email } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
   }
 
+  if (email !== undefined && email.trim()) {
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!emailRegex.test(normalizedEmail)) {
+      res.status(400).json({ error: "Please enter a valid email address" });
+      return;
+    }
+    const taken = await Seller.findOne({ email: normalizedEmail, _id: { $ne: currentUser.id } });
+    if (taken) {
+      res.status(400).json({ error: "This email is already used by another account" });
+      return;
+    }
+  }
+
+  const updateData: Record<string, string> = {
+    businessName: businessName.trim(),
+    logoUrl: (logoUrl || "").trim(),
+    phone: (phone || "").trim(),
+  };
+  if (email !== undefined) updateData.email = email.trim().toLowerCase();
+
   const seller = await Seller.findByIdAndUpdate(
     currentUser.id,
-    {
-      businessName: businessName.trim(),
-      logoUrl: (logoUrl || "").trim(),
-      phone: (phone || "").trim(),
-    },
+    updateData,
     { new: true }
   );
 
@@ -41,8 +59,45 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     businessName: (seller as any).businessName,
     logoUrl: (seller as any).logoUrl || "",
     phone: (seller as any).phone || "",
+    email: (seller as any).email || "",
     isSuperAdmin: (seller as any).isSuperAdmin || false,
   });
+});
+
+router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can change password" });
+    return;
+  }
+
+  const { newPassword, confirmPassword } = req.body;
+  if (!newPassword || !confirmPassword) {
+    res.status(400).json({ error: "Both password fields are required" });
+    return;
+  }
+  if (newPassword !== confirmPassword) {
+    res.status(400).json({ error: "Passwords do not match" });
+    return;
+  }
+  if (newPassword.length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters" });
+    return;
+  }
+
+  const hashed = await bcrypt.hash(newPassword, 12);
+  const seller = await Seller.findByIdAndUpdate(
+    currentUser.id,
+    { password: hashed },
+    { new: true }
+  );
+
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+
+  res.json({ message: "Password updated successfully" });
 });
 
 router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {

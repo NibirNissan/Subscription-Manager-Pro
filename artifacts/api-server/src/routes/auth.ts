@@ -1,5 +1,6 @@
 import { Router, type IRouter } from "express";
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { createToken, deleteToken, getSessionFromToken } from "../lib/tokens";
@@ -16,7 +17,14 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
 
   const seller = await Seller.findOne({ username });
-  if (seller && (seller as any).password === password) {
+  const sellerPasswordMatch = seller && await (async () => {
+    const stored = (seller as any).password as string;
+    if (stored.startsWith("$2a$") || stored.startsWith("$2b$")) {
+      return bcrypt.compare(password, stored);
+    }
+    return stored === password;
+  })();
+  if (sellerPasswordMatch) {
     const token = await createToken(seller._id.toString(), "seller");
     res.json({
       user: {
@@ -227,6 +235,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       businessName: (seller as any).businessName || "",
       logoUrl: (seller as any).logoUrl || "",
       phone: (seller as any).phone || "",
+      email: (seller as any).email || "",
       isSuperAdmin: (seller as any).isSuperAdmin || false,
     });
   } else {
