@@ -240,6 +240,16 @@ export default function Dashboard() {
 
   const reminderSelection = useBulkSelection(todayReminders.map((r: any) => r.id));
 
+  const tabCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: allProfiles.length };
+    for (const p of allProfiles) {
+      const prod = p.product || "General";
+      counts[prod] = (counts[prod] || 0) + 1;
+    }
+    counts["Today's Reminders"] = todayReminders.length;
+    return counts;
+  }, [allProfiles, todayReminders]);
+
   const handleBulkReminderAction = async (action: "mark-messaged" | "hide") => {
     const ids = [...reminderSelection.selectedIds];
     try {
