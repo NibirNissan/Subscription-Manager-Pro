@@ -7,7 +7,8 @@ import { decrypt } from "../lib/crypto";
 const router: IRouter = Router();
 
 async function getSellerData(sellerUsername: string) {
-  const seller = await Seller.findOne({ username: sellerUsername });
+  let seller = await Seller.findOne({ brandSlug: sellerUsername });
+  if (!seller) seller = await Seller.findOne({ username: sellerUsername });
   if (!seller) return { seller: null, kbEntries: [], geminiKey: null };
   const db = await getTenantConnection((seller as any).tenantMongoUri);
   const KB = getKnowledgeBaseModel(db);

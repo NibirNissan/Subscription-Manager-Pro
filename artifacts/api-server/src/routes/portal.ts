@@ -4,11 +4,18 @@ import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProduc
 
 const router: IRouter = Router();
 
-async function getSellerDb(sellerUsername: string) {
-  const seller = await Seller.findOne({ username: sellerUsername });
+async function getSellerDb(slug: string) {
+  let seller = await Seller.findOne({ brandSlug: slug });
+  if (!seller) seller = await Seller.findOne({ username: slug });
   if (!seller) return null;
   const db = await getTenantConnection((seller as any).tenantMongoUri);
   return { db, seller };
+}
+
+async function getSellerBySlug(slug: string) {
+  let seller = await Seller.findOne({ brandSlug: slug });
+  if (!seller) seller = await Seller.findOne({ username: slug });
+  return seller;
 }
 
 function calcDaysLeft(expiryDate: Date): number {
@@ -99,13 +106,16 @@ router.get("/portal/:sellerUsername/products", async (req, res): Promise<void> =
 
 router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
   const { sellerUsername } = req.params;
-  const seller = await Seller.findOne({ username: sellerUsername });
+  const seller = await getSellerBySlug(sellerUsername);
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
   res.json({
     username: (seller as any).username,
     businessName: (seller as any).businessName,
     displayName: (seller as any).displayName,
     phone: (seller as any).phone || "",
+    logoUrl: (seller as any).logoUrl || "",
+    publicBrandName: (seller as any).publicBrandName || "",
+    brandSlug: (seller as any).brandSlug || "",
   });
 });
 

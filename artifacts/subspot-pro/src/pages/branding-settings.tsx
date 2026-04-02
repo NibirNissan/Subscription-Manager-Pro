@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Palette, Building2, Phone, Image, Save, CheckCircle2,
   Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
+  Tag, Link, Copy,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
@@ -28,6 +29,7 @@ export default function BrandingSettings() {
 
   // Business Identity state
   const [businessName, setBusinessName] = useState("");
+  const [publicBrandName, setPublicBrandName] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -46,11 +48,14 @@ export default function BrandingSettings() {
   useEffect(() => {
     if (user) {
       setBusinessName((user as any).businessName || "");
+      setPublicBrandName((user as any).publicBrandName || "");
       setLogoUrl((user as any).logoUrl || "");
       setPhone((user as any).phone || "");
       setEmail((user as any).email || "");
     }
   }, [user]);
+
+  const generatedSlug = publicBrandName.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
 
   async function handleSave() {
     if (!businessName.trim()) {
@@ -65,6 +70,7 @@ export default function BrandingSettings() {
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
         body: JSON.stringify({
           businessName: businessName.trim(),
+          publicBrandName: publicBrandName.trim(),
           logoUrl: logoUrl.trim(),
           phone: phone.trim(),
           email: email.trim(),
@@ -199,6 +205,33 @@ export default function BrandingSettings() {
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
               <p className="text-slate-600 text-xs">Replaces "Subspot Pro" everywhere in your dashboard and customer portal.</p>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                <Tag size={13} className="text-indigo-400" /> Public Brand Name
+              </Label>
+              <Input
+                value={publicBrandName}
+                onChange={(e) => setPublicBrandName(e.target.value)}
+                placeholder="e.g. TheSubspot"
+                className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
+              />
+              <p className="text-slate-600 text-xs">
+                This name appears in your customer portal header and "Welcome to…" text. Leave blank to use your Business Name.
+              </p>
+              {generatedSlug && (
+                <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500/8 border border-indigo-500/20">
+                  <Link size={12} className="text-indigo-400 shrink-0" />
+                  <p className="text-indigo-300 text-xs">
+                    Your portal URL will be:{" "}
+                    <span className="font-mono font-semibold">
+                      {window.location.origin}/portal/
+                      <span className="text-white">{generatedSlug}</span>
+                    </span>
+                  </p>
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -386,16 +419,60 @@ export default function BrandingSettings() {
         {/* Portal Link */}
         {user && user.role === "admin" && (
           <Card className="border-slate-800 bg-slate-900/30">
-            <CardContent className="p-4">
-              <p className="text-slate-400 text-sm">
-                <span className="text-white font-medium">Your Customer Portal: </span>
-                <span className="font-mono text-indigo-400 break-all">
-                  {window.location.origin}/portal/{user.username}
-                </span>
-              </p>
-              <p className="text-slate-600 text-xs mt-1.5">
-                Share this link with your customers. It will reflect your Business Name and WhatsApp number automatically.
-              </p>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
+                <Globe size={14} className="text-indigo-400" /> Your Customer Portal Link
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {(user as any).brandSlug ? (
+                <>
+                  <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-800/60 border border-slate-700 group">
+                    <p className="font-mono text-indigo-400 text-sm break-all flex-1">
+                      {window.location.origin}/portal/{(user as any).brandSlug}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-slate-500 hover:text-white h-7 w-7 p-0"
+                      onClick={() => {
+                        const url = `${window.location.origin}/portal/${(user as any).brandSlug}`;
+                        navigator.clipboard.writeText(url);
+                        toast({ title: "Portal link copied!" });
+                      }}
+                    >
+                      <Copy size={13} />
+                    </Button>
+                  </div>
+                  <p className="text-slate-600 text-xs">
+                    This branded link is what you share with customers. It uses your public brand name slug instead of your login username.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-800/60 border border-slate-700">
+                    <p className="font-mono text-slate-400 text-sm break-all flex-1">
+                      {window.location.origin}/portal/{(user as any).username}
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-slate-500 hover:text-white h-7 w-7 p-0"
+                      onClick={() => {
+                        const url = `${window.location.origin}/portal/${(user as any).username}`;
+                        navigator.clipboard.writeText(url);
+                        toast({ title: "Portal link copied!" });
+                      }}
+                    >
+                      <Copy size={13} />
+                    </Button>
+                  </div>
+                  <p className="text-amber-400 text-xs flex items-start gap-1.5">
+                    <Tag size={11} className="mt-0.5 shrink-0" />
+                    Set a <strong>Public Brand Name</strong> above and save to get a branded portal URL (e.g. /portal/thesubspot) instead of your login username.
+                  </p>
+                </>
+              )}
             </CardContent>
           </Card>
         )}

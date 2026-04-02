@@ -35,6 +35,8 @@ interface SellerInfo {
   displayName: string;
   phone: string;
   logoUrl?: string;
+  publicBrandName?: string;
+  brandSlug?: string;
 }
 
 interface PriceItem {
@@ -108,10 +110,10 @@ function normalizePhone(phone: string): string {
 }
 
 export default function DynamicPortal() {
-  const params = useParams<{ sellerUsername: string }>();
-  const sellerUsername = params.sellerUsername;
+  const params = useParams<{ brandSlug: string }>();
+  const brandSlug = params.brandSlug;
 
-  const [phone, setPhone] = useState(sessionStorage.getItem(`portal_phone_${sellerUsername}`) || "");
+  const [phone, setPhone] = useState(sessionStorage.getItem(`portal_phone_${brandSlug}`) || "");
   const [searching, setSearching] = useState(false);
   const [pageLoading, setPageLoading] = useState(true);
   const [error, setError] = useState("");
@@ -123,9 +125,9 @@ export default function DynamicPortal() {
   useEffect(() => {
     async function loadAll() {
       const [infoResult, priceResult, productResult] = await Promise.allSettled([
-        fetch(`${getApiBase()}/api/portal/${sellerUsername}/info`),
-        fetch(`${getApiBase()}/api/portal/${sellerUsername}/pricelist`),
-        fetch(`${getApiBase()}/api/portal/${sellerUsername}/products`),
+        fetch(`${getApiBase()}/api/portal/${brandSlug}/info`),
+        fetch(`${getApiBase()}/api/portal/${brandSlug}/pricelist`),
+        fetch(`${getApiBase()}/api/portal/${brandSlug}/products`),
       ]);
       try {
         if (infoResult.status === "fulfilled" && infoResult.value.ok)
@@ -146,7 +148,7 @@ export default function DynamicPortal() {
       setPageLoading(false);
     }
     loadAll();
-  }, [sellerUsername]);
+  }, [brandSlug]);
 
   async function checkStatus() {
     const trimmed = phone.replace(/\s+/g, "");
@@ -154,7 +156,7 @@ export default function DynamicPortal() {
     setError("");
     setSearching(true);
     try {
-      const res = await fetch(`${getApiBase()}/api/portal/${sellerUsername}/check-status?phone=${encodeURIComponent(trimmed)}`);
+      const res = await fetch(`${getApiBase()}/api/portal/${brandSlug}/check-status?phone=${encodeURIComponent(trimmed)}`);
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong."); return; }
       if (!data.found || data.subscriptions.length === 0) {
@@ -162,7 +164,7 @@ export default function DynamicPortal() {
         setSubscriptions([]);
       } else {
         setSubscriptions(data.subscriptions);
-        sessionStorage.setItem(`portal_phone_${sellerUsername}`, trimmed);
+        sessionStorage.setItem(`portal_phone_${brandSlug}`, trimmed);
       }
     } catch {
       setError("Network error. Please try again.");
@@ -171,7 +173,7 @@ export default function DynamicPortal() {
     }
   }
 
-  const businessName = sellerInfo?.businessName || sellerInfo?.displayName || "Subscription Portal";
+  const businessName = sellerInfo?.publicBrandName || sellerInfo?.businessName || sellerInfo?.displayName || "Subscription Portal";
   const logoUrl = sellerInfo?.logoUrl || "";
   const waNumber = sellerInfo?.phone ? normalizePhone(sellerInfo.phone) : "";
 
@@ -595,9 +597,9 @@ export default function DynamicPortal() {
 
       {/* AI Support Chat Widget */}
       <PortalChatWidget
-        sellerUsername={sellerUsername}
+        sellerUsername={brandSlug}
         sellerBusinessName={businessName}
-        customerPhone={sessionStorage.getItem(`portal_phone_${sellerUsername}`) || ""}
+        customerPhone={sessionStorage.getItem(`portal_phone_${brandSlug}`) || ""}
       />
     </div>
   );

@@ -24,6 +24,8 @@ const sellerSchema = new mongoose.Schema({
   otpUsed: { type: Boolean, default: false },
   categories: { type: [categorySchema], default: [] },
   geminiApiKey: { type: String, default: "" },
+  publicBrandName: { type: String, default: "" },
+  brandSlug: { type: String, default: "", sparse: true },
   createdAt: { type: Date, default: Date.now },
 });
 

@@ -237,6 +237,8 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       phone: (seller as any).phone || "",
       email: (seller as any).email || "",
       isSuperAdmin: (seller as any).isSuperAdmin || false,
+      publicBrandName: (seller as any).publicBrandName || "",
+      brandSlug: (seller as any).brandSlug || "",
     });
   } else {
     const employee = await Employee.findById(session.userId);

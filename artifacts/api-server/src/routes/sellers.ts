@@ -14,7 +14,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const { businessName, logoUrl, phone, email } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -41,6 +41,23 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
   };
   if (email !== undefined) updateData.email = email.trim().toLowerCase();
 
+  if (publicBrandName !== undefined) {
+    const trimmedBrandName = (publicBrandName || "").trim();
+    const generatedSlug = trimmedBrandName.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (trimmedBrandName && generatedSlug) {
+      const slugTaken = await Seller.findOne({ brandSlug: generatedSlug, _id: { $ne: currentUser.id } });
+      if (slugTaken) {
+        res.status(409).json({ error: `This brand name is already taken. Please choose a different public brand name.` });
+        return;
+      }
+      updateData.publicBrandName = trimmedBrandName;
+      updateData.brandSlug = generatedSlug;
+    } else {
+      updateData.publicBrandName = "";
+      updateData.brandSlug = "";
+    }
+  }
+
   const seller = await Seller.findByIdAndUpdate(
     currentUser.id,
     updateData,
@@ -62,6 +79,8 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     phone: (seller as any).phone || "",
     email: (seller as any).email || "",
     isSuperAdmin: (seller as any).isSuperAdmin || false,
+    publicBrandName: (seller as any).publicBrandName || "",
+    brandSlug: (seller as any).brandSlug || "",
   });
 });
 

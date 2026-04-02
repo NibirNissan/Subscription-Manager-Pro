@@ -94957,6 +94957,8 @@ var sellerSchema = new import_mongoose.default.Schema({
   otpUsed: { type: Boolean, default: false },
   categories: { type: [categorySchema], default: [] },
   geminiApiKey: { type: String, default: "" },
+  publicBrandName: { type: String, default: "" },
+  brandSlug: { type: String, default: "", sparse: true },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -95440,7 +95442,9 @@ router2.get("/auth/me", async (req, res) => {
       logoUrl: seller.logoUrl || "",
       phone: seller.phone || "",
       email: seller.email || "",
-      isSuperAdmin: seller.isSuperAdmin || false
+      isSuperAdmin: seller.isSuperAdmin || false,
+      publicBrandName: seller.publicBrandName || "",
+      brandSlug: seller.brandSlug || ""
     });
   } else {
     const employee = await Employee.findById(session.userId);
@@ -96783,7 +96787,7 @@ router10.patch("/sellers/branding", requireAuth, async (req, res) => {
     res.status(403).json({ error: "Only admin accounts can update branding" });
     return;
   }
-  const { businessName, logoUrl, phone, email } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -96807,6 +96811,22 @@ router10.patch("/sellers/branding", requireAuth, async (req, res) => {
     phone: (phone || "").trim()
   };
   if (email !== void 0) updateData.email = email.trim().toLowerCase();
+  if (publicBrandName !== void 0) {
+    const trimmedBrandName = (publicBrandName || "").trim();
+    const generatedSlug = trimmedBrandName.toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (trimmedBrandName && generatedSlug) {
+      const slugTaken = await Seller.findOne({ brandSlug: generatedSlug, _id: { $ne: currentUser.id } });
+      if (slugTaken) {
+        res.status(409).json({ error: `This brand name is already taken. Please choose a different public brand name.` });
+        return;
+      }
+      updateData.publicBrandName = trimmedBrandName;
+      updateData.brandSlug = generatedSlug;
+    } else {
+      updateData.publicBrandName = "";
+      updateData.brandSlug = "";
+    }
+  }
   const seller = await Seller.findByIdAndUpdate(
     currentUser.id,
     updateData,
@@ -96825,7 +96845,9 @@ router10.patch("/sellers/branding", requireAuth, async (req, res) => {
     logoUrl: seller.logoUrl || "",
     phone: seller.phone || "",
     email: seller.email || "",
-    isSuperAdmin: seller.isSuperAdmin || false
+    isSuperAdmin: seller.isSuperAdmin || false,
+    publicBrandName: seller.publicBrandName || "",
+    brandSlug: seller.brandSlug || ""
   });
 });
 router10.patch("/sellers/password", requireAuth, async (req, res) => {
@@ -97026,11 +97048,17 @@ var sellers_default = router10;
 // src/routes/portal.ts
 var import_express11 = __toESM(require_express2(), 1);
 var router11 = (0, import_express11.Router)();
-async function getSellerDb(sellerUsername) {
-  const seller = await Seller.findOne({ username: sellerUsername });
+async function getSellerDb(slug) {
+  let seller = await Seller.findOne({ brandSlug: slug });
+  if (!seller) seller = await Seller.findOne({ username: slug });
   if (!seller) return null;
   const db = await getTenantConnection(seller.tenantMongoUri);
   return { db, seller };
+}
+async function getSellerBySlug(slug) {
+  let seller = await Seller.findOne({ brandSlug: slug });
+  if (!seller) seller = await Seller.findOne({ username: slug });
+  return seller;
 }
 function calcDaysLeft4(expiryDate) {
   const now = /* @__PURE__ */ new Date();
@@ -97114,7 +97142,7 @@ router11.get("/portal/:sellerUsername/products", async (req, res) => {
 });
 router11.get("/portal/:sellerUsername/info", async (req, res) => {
   const { sellerUsername } = req.params;
-  const seller = await Seller.findOne({ username: sellerUsername });
+  const seller = await getSellerBySlug(sellerUsername);
   if (!seller) {
     res.status(404).json({ error: "Seller not found" });
     return;
@@ -97123,7 +97151,10 @@ router11.get("/portal/:sellerUsername/info", async (req, res) => {
     username: seller.username,
     businessName: seller.businessName,
     displayName: seller.displayName,
-    phone: seller.phone || ""
+    phone: seller.phone || "",
+    logoUrl: seller.logoUrl || "",
+    publicBrandName: seller.publicBrandName || "",
+    brandSlug: seller.brandSlug || ""
   });
 });
 var portal_default = router11;
@@ -104402,7 +104433,8 @@ var import_express14 = __toESM(require_express2(), 1);
 import { GoogleGenerativeAI } from "@google/generative-ai";
 var router14 = (0, import_express14.Router)();
 async function getSellerData(sellerUsername) {
-  const seller = await Seller.findOne({ username: sellerUsername });
+  let seller = await Seller.findOne({ brandSlug: sellerUsername });
+  if (!seller) seller = await Seller.findOne({ username: sellerUsername });
   if (!seller) return { seller: null, kbEntries: [], geminiKey: null };
   const db = await getTenantConnection(seller.tenantMongoUri);
   const KB = getKnowledgeBaseModel(db);

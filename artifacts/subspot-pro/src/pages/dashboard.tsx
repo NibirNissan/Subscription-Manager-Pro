@@ -431,7 +431,7 @@ export default function Dashboard() {
                 variant="outline"
                 className="gap-2 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/60 w-full sm:w-auto"
                 onClick={() => {
-                  const portalUrl = `${window.location.origin}/portal/${(user as any).username}`;
+                  const portalUrl = `${window.location.origin}/portal/${(user as any).brandSlug || (user as any).username}`;
                   navigator.clipboard.writeText(portalUrl).then(() => {
                     setPortalLinkCopied(true);
                     toast({ title: "Portal link copied!", description: portalUrl });
