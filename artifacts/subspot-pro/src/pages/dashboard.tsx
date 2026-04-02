@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -66,6 +66,7 @@ export default function Dashboard() {
   const [shiftGmail, setShiftGmail] = useState("");
   const [shiftProfile, setShiftProfile] = useState("");
   const [portalLinkCopied, setPortalLinkCopied] = useState(false);
+  const [renewalCollapsed, setRenewalCollapsed] = useState(false);
 
   const { data: summary } = useGetDashboardSummary({
     query: { queryKey: getGetDashboardSummaryQueryKey() }
@@ -467,16 +468,41 @@ export default function Dashboard() {
         </div>
 
         {activeTab !== "Today's Reminders" && expiredProfiles.length > 0 && (
-          <div className="space-y-3">
-            <h2 className="text-xl font-bold text-destructive flex items-center gap-2">
-              <AlertCircle size={20} /> Needs Renewal ({expiredProfiles.length})
-            </h2>
-            <Card className="overflow-hidden">
-              <div className="divide-y divide-border">
+          <Card className="overflow-hidden border-red-500/20 bg-red-500/[0.03]">
+            {/* Sticky header — always visible while scrolling */}
+            <button
+              className="w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b border-red-500/15 bg-card/90 backdrop-blur-sm sticky top-0 z-10 hover:bg-muted/10 transition-colors"
+              onClick={() => setRenewalCollapsed(c => !c)}
+              aria-expanded={!renewalCollapsed}
+            >
+              <h2 className="text-sm sm:text-base font-bold text-destructive flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0" />
+                Needs Renewal
+                <span className="font-mono bg-red-500/15 text-red-400 border border-red-500/25 text-xs px-1.5 py-0.5 rounded-full">
+                  {expiredProfiles.length}
+                </span>
+              </h2>
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] text-muted-foreground hidden sm:inline">
+                  {renewalCollapsed ? "Show" : "Hide"}
+                </span>
+                {renewalCollapsed
+                  ? <ChevronDown size={15} className="text-muted-foreground" />
+                  : <ChevronUp size={15} className="text-muted-foreground" />
+                }
+              </div>
+            </button>
+
+            {/* Scrollable body — max 400px, hidden on mobile when collapsed */}
+            {!renewalCollapsed && (
+              <div
+                className="overflow-y-auto scrollbar-dark divide-y divide-border"
+                style={{ maxHeight: "400px" }}
+              >
                 {expiredProfiles.map((sub: any) => renderProfileRow(sub, true))}
               </div>
-            </Card>
-          </div>
+            )}
+          </Card>
         )}
 
         <div className="flex gap-1 border-b border-border pb-0 overflow-x-auto">
