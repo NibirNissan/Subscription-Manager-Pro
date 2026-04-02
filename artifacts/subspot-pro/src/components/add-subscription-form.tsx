@@ -22,26 +22,7 @@ import {
 } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
-
-const PRODUCT_OPTIONS = [
-  "Netflix",
-  "Netflix Crack",
-  "Prime Video",
-  "Canva Pro",
-  "ChatGPT",
-  "YouTube Premium",
-  "Spotify",
-  "Microsoft 365",
-  "VPN",
-  "Other",
-];
-
-const SHARED_PRODUCTS: Record<string, number> = {
-  "Netflix": 5,
-  "Prime Video": 6,
-};
-
-const INDIVIDUAL_WITH_ACCOUNT = ["Netflix Crack"];
+import { useCategories } from "@/hooks/use-categories";
 
 const formSchema = z.object({
   product: z.string().min(1, "Product is required"),
@@ -66,12 +47,15 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: subsData } = useGetSubscriptions();
+  const { data: categories = [] } = useCategories();
   const createMutation = useCreateSubscription();
+
+  const firstCategory = categories[0]?.name || "";
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
-      product: "Netflix",
+      product: firstCategory,
       gmail: "",
       profileName: "",
       deviceName: "",
@@ -85,14 +69,14 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
   });
 
   const selectedProduct = form.watch("product");
-  const isShared = selectedProduct in SHARED_PRODUCTS;
-  const isIndividualWithAccount = INDIVIDUAL_WITH_ACCOUNT.includes(selectedProduct);
-  const maxSlots = SHARED_PRODUCTS[selectedProduct] || 1;
+  const selectedCategory = categories.find(c => c.name === selectedProduct);
+  const isShared = selectedCategory?.isShared ?? false;
+  const maxSlots = selectedCategory?.slotCount ?? 1;
 
   const onSubmit = async (data: FormValues) => {
     if (isShared) {
       if (!data.gmail) {
-        form.setError("gmail", { type: "manual", message: "Gmail is required for shared products" });
+        form.setError("gmail", { type: "manual", message: "Gmail is required for shared account products" });
         return;
       }
       if (subsData) {
@@ -110,7 +94,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       await createMutation.mutateAsync({
         data: {
           product: data.product,
-          gmail: (isShared || isIndividualWithAccount) ? (data.gmail || "") : "",
+          gmail: isShared ? (data.gmail || "") : (data.gmail || ""),
           profileName: isShared ? (data.profileName || "") : "",
           deviceName: data.deviceName || "",
           accountPassword: data.accountPassword || "",
@@ -126,7 +110,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
-      form.reset();
+      form.reset({ ...form.formState.defaultValues, product: data.product, startDate: format(new Date(), "yyyy-MM-dd") });
       onSuccess?.();
     } catch (error: any) {
       toast({ title: "Error", description: error?.data?.error || "Failed to create subscription.", variant: "destructive" });
@@ -141,16 +125,21 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           name="product"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Product</FormLabel>
-              <Select onValueChange={field.onChange} defaultValue={field.value}>
+              <FormLabel>Product / Category</FormLabel>
+              <Select onValueChange={field.onChange} value={field.value}>
                 <FormControl>
                   <SelectTrigger>
-                    <SelectValue placeholder="Select product" />
+                    <SelectValue placeholder={categories.length === 0 ? "No categories — add some first" : "Select product"} />
                   </SelectTrigger>
                 </FormControl>
                 <SelectContent>
-                  {PRODUCT_OPTIONS.map(p => (
-                    <SelectItem key={p} value={p}>{p}</SelectItem>
+                  {categories.length === 0 && (
+                    <SelectItem value="" disabled>No categories configured</SelectItem>
+                  )}
+                  {categories.map(cat => (
+                    <SelectItem key={cat.id} value={cat.name}>
+                      {cat.name} {cat.isShared ? `(Shared · ${cat.slotCount} slots)` : "(Individual)"}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -166,7 +155,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               name="gmail"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Gmail Account</FormLabel>
+                  <FormLabel>Gmail / Shared Account Email</FormLabel>
                   <FormControl>
                     <Input placeholder="family@gmail.com" {...field} />
                   </FormControl>
@@ -192,9 +181,9 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               name="profileName"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Profile Slot (1-{maxSlots})</FormLabel>
+                  <FormLabel>Profile Slot (1–{maxSlots})</FormLabel>
                   <FormControl>
-                    <Input placeholder={`Profile 1`} {...field} />
+                    <Input placeholder="e.g. Profile 1" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -203,38 +192,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           </>
         )}
 
-        {isIndividualWithAccount && (
-          <>
-            <FormField
-              control={form.control}
-              name="gmail"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Account Email</FormLabel>
-                  <FormControl>
-                    <Input placeholder="user@email.com" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="accountPassword"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Account Password</FormLabel>
-                  <FormControl>
-                    <Input placeholder="Password for this account" {...field} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-          </>
-        )}
-
-        {!isShared && !isIndividualWithAccount && (
+        {!isShared && (
           <div className="grid grid-cols-2 gap-4">
             <FormField
               control={form.control}
@@ -358,7 +316,14 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             )}
           />
         </div>
-        <Button type="submit" className="w-full font-medium" disabled={createMutation.isPending}>
+
+        {categories.length === 0 && (
+          <p className="text-xs text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+            No categories configured. Go to Category Manager to add your products first.
+          </p>
+        )}
+
+        <Button type="submit" className="w-full font-medium" disabled={createMutation.isPending || categories.length === 0}>
           {createMutation.isPending ? "Adding..." : "Add Subscription"}
         </Button>
       </form>

@@ -94934,6 +94934,12 @@ var bcryptjs_default = {
 
 // src/models/Seller.ts
 var import_mongoose = __toESM(require_mongoose2(), 1);
+var categorySchema = new import_mongoose.default.Schema({
+  name: { type: String, required: true },
+  slotCount: { type: Number, default: 1, min: 1, max: 100 },
+  isShared: { type: Boolean, default: false },
+  order: { type: Number, default: 0 }
+}, { _id: true });
 var sellerSchema = new import_mongoose.default.Schema({
   username: { type: String, required: true, unique: true },
   password: { type: String, required: true },
@@ -94948,6 +94954,7 @@ var sellerSchema = new import_mongoose.default.Schema({
   otpCode: { type: String, default: "" },
   otpExpiry: { type: Date, default: null },
   otpUsed: { type: Boolean, default: false },
+  categories: { type: [categorySchema], default: [] },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -95558,15 +95565,18 @@ var router3 = (0, import_express3.Router)();
 function isValidId(id) {
   return import_mongoose6.default.Types.ObjectId.isValid(id);
 }
-var SHARED_PRODUCTS = {
-  "Netflix": 5,
-  "Prime Video": 6
-};
-function isSharedProduct(product) {
-  return product in SHARED_PRODUCTS;
+async function getSellerCategories(sellerId) {
+  const seller = await Seller.findById(sellerId).lean();
+  if (!seller) return [];
+  return seller.categories || [];
 }
-function getMaxSlots(product) {
-  return SHARED_PRODUCTS[product] || 1;
+function isSharedProduct(categories, product) {
+  const cat = categories.find((c) => c.name.toLowerCase() === product.toLowerCase());
+  return cat ? cat.isShared : false;
+}
+function getMaxSlots(categories, product) {
+  const cat = categories.find((c) => c.name.toLowerCase() === product.toLowerCase());
+  return cat ? cat.slotCount : 1;
 }
 function calcDaysLeft(expiryDate) {
   const now = /* @__PURE__ */ new Date();
@@ -95648,6 +95658,8 @@ router3.get("/subscriptions/check-status", async (req, res) => {
   res.json({ found: true, subscriptions: results });
 });
 router3.get("/subscriptions", requireAuth, async (req, res) => {
+  const sellerId = req.currentUser.sellerId;
+  const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(req.tenantDb);
   const subs = await Sub.find().sort({ gmail: 1 });
   const sharedGrouped = {};
@@ -95655,7 +95667,7 @@ router3.get("/subscriptions", requireAuth, async (req, res) => {
   for (const sub of subs) {
     const formatted = formatSubscription(sub);
     const product = formatted.product;
-    if (isSharedProduct(product)) {
+    if (isSharedProduct(categories, product)) {
       if (!sharedGrouped[product]) sharedGrouped[product] = {};
       const gmail = formatted.gmail;
       if (!sharedGrouped[product][gmail]) sharedGrouped[product][gmail] = [];
@@ -95666,7 +95678,7 @@ router3.get("/subscriptions", requireAuth, async (req, res) => {
   }
   const sharedAccounts = [];
   for (const [product, gmailMap] of Object.entries(sharedGrouped)) {
-    const maxSlots = getMaxSlots(product);
+    const maxSlots = getMaxSlots(categories, product);
     for (const [gmail, profiles] of Object.entries(gmailMap)) {
       sharedAccounts.push({
         product,
@@ -95684,6 +95696,8 @@ router3.get("/subscriptions", requireAuth, async (req, res) => {
 });
 router3.post("/subscriptions", requireAuth, async (req, res) => {
   const db = req.tenantDb;
+  const sellerId = req.currentUser.sellerId;
+  const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
   const { product, gmail, profileName, deviceName, accountPassword, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
@@ -95691,18 +95705,18 @@ router3.post("/subscriptions", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Customer name, WhatsApp number, and start date are required" });
     return;
   }
-  const productName = product || "Netflix";
+  const productName = product || "General";
   const months = durationMonths || 1;
   const start = new Date(startDate);
   const expiry = new Date(start);
   expiry.setDate(expiry.getDate() + months * 30);
-  if (isSharedProduct(productName)) {
+  if (isSharedProduct(categories, productName)) {
     if (!gmail) {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
     const existingForGmail = await Sub.find({ gmail, product: productName });
-    const maxSlots = getMaxSlots(productName);
+    const maxSlots = getMaxSlots(categories, productName);
     if (existingForGmail.length >= maxSlots) {
       res.status(400).json({ error: `This Gmail account already has ${maxSlots} profiles (maximum for ${productName})` });
       return;
@@ -96580,6 +96594,72 @@ router10.patch("/sellers/password", requireAuth, async (req, res) => {
     return;
   }
   res.json({ message: "Password updated successfully" });
+});
+router10.get("/sellers/categories", requireAuth, async (req, res) => {
+  const sellerId = req.currentUser.sellerId;
+  const seller = await Seller.findById(sellerId);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const categories = (seller.categories || []).sort((a, b) => a.order - b.order);
+  res.json(categories.map((c) => ({
+    id: c._id.toString(),
+    name: c.name,
+    slotCount: c.slotCount,
+    isShared: c.isShared,
+    order: c.order
+  })));
+});
+router10.put("/sellers/categories", requireAuth, async (req, res) => {
+  const currentUser = req.currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can manage categories" });
+    return;
+  }
+  const { categories } = req.body;
+  if (!Array.isArray(categories)) {
+    res.status(400).json({ error: "categories must be an array" });
+    return;
+  }
+  for (const cat of categories) {
+    if (!cat.name || typeof cat.name !== "string" || cat.name.trim() === "") {
+      res.status(400).json({ error: "Each category must have a non-empty name" });
+      return;
+    }
+    if (cat.slotCount !== void 0 && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
+      res.status(400).json({ error: `Slot count for "${cat.name}" must be between 1 and 100` });
+      return;
+    }
+  }
+  const names = categories.map((c) => c.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) {
+    res.status(400).json({ error: "Category names must be unique" });
+    return;
+  }
+  const normalized = categories.map((c, i) => ({
+    name: c.name.trim(),
+    slotCount: Number(c.slotCount) || 1,
+    isShared: Boolean(c.isShared),
+    order: i
+  }));
+  const seller = await Seller.findByIdAndUpdate(
+    currentUser.sellerId,
+    { $set: { categories: normalized } },
+    { new: true }
+  );
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  const saved = (seller.categories || []).map((c) => ({
+    id: c._id.toString(),
+    name: c.name,
+    slotCount: c.slotCount,
+    isShared: c.isShared,
+    order: c.order
+  }));
+  res.json(saved);
 });
 router10.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res) => {
   const sellers = await Seller.find().sort({ createdAt: -1 });

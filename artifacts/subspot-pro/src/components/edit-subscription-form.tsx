@@ -2,6 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useUpdateSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
+import { useCategories } from "@/hooks/use-categories";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import {
@@ -43,7 +44,8 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
   const queryClient = useQueryClient();
   const updateMutation = useUpdateSubscription();
 
-  const isShared = subscription.product === "Netflix" || subscription.product === "Prime Video";
+  const { data: categories = [] } = useCategories();
+  const isShared = categories.find(c => c.name === subscription.product)?.isShared ?? false;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),

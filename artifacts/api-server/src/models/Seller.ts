@@ -1,5 +1,12 @@
 import mongoose from "mongoose";
 
+const categorySchema = new mongoose.Schema({
+  name: { type: String, required: true },
+  slotCount: { type: Number, default: 1, min: 1, max: 100 },
+  isShared: { type: Boolean, default: false },
+  order: { type: Number, default: 0 },
+}, { _id: true });
+
 const sellerSchema = new mongoose.Schema({
   username: { type: String, required: true, unique: true },
   password: { type: String, required: true },
@@ -14,6 +21,7 @@ const sellerSchema = new mongoose.Schema({
   otpCode: { type: String, default: "" },
   otpExpiry: { type: Date, default: null },
   otpUsed: { type: Boolean, default: false },
+  categories: { type: [categorySchema], default: [] },
   createdAt: { type: Date, default: Date.now },
 });
 

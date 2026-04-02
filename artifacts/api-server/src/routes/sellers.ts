@@ -100,6 +100,76 @@ router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> =
   res.json({ message: "Password updated successfully" });
 });
 
+router.get("/sellers/categories", requireAuth, async (req, res): Promise<void> => {
+  const sellerId = (req as any).currentUser.sellerId;
+  const seller = await Seller.findById(sellerId);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+  const categories = ((seller as any).categories || []).sort((a: any, b: any) => a.order - b.order);
+  res.json(categories.map((c: any) => ({
+    id: c._id.toString(),
+    name: c.name,
+    slotCount: c.slotCount,
+    isShared: c.isShared,
+    order: c.order,
+  })));
+});
+
+router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can manage categories" });
+    return;
+  }
+
+  const { categories } = req.body;
+  if (!Array.isArray(categories)) {
+    res.status(400).json({ error: "categories must be an array" });
+    return;
+  }
+
+  for (const cat of categories) {
+    if (!cat.name || typeof cat.name !== "string" || cat.name.trim() === "") {
+      res.status(400).json({ error: "Each category must have a non-empty name" });
+      return;
+    }
+    if (cat.slotCount !== undefined && (isNaN(cat.slotCount) || cat.slotCount < 1 || cat.slotCount > 100)) {
+      res.status(400).json({ error: `Slot count for "${cat.name}" must be between 1 and 100` });
+      return;
+    }
+  }
+
+  const names = categories.map((c: any) => c.name.trim().toLowerCase());
+  if (new Set(names).size !== names.length) {
+    res.status(400).json({ error: "Category names must be unique" });
+    return;
+  }
+
+  const normalized = categories.map((c: any, i: number) => ({
+    name: c.name.trim(),
+    slotCount: Number(c.slotCount) || 1,
+    isShared: Boolean(c.isShared),
+    order: i,
+  }));
+
+  const seller = await Seller.findByIdAndUpdate(
+    currentUser.sellerId,
+    { $set: { categories: normalized } },
+    { new: true }
+  );
+
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  const saved = ((seller as any).categories || []).map((c: any) => ({
+    id: c._id.toString(),
+    name: c.name,
+    slotCount: c.slotCount,
+    isShared: c.isShared,
+    order: c.order,
+  }));
+
+  res.json(saved);
+});
+
 router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
   const sellers = await Seller.find().sort({ createdAt: -1 });
 

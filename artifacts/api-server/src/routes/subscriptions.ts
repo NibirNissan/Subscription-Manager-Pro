@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel } from "../lib/tenantDb";
+import { Seller } from "../models/Seller";
 
 const router: IRouter = Router();
 
@@ -10,17 +11,26 @@ function isValidId(id: string): boolean {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
-const SHARED_PRODUCTS: Record<string, number> = {
-  "Netflix": 5,
-  "Prime Video": 6,
-};
-
-function isSharedProduct(product: string): boolean {
-  return product in SHARED_PRODUCTS;
+interface SellerCategory {
+  name: string;
+  slotCount: number;
+  isShared: boolean;
 }
 
-function getMaxSlots(product: string): number {
-  return SHARED_PRODUCTS[product] || 1;
+async function getSellerCategories(sellerId: string): Promise<SellerCategory[]> {
+  const seller = await Seller.findById(sellerId).lean();
+  if (!seller) return [];
+  return ((seller as any).categories || []) as SellerCategory[];
+}
+
+function isSharedProduct(categories: SellerCategory[], product: string): boolean {
+  const cat = categories.find(c => c.name.toLowerCase() === product.toLowerCase());
+  return cat ? cat.isShared : false;
+}
+
+function getMaxSlots(categories: SellerCategory[], product: string): number {
+  const cat = categories.find(c => c.name.toLowerCase() === product.toLowerCase());
+  return cat ? cat.slotCount : 1;
 }
 
 function calcDaysLeft(expiryDate: Date): number {
@@ -111,6 +121,8 @@ router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
 });
 
 router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
+  const sellerId = (req as any).currentUser.sellerId;
+  const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const subs = await Sub.find().sort({ gmail: 1 });
 
@@ -121,7 +133,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     const formatted = formatSubscription(sub);
     const product = formatted.product;
 
-    if (isSharedProduct(product)) {
+    if (isSharedProduct(categories, product)) {
       if (!sharedGrouped[product]) sharedGrouped[product] = {};
       const gmail = formatted.gmail;
       if (!sharedGrouped[product][gmail]) sharedGrouped[product][gmail] = [];
@@ -133,7 +145,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
 
   const sharedAccounts: any[] = [];
   for (const [product, gmailMap] of Object.entries(sharedGrouped)) {
-    const maxSlots = getMaxSlots(product);
+    const maxSlots = getMaxSlots(categories, product);
     for (const [gmail, profiles] of Object.entries(gmailMap)) {
       sharedAccounts.push({
         product,
@@ -153,6 +165,8 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
 
 router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
+  const sellerId = (req as any).currentUser.sellerId;
+  const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
 
@@ -163,19 +177,19 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const productName = product || "Netflix";
+  const productName = product || "General";
   const months = durationMonths || 1;
   const start = new Date(startDate);
   const expiry = new Date(start);
   expiry.setDate(expiry.getDate() + (months * 30));
 
-  if (isSharedProduct(productName)) {
+  if (isSharedProduct(categories, productName)) {
     if (!gmail) {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
     const existingForGmail = await Sub.find({ gmail, product: productName });
-    const maxSlots = getMaxSlots(productName);
+    const maxSlots = getMaxSlots(categories, productName);
     if (existingForGmail.length >= maxSlots) {
       res.status(400).json({ error: `This Gmail account already has ${maxSlots} profiles (maximum for ${productName})` });
       return;

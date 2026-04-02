@@ -39,12 +39,14 @@ artifacts-monorepo/
 
 ## Application Features
 
-### Products & Categorization
-- **Shared Account Products**: Netflix (5 profiles/Gmail), Prime Video (6 profiles/Gmail) — grouped by Gmail with slot counters
-- **General Tools**: Canva Pro, ChatGPT, YouTube Premium, Spotify, Microsoft 365, VPN, Other — displayed as individual subscription cards
-- **Individual with Account**: Netflix Crack — individual subscriptions (not grouped by Gmail) but captures account email + password
-- **Product tabs on Dashboard**: All, Netflix, Prime Video, Netflix Crack, General Tools, Today's Reminders
-- **Product-wise CSV Export**: Separate export buttons per product tab section
+### Products & Categorization (Dynamic — Database-Driven)
+- **Category Manager** (`/admin/categories`): Admin-only UI to create/edit/delete product categories. Each category has a name, type (Shared Account or Individual), and slot count.
+- **Shared Account Categories**: Profiles grouped by Gmail account with configurable max slot count (e.g. Netflix = 5 slots). Full/Available badge uses live slot count from DB.
+- **Individual Categories**: Each customer has their own subscription entry (e.g. VPN, Canva Pro, Game Top-up).
+- **Dashboard tabs**: Dynamically built from live categories — "All" + each category name + "Today's Reminders". No hardcoded product names.
+- **Add Subscription form**: Product dropdown fetched from categories API — shows slot info. Shared categories show Gmail + profile name fields; individual categories show optional email/password fields.
+- **Shift Account button**: Shown only for shared-category products (determined at runtime from categories, not hardcoded).
+- **Product-wise CSV Export**: Export buttons per section, labelled by active tab.
 
 ### Dashboard
 1. **Device Name**: Captured and displayed for every subscription

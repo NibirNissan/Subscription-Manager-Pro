@@ -22,6 +22,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { AddSubscriptionForm } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { EditAccountForm } from "@/components/edit-account-form";
+import { useCategories } from "@/hooks/use-categories";
 import { useState, useMemo } from "react";
 
 interface EditAccountState {
@@ -29,8 +30,6 @@ interface EditAccountState {
   gmail: string;
   accountPassword?: string;
 }
-
-const PRODUCT_TABS = ["All", "Netflix", "Netflix Crack", "Prime Video", "General Tools", "Today's Reminders"];
 
 function exportCSV(records: any[], filename: string) {
   if (!records.length) return;
@@ -50,6 +49,7 @@ export default function Dashboard() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
+  const { data: categories = [] } = useCategories();
   const { toast } = useToast();
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingSub, setEditingSub] = useState<any | null>(null);
@@ -211,18 +211,24 @@ export default function Dashboard() {
     return allProfiles.filter((p: any) => p.daysLeft <= 3);
   }, [allProfiles]);
 
-  const netflixCrackSubs = searchedGeneralSubs.filter((s: any) => s.product === "Netflix Crack");
-  const nonCrackGeneralSubs = searchedGeneralSubs.filter((s: any) => s.product !== "Netflix Crack");
+  const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
+  const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
+  const PRODUCT_TABS = ["All", ...categories.map(c => c.name), "Today's Reminders"];
 
   const filteredShared = activeTab === "All"
     ? searchedSharedAccounts
-    : activeTab === "General Tools" || activeTab === "Today's Reminders" || activeTab === "Netflix Crack"
-      ? []
-      : searchedSharedAccounts.filter((a: any) => a.product === activeTab);
+    : sharedCategoryNames.includes(activeTab)
+      ? searchedSharedAccounts.filter((a: any) => a.product === activeTab)
+      : [];
 
-  const showGeneral = activeTab === "All" || activeTab === "General Tools";
-  const showNetflixCrack = activeTab === "All" || activeTab === "Netflix Crack";
-  const showShared = activeTab !== "General Tools" && activeTab !== "Today's Reminders" && activeTab !== "Netflix Crack";
+  const filteredGeneral = activeTab === "All"
+    ? searchedGeneralSubs
+    : generalCategoryNames.includes(activeTab)
+      ? searchedGeneralSubs.filter((s: any) => s.product === activeTab)
+      : [];
+
+  const showShared = activeTab === "All" || sharedCategoryNames.includes(activeTab);
+  const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab);
   const showReminders = activeTab === "Today's Reminders";
 
   const handleExportProductCSV = (productName: string, subs: any[]) => {
@@ -302,7 +308,7 @@ export default function Dashboard() {
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
                   <Clock size={16} />
                 </Button>
-                {(sub.product === "Netflix" || sub.product === "Prime Video") && (
+                {sharedCategoryNames.includes(sub.product) && (
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
                     <ArrowRightLeft size={16} />
                   </Button>
@@ -527,9 +533,8 @@ export default function Dashboard() {
             )}
             <div className="grid grid-cols-1 gap-4 sm:gap-6">
               {filteredShared.map((account: any) => {
-                const isFull = (account.product === "Netflix" && account.usedSlots >= 5) || (account.product === "Prime Video" && account.usedSlots >= 6);
-                const isSharedProduct = account.product === "Netflix" || account.product === "Prime Video";
-                const slotBorderClass = isSharedProduct ? (isFull ? "border-red-500" : "border-indigo-500") : "";
+                const isFull = account.usedSlots >= account.totalSlots;
+                const slotBorderClass = isFull ? "border-red-500" : "border-indigo-500";
                 return (
                   <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass}`}>
                     <CardHeader className="border-b border-border py-3 px-3 sm:px-6 bg-muted/30">
@@ -553,21 +558,15 @@ export default function Dashboard() {
                               <Pencil size={14} />
                             </Button>
                           )}
-                          {isSharedProduct ? (
-                            <Badge
-                              className={`font-mono text-xs px-2 py-0.5 border ${
-                                isFull
-                                  ? "bg-red-500/15 text-red-400 border-red-500/40"
-                                  : "bg-indigo-500/15 text-indigo-400 border-indigo-500/40"
-                              }`}
-                            >
-                              {account.usedSlots}/{account.totalSlots} {isFull ? "Full" : "Available"}
-                            </Badge>
-                          ) : (
-                            <Badge variant={account.usedSlots >= account.totalSlots ? "secondary" : "outline"} className="font-mono">
-                              {account.usedSlots}/{account.totalSlots}
-                            </Badge>
-                          )}
+                          <Badge
+                            className={`font-mono text-xs px-2 py-0.5 border ${
+                              isFull
+                                ? "bg-red-500/15 text-red-400 border-red-500/40"
+                                : "bg-indigo-500/15 text-indigo-400 border-indigo-500/40"
+                            }`}
+                          >
+                            {account.usedSlots}/{account.totalSlots} {isFull ? "Full" : "Available"}
+                          </Badge>
                         </div>
                       </div>
                     </CardHeader>
@@ -587,33 +586,19 @@ export default function Dashboard() {
           </div>
         )}
 
-        {showNetflixCrack && netflixCrackSubs.length > 0 && (
+        {showGeneral && filteredGeneral.length > 0 && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">Netflix Crack</h2>
-              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("Netflix-Crack", netflixCrackSubs)}>
+              <h2 className="text-base sm:text-lg font-bold text-foreground">
+                {activeTab === "All" ? "Individual Subscriptions" : `${activeTab}`}
+              </h2>
+              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV(activeTab === "All" ? "Individual" : activeTab, filteredGeneral)}>
                 <Download size={14} /> Export CSV
               </Button>
             </div>
             <Card className="overflow-hidden">
               <div className="divide-y divide-border">
-                {netflixCrackSubs.map((sub: any) => renderProfileRow(sub, activeTab === "All"))}
-              </div>
-            </Card>
-          </div>
-        )}
-
-        {showGeneral && nonCrackGeneralSubs.length > 0 && (
-          <div className="space-y-4">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-              <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab === "General Tools" ? "General Tools" : "General Tools / Individual"}</h2>
-              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV("General-Tools", nonCrackGeneralSubs)}>
-                <Download size={14} /> Export CSV
-              </Button>
-            </div>
-            <Card className="overflow-hidden">
-              <div className="divide-y divide-border">
-                {nonCrackGeneralSubs.map((sub: any) => renderProfileRow(sub, true))}
+                {filteredGeneral.map((sub: any) => renderProfileRow(sub, true))}
               </div>
             </Card>
           </div>
