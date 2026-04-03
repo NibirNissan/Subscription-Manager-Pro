@@ -320,11 +320,6 @@ export default function Finance() {
     finally { setIntegrityLoading(false); }
   };
 
-  // Run on mount and whenever finance records are refetched
-  useEffect(() => {
-    fetchIntegrityCheck();
-  }, [data, user]);
-
   const fetchPartners = async () => {
     setPartnersLoading(true);
     try {
@@ -495,6 +490,12 @@ export default function Finance() {
   const { data, isLoading } = useGetFinanceRecords({
     query: { enabled: !!user && user.role === "admin", queryKey: getGetFinanceRecordsQueryKey() }
   });
+
+  // Run whenever finance data refreshes — data is declared above, so no temporal dead zone
+  useEffect(() => {
+    fetchIntegrityCheck();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, user]);
 
   const createExpenseMutation = useCreateExpense();
   const deleteExpenseMutation = useDeleteExpense();
