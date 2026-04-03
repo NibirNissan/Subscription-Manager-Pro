@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -52,6 +52,7 @@ function exportCSV(records: any[], filename: string) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const isTrial = (user as any)?.planStatus === "trial" && !(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { data: categories = [] } = useCategories();
@@ -307,6 +308,14 @@ export default function Dashboard() {
   const showReminders = activeTab === "Today's Reminders";
 
   const handleExportProductCSV = (productName: string, subs: any[]) => {
+    if (isTrial) {
+      toast({
+        title: "Premium Feature",
+        description: "Exporting data is a Premium Feature. Please upgrade to a paid plan to download your subscription CSV.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (!subs.length) return;
     const rows = subs.map((s: any) => ({
       Product: s.product,
@@ -714,11 +723,18 @@ export default function Dashboard() {
             {activeTab !== "All" && (
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-foreground">{activeTab} Accounts</h2>
-                <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => {
-                  const allProfilesForProduct = filteredShared.flatMap((a: any) => a.profiles);
-                  handleExportProductCSV(activeTab, allProfilesForProduct);
-                }}>
-                  <Download size={14} /> Export {activeTab} CSV
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="gap-2 w-full sm:w-auto"
+                  title={isTrial ? "Upgrade to export CSV" : undefined}
+                  onClick={() => {
+                    const allProfilesForProduct = filteredShared.flatMap((a: any) => a.profiles);
+                    handleExportProductCSV(activeTab, allProfilesForProduct);
+                  }}
+                >
+                  {isTrial ? <Lock size={13} className="text-amber-400" /> : <Download size={14} />}
+                  Export {activeTab} CSV
                 </Button>
               </div>
             )}
@@ -802,8 +818,15 @@ export default function Dashboard() {
                   ({Math.min(generalPage * GENERAL_PAGE_SIZE, filteredGeneral.length)} of {filteredGeneral.length})
                 </span>
               </h2>
-              <Button variant="outline" size="sm" className="gap-2 w-full sm:w-auto" onClick={() => handleExportProductCSV(activeTab === "All" ? "Individual" : activeTab, filteredGeneral)}>
-                <Download size={14} /> Export CSV
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2 w-full sm:w-auto"
+                title={isTrial ? "Upgrade to export CSV" : undefined}
+                onClick={() => handleExportProductCSV(activeTab === "All" ? "Individual" : activeTab, filteredGeneral)}
+              >
+                {isTrial ? <Lock size={13} className="text-amber-400" /> : <Download size={14} />}
+                Export CSV
               </Button>
             </div>
             <Card className="overflow-hidden">

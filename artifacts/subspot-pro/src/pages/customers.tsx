@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck } from "lucide-react";
+import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -50,6 +50,7 @@ function exportCSV(records: any[], filename: string) {
 
 export default function Customers() {
   const { user, isLoading: isAuthLoading } = useAuth();
+  const isTrial = (user as any)?.planStatus === "trial" && !(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -142,6 +143,14 @@ export default function Customers() {
   };
 
   const handleExportCSV = () => {
+    if (isTrial) {
+      toast({
+        title: "Premium Feature",
+        description: "Exporting data is a Premium Feature. Please upgrade to a paid plan to download your customer CSV.",
+        variant: "destructive",
+      });
+      return;
+    }
     if (!filteredCustomers.length) return;
     const rows = filteredCustomers.map((c: any) => ({
       Name: c.name,
@@ -176,8 +185,15 @@ export default function Customers() {
             <p className="text-muted-foreground mt-1 text-sm sm:text-base">All customers with purchase history.</p>
           </div>
           <div className="flex gap-2 w-full sm:w-auto">
-            <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleExportCSV} disabled={!filteredCustomers.length}>
-              <Download size={16} /> Export CSV
+            <Button
+              variant="outline"
+              className="gap-2 flex-1 sm:flex-none"
+              onClick={handleExportCSV}
+              disabled={!isTrial && !filteredCustomers.length}
+              title={isTrial ? "Upgrade to export CSV" : undefined}
+            >
+              {isTrial ? <Lock size={14} className="text-amber-400" /> : <Download size={16} />}
+              Export CSV
             </Button>
             <Button onClick={handleCopyNumbers} className="gap-2 shadow-sm flex-1 sm:flex-none" disabled={!filteredCustomers.length}>
               <Copy size={16} /> Copy All
