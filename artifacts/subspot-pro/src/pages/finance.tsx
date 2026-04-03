@@ -1421,7 +1421,7 @@ export default function Finance() {
               <Input placeholder="e.g. Rahim Hossain" value={partnerName} onChange={e => setPartnerName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label>Phone / Contact Number</Label>
+              <Label>WhatsApp / Contact Number</Label>
               <Input placeholder="e.g. 01XXXXXXXXX" value={partnerContact} onChange={e => setPartnerContact(e.target.value)} />
             </div>
             <div className="space-y-3">

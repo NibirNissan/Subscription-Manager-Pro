@@ -174,18 +174,32 @@ export default function Dashboard() {
     return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
   };
 
-  const buildSmsLink = (phone: string, message: string): string => {
-    const clean = phone.replace(/\s+/g, "");
-    return `sms:${clean}?body=${encodeURIComponent(message)}`;
+  const formatWaNumber = (phone: string): string => {
+    let clean = phone.replace(/\s+/g, "").replace(/^\+/, "");
+    if (clean.startsWith("0")) clean = "880" + clean.slice(1);
+    return clean;
   };
 
-  const getReminderMessage = (sub: any): string => {
+  const openWhatsApp = (phone: string, message: string) => {
+    const number = formatWaNumber(phone);
+    window.location.href = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+  };
+
+  const handleWhatsApp = (sub: any) => {
+    openWhatsApp(sub.whatsappNumber, `Hi ${sub.customerName}, your subscription is expiring soon. Please renew to continue enjoying the service.`);
+  };
+
+  const handleReminderWhatsApp = (sub: any) => {
     const daysLeft = sub.daysLeft;
-    if (daysLeft <= 0)
-      return `Hi ${sub.customerName}, your ${sub.product} subscription has expired ${Math.abs(daysLeft)} day(s) ago. Please renew to avoid interruption. Thanks, The Subspot.`;
-    if (daysLeft === 0)
-      return `Hi ${sub.customerName}, your ${sub.product} subscription expires today. Please renew to avoid interruption. Thanks, The Subspot.`;
-    return `Hi ${sub.customerName}, your ${sub.product} subscription expires in ${daysLeft} day(s). Please renew to avoid interruption. Thanks, The Subspot.`;
+    let msg: string;
+    if (daysLeft <= 0) {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription has expired ${Math.abs(daysLeft)} day(s) ago. Please renew to avoid interruption. Thanks, The Subspot.`;
+    } else if (daysLeft === 0) {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires today. Please renew to avoid interruption. Thanks, The Subspot.`;
+    } else {
+      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires in ${daysLeft} day(s). Please renew to avoid interruption. Thanks, The Subspot.`;
+    }
+    openWhatsApp(sub.whatsappNumber, msg);
   };
 
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];
@@ -297,7 +311,7 @@ export default function Dashboard() {
     const rows = subs.map((s: any) => ({
       Product: s.product,
       Customer: s.customerName,
-      Phone: s.whatsappNumber,
+      WhatsApp: s.whatsappNumber,
       Gmail: s.gmail || "",
       Profile: s.profileName || "",
       Device: s.deviceName || "",
@@ -381,11 +395,9 @@ export default function Dashboard() {
               onStatusChange={handleFollowUpStatusChange}
             />
             {sub.whatsappNumber && (
-              <a href={`tel:${sub.whatsappNumber.replace(/\s+/g, "")}`} title="Call / Message">
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10">
-                  <MessageCircle size={16} />
-                </Button>
-              </a>
+              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
+                <MessageCircle size={16} />
+              </Button>
             )}
             {user.role === "admin" && (
               <>
@@ -653,14 +665,13 @@ export default function Dashboard() {
                             onStatusChange={handleFollowUpStatusChange}
                           />
                           {sub.whatsappNumber && (
-                            <a href={buildSmsLink(sub.whatsappNumber, getReminderMessage(sub))}>
-                              <Button
-                                size="sm"
-                                className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
-                              >
-                                <MessageCircle size={14} /> Send Reminder
-                              </Button>
-                            </a>
+                            <Button
+                              size="sm"
+                              className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
+                              onClick={() => handleReminderWhatsApp(sub)}
+                            >
+                              <MessageCircle size={14} /> Send Reminder
+                            </Button>
                           )}
                           {user.role === "admin" && (
                             <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
