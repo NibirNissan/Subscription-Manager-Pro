@@ -74,6 +74,7 @@ export default function Dashboard() {
   const [renewalCollapsed, setRenewalCollapsed] = useState(false);
   const [generalPage, setGeneralPage]           = useState(1);
   const [sharedPage, setSharedPage]             = useState(1);
+  const [reminderCategoryTab, setReminderCategoryTab] = useState("All");
 
   const GENERAL_PAGE_SIZE = 20;
   const SHARED_PAGE_SIZE  = 10;
@@ -250,7 +251,32 @@ export default function Dashboard() {
     return allProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 3);
   }, [allProfiles]);
 
-  const reminderSelection = useBulkSelection(todayReminders.map((r: any) => r.id));
+  const HANDLED_STATUSES = new Set(["Messaged", "Will Renew"]);
+
+  const reminderProducts = useMemo(() => {
+    const seen = new Set<string>();
+    const products: string[] = [];
+    for (const r of todayReminders) {
+      const prod = (r.product || "General") as string;
+      if (!seen.has(prod)) { seen.add(prod); products.push(prod); }
+    }
+    return products;
+  }, [todayReminders]);
+
+  const filteredSortedReminders = useMemo(() => {
+    const base = reminderCategoryTab === "All"
+      ? todayReminders
+      : todayReminders.filter((r: any) => r.product === reminderCategoryTab);
+    return [...base].sort((a: any, b: any) => {
+      const aHandled = HANDLED_STATUSES.has(a.followUpStatus || "Pending");
+      const bHandled = HANDLED_STATUSES.has(b.followUpStatus || "Pending");
+      if (aHandled && !bHandled) return 1;
+      if (!aHandled && bHandled) return -1;
+      return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
+    });
+  }, [todayReminders, reminderCategoryTab]);
+
+  const reminderSelection = useBulkSelection(filteredSortedReminders.map((r: any) => r.id));
 
   const tabCounts = useMemo(() => {
     const counts: Record<string, number> = { All: allProfiles.length };
@@ -288,7 +314,11 @@ export default function Dashboard() {
   const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
 
   // Reset pagination when tab or search changes
-  useEffect(() => { setGeneralPage(1); setSharedPage(1); }, [activeTab, searchQuery]);
+  useEffect(() => {
+    setGeneralPage(1);
+    setSharedPage(1);
+    if (activeTab !== "Today's Reminders") setReminderCategoryTab("All");
+  }, [activeTab, searchQuery]);
   const PRODUCT_TABS = ["All", ...categories.map(c => c.name), "Today's Reminders"];
 
   const filteredShared = activeTab === "All"
@@ -601,21 +631,55 @@ export default function Dashboard() {
 
         {showReminders && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
+            {/* Header */}
+            <div className="flex items-center justify-between flex-wrap gap-2">
               <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
                 <Bell size={18} className="text-amber-500" />
                 Today's Reminders
                 <Badge variant="outline" className="ml-1 font-mono">{todayReminders.length}</Badge>
               </h2>
+              <p className="text-xs text-slate-500">Sorted by urgency — longest expired first · Messaged &amp; Will Renew pushed to bottom</p>
             </div>
-            {todayReminders.length === 0 ? (
+
+            {/* Category sub-tabs (only shown when multiple products exist) */}
+            {reminderProducts.length > 1 && (
+              <div className="flex gap-1 overflow-x-auto pb-0.5">
+                {["All", ...reminderProducts].map(prod => {
+                  const count = prod === "All"
+                    ? todayReminders.length
+                    : todayReminders.filter((r: any) => r.product === prod).length;
+                  const isActive = reminderCategoryTab === prod;
+                  return (
+                    <button
+                      key={prod}
+                      onClick={() => setReminderCategoryTab(prod)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium whitespace-nowrap transition-all flex items-center gap-1.5 border ${
+                        isActive
+                          ? "bg-indigo-500/20 border-indigo-500/40 text-indigo-300"
+                          : "bg-slate-800/60 border-slate-700/50 text-slate-400 hover:text-slate-200 hover:bg-slate-700/60"
+                      }`}
+                    >
+                      {prod}
+                      <span className={`text-[10px] font-mono px-1 rounded ${isActive ? "text-indigo-400" : "text-slate-500"}`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {filteredSortedReminders.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground">
-                  No reminders for today — all subscriptions are safe!
+                  {reminderCategoryTab !== "All"
+                    ? `No reminders in "${reminderCategoryTab}".`
+                    : "No reminders for today — all subscriptions are safe!"}
                 </CardContent>
               </Card>
             ) : (
-              <Card className="overflow-hidden">
+              <Card className="overflow-hidden border-slate-800">
+                {/* Select-all toolbar */}
                 <div className="px-4 sm:px-6 py-2.5 border-b border-border bg-muted/20 flex items-center gap-3">
                   <Checkbox
                     checked={reminderSelection.allSelected}
@@ -624,76 +688,107 @@ export default function Dashboard() {
                     {...(reminderSelection.someSelected ? { "data-state": "indeterminate" } : {})}
                   />
                   <span className="text-xs text-muted-foreground">
-                    {reminderSelection.hasSelection ? `${reminderSelection.count} of ${todayReminders.length} selected` : `${todayReminders.length} reminder(s)`}
+                    {reminderSelection.hasSelection
+                      ? `${reminderSelection.count} of ${filteredSortedReminders.length} selected`
+                      : `${filteredSortedReminders.length} reminder(s)`}
                   </span>
                 </div>
+
                 <div className="divide-y divide-border">
-                  {todayReminders.map((sub: any) => {
+                  {filteredSortedReminders.map((sub: any) => {
                     const reminderStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
-                    const reminderRowClass = STATUS_CONFIG[reminderStatus]?.rowClass || "";
+                    const isHandled = HANDLED_STATUSES.has(reminderStatus);
                     const isReminderSelected = reminderSelection.isSelected(sub.id);
+
+                    // Row base background
+                    let rowBg = sub.daysLeft <= 0 ? "bg-red-500/5" : "bg-amber-500/5";
+                    if (isReminderSelected) rowBg = "bg-blue-900/20";
+                    if (isHandled && !isReminderSelected) rowBg = "bg-slate-800/30";
+
+                    const handledDim = isHandled && !isReminderSelected ? "opacity-60" : "";
+
+                    // Left border accent
+                    let leftBorder = "";
+                    if (!isReminderSelected) {
+                      if (isHandled && reminderStatus === "Messaged") leftBorder = "border-l-2 border-l-blue-500/40";
+                      else if (isHandled && reminderStatus === "Will Renew") leftBorder = "border-l-2 border-l-emerald-500/40";
+                      else if (sub.daysLeft <= 0) leftBorder = "border-l-2 border-l-red-500/60";
+                    }
+
                     return (
-                    <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 ${isReminderSelected ? 'bg-blue-900/20' : sub.daysLeft <= 0 ? 'bg-red-500/5' : 'bg-amber-500/5'} ${isReminderSelected ? '' : reminderRowClass}`}>
-                      <div className="flex flex-col lg:flex-row justify-between gap-4">
-                        <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
-                          <div className="flex items-start gap-3 min-w-0 w-44 shrink-0">
-                            <Checkbox
-                              checked={isReminderSelected}
-                              onCheckedChange={() => reminderSelection.toggle(sub.id)}
-                              aria-label={`Select ${sub.customerName}`}
-                              className="mt-1 shrink-0"
-                            />
-                            <div className="min-w-0">
-                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
-                              <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
-                              <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
-                              <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
+                      <div key={`reminder-${sub.id}`} className={`px-4 sm:px-6 py-4 transition-all ${rowBg} ${leftBorder}`}>
+                        <div className={`flex flex-col lg:flex-row justify-between gap-4 ${handledDim}`}>
+                          <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
+                            {/* Customer */}
+                            <div className="flex items-start gap-3 min-w-0 w-44 shrink-0">
+                              <Checkbox
+                                checked={isReminderSelected}
+                                onCheckedChange={() => reminderSelection.toggle(sub.id)}
+                                aria-label={`Select ${sub.customerName}`}
+                                className="mt-1 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
+                                <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+                                <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+                                <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
+                              </div>
+                            </div>
+
+                            {/* Product */}
+                            <div className="min-w-0 w-28 shrink-0">
+                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Product</p>
+                              <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
+                            </div>
+
+                            {/* Expiry Status */}
+                            <div className="min-w-0 w-28 shrink-0">
+                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Status</p>
+                              {getDaysLeftBadge(sub.daysLeft)}
+                            </div>
+
+                            {/* Expiry Date */}
+                            <div className="min-w-0 w-32 shrink-0">
+                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Date</p>
+                              <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
+                            </div>
+
+                            {/* Device */}
+                            <div className="min-w-0 w-28 shrink-0">
+                              <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Device</p>
+                              <p className="text-xs text-muted-foreground truncate">{sub.deviceName || "—"}</p>
                             </div>
                           </div>
-                          <div className="min-w-0 w-28 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Product</p>
-                            <Badge variant="secondary" className="text-xs">{sub.product}</Badge>
+
+                          <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
+                            <FollowUpDropdown
+                              subscriptionId={sub.id}
+                              currentStatus={reminderStatus}
+                              onStatusChange={handleFollowUpStatusChange}
+                            />
+                            {sub.whatsappNumber && (
+                              <Button
+                                size="sm"
+                                className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
+                                onClick={() => handleReminderWhatsApp(sub)}
+                              >
+                                <MessageCircle size={14} /> Send Reminder
+                              </Button>
+                            )}
+                            {user.role === "admin" && (
+                              <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
+                                <RefreshCw size={14} /> Renew
+                              </Button>
+                            )}
                           </div>
-                          <div className="min-w-0 w-28 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Status</p>
-                            {getDaysLeftBadge(sub.daysLeft)}
-                          </div>
-                          <div className="min-w-0 w-32 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Expiry Date</p>
-                            <p className="text-sm font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-                          </div>
-                          <div className="min-w-0 w-28 shrink-0">
-                            <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Device</p>
-                            <p className="text-xs text-muted-foreground truncate">{sub.deviceName || "—"}</p>
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2 shrink-0 flex-wrap justify-end">
-                          <FollowUpDropdown
-                            subscriptionId={sub.id}
-                            currentStatus={reminderStatus}
-                            onStatusChange={handleFollowUpStatusChange}
-                          />
-                          {sub.whatsappNumber && (
-                            <Button
-                              size="sm"
-                              className="gap-2 bg-emerald-600/80 hover:bg-emerald-600 text-white border-emerald-500/30"
-                              onClick={() => handleReminderWhatsApp(sub)}
-                            >
-                              <MessageCircle size={14} /> Send Reminder
-                            </Button>
-                          )}
-                          {user.role === "admin" && (
-                            <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
-                              <RefreshCw size={14} /> Renew
-                            </Button>
-                          )}
                         </div>
                       </div>
-                    </div>
-                  )})}
+                    );
+                  })}
                 </div>
               </Card>
             )}
+
             {reminderSelection.hasSelection && (
               <BulkActionBar
                 count={reminderSelection.count}
