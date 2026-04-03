@@ -108,7 +108,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             name="whatsappNumber"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>WhatsApp Number</FormLabel>
+                <FormLabel>Phone / Contact Number</FormLabel>
                 <FormControl>
                   <Input {...field} />
                 </FormControl>

@@ -145,7 +145,7 @@ export default function Customers() {
     if (!filteredCustomers.length) return;
     const rows = filteredCustomers.map((c: any) => ({
       Name: c.name,
-      "WhatsApp Number": c.whatsappNumber,
+      "Phone Number": c.whatsappNumber,
       "First Seen": format(new Date(c.firstSeen), "yyyy-MM-dd"),
       "Last Seen": format(new Date(c.lastSeen), "yyyy-MM-dd"),
       Status: c.status,
@@ -206,7 +206,7 @@ export default function Customers() {
                       />
                     </TableHead>
                     <TableHead className="whitespace-nowrap">Name</TableHead>
-                    <TableHead className="whitespace-nowrap">WhatsApp</TableHead>
+                    <TableHead className="whitespace-nowrap">Phone</TableHead>
                     <TableHead className="whitespace-nowrap hidden sm:table-cell">Purchases</TableHead>
                     <TableHead className="whitespace-nowrap hidden md:table-cell">Last Product</TableHead>
                     <TableHead className="whitespace-nowrap hidden lg:table-cell">First Seen</TableHead>
@@ -250,12 +250,11 @@ export default function Customers() {
                           <TableCell>{getStatusBadge(customer.status)}</TableCell>
                           <TableCell className="text-right pr-4 sm:pr-6">
                             <div className="flex items-center justify-end gap-1">
-                              <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => {
-                                const clean = (customer.whatsappNumber || "").replace(/\s+/g, "").replace(/^\+/, "");
-                                window.open(`https://web.whatsapp.com/send?phone=${clean}`, "SubspotMessengerTab");
-                              }}>
-                                <MessageCircle size={14} />
-                              </Button>
+                                <a href={`tel:${(customer.whatsappNumber || "").replace(/\s+/g, "")}`} title="Call / Message">
+                                <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10">
+                                  <MessageCircle size={14} />
+                                </Button>
+                              </a>
                               <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
                                 <Trash2 size={14} />
                               </Button>

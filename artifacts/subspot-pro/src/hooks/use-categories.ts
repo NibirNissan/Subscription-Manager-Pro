@@ -4,7 +4,7 @@ import { getAuthToken } from "@/lib/auth";
 export type CategoryType = "shared" | "individual" | "direct";
 
 export const ALL_FIELDS = [
-  { key: "phone", label: "WhatsApp / Phone Number" },
+  { key: "phone", label: "Phone Number" },
   { key: "email", label: "Account Email" },
   { key: "password", label: "Account Password" },
   { key: "profileName", label: "Profile Name / User ID" },

@@ -198,7 +198,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             name="whatsappNumber"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>WhatsApp Number</FormLabel>
+                <FormLabel>Phone / Contact Number</FormLabel>
                 <FormControl>
                   <Input placeholder="+8801XXXXXXXXX" {...field} />
                 </FormControl>
