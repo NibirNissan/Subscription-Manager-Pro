@@ -297,6 +297,8 @@ export default function Finance() {
   } | null>(null);
   const [invoiceDownloading, setInvoiceDownloading] = useState(false);
 
+  const [syncLoading, setSyncLoading]               = useState(false);
+
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
   useEffect(() => {
@@ -464,14 +466,40 @@ export default function Finance() {
   };
 
   const handleDeletePartner = async (id: string, name: string) => {
-    if (!window.confirm(`Delete partner "${name}"?`)) return;
+    if (!window.confirm(`Delete partner "${name}"? All their payout records will also be permanently removed.`)) return;
     const token = getAuthToken();
     try {
-      await fetch(`${apiBase}/api/finance/partners/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
-      toast({ title: "Partner deleted" });
+      const res = await fetch(`${apiBase}/api/finance/partners/${id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } });
+      const json = res.ok ? await res.json() : null;
+      const removed = json?.payoutRecordsRemoved ?? 0;
+      toast({
+        title: "Partner deleted",
+        description: removed > 0 ? `${removed} payout record${removed > 1 ? "s" : ""} also removed — balances are now accurate.` : "No orphaned payout records found.",
+      });
       fetchPartners();
+      fetchPayoutsSummary();
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
     } catch { toast({ title: "Failed to delete partner", variant: "destructive" }); }
+  };
+
+  const handleSyncBalances = async () => {
+    setSyncLoading(true);
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/sync-balances`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
+      const json = await res.json();
+      const { removedCount, newBalance, activePartners } = json;
+      toast({
+        title: removedCount > 0 ? `Sync complete — ${removedCount} ghost record${removedCount > 1 ? "s" : ""} removed` : "Balances are already in sync",
+        description: `${activePartners} active partner${activePartners !== 1 ? "s" : ""} · Total Balance Due: ৳${newBalance.toFixed(2)}`,
+      });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+      fetchPayoutsSummary();
+    } catch {
+      toast({ title: "Sync failed", variant: "destructive" });
+    } finally {
+      setSyncLoading(false);
+    }
   };
 
   const handleViewReport = async (id: string) => {
@@ -832,7 +860,20 @@ export default function Finance() {
                   <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "All-time earned − paid · Click to view & record payments" : "Available on Monthly Starter and above"}</p>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium shrink-0">
+              <div className="flex items-center gap-2 shrink-0">
+                {isPro && (
+                  <button
+                    onClick={(e) => { e.stopPropagation(); handleSyncBalances(); }}
+                    disabled={syncLoading}
+                    title="Sync Balances — remove ghost records & recalculate"
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-50"
+                    style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}
+                  >
+                    <RefreshCcw size={11} className={syncLoading ? "animate-spin" : ""} />
+                    {syncLoading ? "Syncing…" : "Sync"}
+                  </button>
+                )}
+                <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium">
                 {isPro ? (
                   <>
                     <Users size={13} />
@@ -846,6 +887,7 @@ export default function Finance() {
                     <Zap size={11} /> Upgrade
                   </span>
                 )}
+                </div>
               </div>
             </CardContent>
           </Card>

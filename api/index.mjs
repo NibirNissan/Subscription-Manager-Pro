@@ -96309,6 +96309,7 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
     Partner.find().sort({ createdAt: 1 }),
     PartnerPayment.find().sort({ date: 1 })
   ]);
+  const activePartnerIds = new Set(partners.map((p) => String(p._id)));
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   let monthlyRevenue = 0;
@@ -96386,8 +96387,9 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
       }
     }
   }
-  const partnerPaidThisMonth = allPayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
-  const partnerPaidAllTime = allPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const activePayments = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId)));
+  const partnerPaidThisMonth = activePayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
+  const partnerPaidAllTime = activePayments.reduce((sum, p) => sum + (p.amount || 0), 0);
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
   const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
   res.json({
@@ -96700,6 +96702,7 @@ router4.put("/finance/partners/:id", requireAuth, requireAdmin, async (req, res)
 router4.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;
   const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
   const { id } = req.params;
   if (!import_mongoose7.default.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
@@ -96710,7 +96713,45 @@ router4.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, r
     res.status(404).json({ error: "Partner not found" });
     return;
   }
-  res.json({ message: "Partner deleted" });
+  const { deletedCount } = await PartnerPayment.deleteMany({ partnerId: new import_mongoose7.default.Types.ObjectId(id) });
+  res.json({ message: "Partner deleted", payoutRecordsRemoved: deletedCount ?? 0 });
+});
+router4.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const FinanceRecord = getFinanceRecordModel(db);
+  const [partners, allPayments, records] = await Promise.all([
+    Partner.find(),
+    PartnerPayment.find(),
+    FinanceRecord.find({ isDeleted: { $ne: true } })
+  ]);
+  const activePartnerIds = new Set(partners.map((p) => String(p._id)));
+  const orphanedIds = allPayments.filter((p) => !activePartnerIds.has(String(p.partnerId))).map((p) => p._id);
+  let removedCount = 0;
+  if (orphanedIds.length > 0) {
+    const result = await PartnerPayment.deleteMany({ _id: { $in: orphanedIds } });
+    removedCount = result.deletedCount ?? 0;
+  }
+  const activePayments = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId)));
+  let totalEarned = 0;
+  for (const record of records) {
+    const product = record.product || "Netflix";
+    for (const partner of partners) {
+      const shares = partner.productShares;
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) totalEarned += record.price * pct / 100;
+    }
+  }
+  const totalPaid = activePayments.reduce((sum, p) => sum + (p.amount || 0), 0);
+  const newBalance = Math.max(0, totalEarned - totalPaid);
+  res.json({
+    removedCount,
+    totalEarned: parseFloat(totalEarned.toFixed(2)),
+    totalPaid: parseFloat(totalPaid.toFixed(2)),
+    newBalance: parseFloat(newBalance.toFixed(2)),
+    activePartners: partners.length
+  });
 });
 router4.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;

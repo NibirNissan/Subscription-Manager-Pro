@@ -28,6 +28,10 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     PartnerPayment.find().sort({ date: 1 }),
   ]);
 
+  // Build a set of active partner IDs so payouts for deleted partners
+  // are excluded from the balance calculation — prevents ghost balances
+  const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
+
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
@@ -120,17 +124,21 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     }
   }
 
-  const partnerPaidThisMonth = allPayments
+  // Only count payouts to currently active partners — prevents ghost balances
+  // from deleted partners from skewing the balance calculation
+  const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
+
+  const partnerPaidThisMonth = activePayments
     .filter((p: any) => new Date(p.date) >= startOfMonth)
     .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
 
-  const partnerPaidAllTime = allPayments
+  const partnerPaidAllTime = activePayments
     .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
 
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
 
-  // All-time balance: total earned across all records minus total paid to partners
-  // This is the canonical "Partner Balance Due" — matches the Partners ledger tab exactly
+  // All-time balance: earned by active partners minus paid to active partners only.
+  // This matches the Partners ledger tab's totalDue exactly.
   const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
 
   res.json({
@@ -458,11 +466,68 @@ router.put("/finance/partners/:id", requireAuth, requireAdmin, async (req, res):
 router.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid id" }); return; }
   const partner = await Partner.findByIdAndDelete(id);
   if (!partner) { res.status(404).json({ error: "Partner not found" }); return; }
-  res.json({ message: "Partner deleted" });
+
+  // Cascade: wipe all payout records for this partner so no ghost balances remain
+  const { deletedCount } = await PartnerPayment.deleteMany({ partnerId: new mongoose.Types.ObjectId(id) });
+
+  res.json({ message: "Partner deleted", payoutRecordsRemoved: deletedCount ?? 0 });
+});
+
+// Sync Balances: purge orphaned payout records (whose partner no longer exists)
+// and return updated balance stats so the UI can refresh immediately.
+router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
+  const FinanceRecord = getFinanceRecordModel(db);
+
+  const [partners, allPayments, records] = await Promise.all([
+    Partner.find(),
+    PartnerPayment.find(),
+    FinanceRecord.find({ isDeleted: { $ne: true } }),
+  ]);
+
+  const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
+
+  // Find orphaned payments (partnerId references a deleted partner)
+  const orphanedIds = allPayments
+    .filter((p: any) => !activePartnerIds.has(String(p.partnerId)))
+    .map((p: any) => p._id);
+
+  let removedCount = 0;
+  if (orphanedIds.length > 0) {
+    const result = await PartnerPayment.deleteMany({ _id: { $in: orphanedIds } });
+    removedCount = result.deletedCount ?? 0;
+  }
+
+  // Recalculate global balance using only active partners
+  const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
+
+  let totalEarned = 0;
+  for (const record of records) {
+    const product = (record as any).product || "Netflix";
+    for (const partner of partners) {
+      const shares = (partner as any).productShares as Map<string, number>;
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) totalEarned += ((record as any).price * pct) / 100;
+    }
+  }
+
+  const totalPaid = activePayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
+  const newBalance = Math.max(0, totalEarned - totalPaid);
+
+  res.json({
+    removedCount,
+    totalEarned: parseFloat(totalEarned.toFixed(2)),
+    totalPaid: parseFloat(totalPaid.toFixed(2)),
+    newBalance: parseFloat(newBalance.toFixed(2)),
+    activePartners: partners.length,
+  });
 });
 
 router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req, res): Promise<void> => {
