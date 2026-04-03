@@ -56,6 +56,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         logoUrl: "",
         phone: "",
         isSuperAdmin: false,
+        permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],
       },
       token,
       message: "Login successful",
@@ -274,6 +275,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       logoUrl: "",
       phone: "",
       isSuperAdmin: false,
+      permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],
     });
   }
 });

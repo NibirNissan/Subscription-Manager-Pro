@@ -4,6 +4,8 @@ import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
+const VALID_PERMISSIONS = ["finance", "customers", "pricing", "shop", "settings"];
+
 router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.id;
   const employees = await Employee.find({ sellerId }).sort({ createdAt: -1 });
@@ -12,6 +14,7 @@ router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<vo
       id: e._id,
       username: e.username,
       displayName: e.displayName,
+      permissions: Array.isArray(e.permissions) ? e.permissions : [],
       createdAt: e.createdAt.toISOString(),
     }))
   );
@@ -19,7 +22,7 @@ router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<vo
 
 router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.id;
-  const { username, password, displayName } = req.body;
+  const { username, password, displayName, permissions } = req.body;
 
   if (!username || !password || !displayName) {
     res.status(400).json({ error: "username, password, and displayName are required" });
@@ -32,12 +35,45 @@ router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<v
     return;
   }
 
-  const employee = await Employee.create({ username, password, displayName, sellerId });
+  const sanitizedPerms = Array.isArray(permissions)
+    ? permissions.filter((p: string) => VALID_PERMISSIONS.includes(p))
+    : [];
+
+  const employee = await Employee.create({ username, password, displayName, sellerId, permissions: sanitizedPerms });
   res.status(201).json({
     id: employee._id,
     username: (employee as any).username,
     displayName: (employee as any).displayName,
+    permissions: (employee as any).permissions || [],
     createdAt: (employee as any).createdAt.toISOString(),
+  });
+});
+
+router.patch("/employees/:id/permissions", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const sellerId = (req as any).currentUser.id;
+  const { id } = req.params;
+  const { permissions } = req.body;
+
+  if (!Array.isArray(permissions)) {
+    res.status(400).json({ error: "permissions must be an array" });
+    return;
+  }
+
+  const employee = await Employee.findOne({ _id: id, sellerId });
+  if (!employee) {
+    res.status(404).json({ error: "Employee not found" });
+    return;
+  }
+
+  const sanitized = permissions.filter((p: string) => VALID_PERMISSIONS.includes(p));
+  const updated = await Employee.findByIdAndUpdate(id, { $set: { permissions: sanitized } }, { new: true });
+
+  res.json({
+    id: (updated as any)._id,
+    username: (updated as any).username,
+    displayName: (updated as any).displayName,
+    permissions: (updated as any).permissions || [],
+    createdAt: (updated as any).createdAt.toISOString(),
   });
 });
 

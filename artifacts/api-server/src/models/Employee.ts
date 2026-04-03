@@ -5,6 +5,7 @@ const employeeSchema = new mongoose.Schema({
   password: { type: String, required: true },
   displayName: { type: String, required: true },
   sellerId: { type: mongoose.Schema.Types.ObjectId, required: true, ref: "Seller" },
+  permissions: { type: [String], default: [] },
   createdAt: { type: Date, default: Date.now },
 });
 
