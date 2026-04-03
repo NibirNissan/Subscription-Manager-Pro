@@ -340,11 +340,11 @@ export function Layout({ children }: LayoutProps) {
           </div>
           <Link href="/pricing" onClick={() => setUpgradeModalOpen(false)}>
             <Button className="w-full bg-indigo-600 hover:bg-indigo-700 text-white gap-2 font-semibold">
-              <Zap size={14} /> View Pricing & Upgrade
+              <Zap size={14} /> View Plans & Upgrade
             </Button>
           </Link>
           <p className="text-center text-xs text-slate-600">
-            Plans start from ৳500/month · Instant activation
+            Plans from ৳500/mo · bKash & Nagad accepted
           </p>
         </div>
       </DialogContent>

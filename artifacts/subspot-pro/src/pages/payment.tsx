@@ -1,23 +1,17 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useAuth, getAuthToken } from "@/lib/auth";
+import { useAuth, getAuthToken, clearAuthToken } from "@/lib/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import {
   CheckCircle2, Clock, Copy, Check, Loader2, AlertTriangle,
   ArrowLeft, Send, RefreshCw, LogOut, Smartphone, Zap, Star, Crown, Rocket,
+  RotateCcw,
 } from "lucide-react";
-import { clearAuthToken } from "@/lib/auth";
-
-// ── Configure your payment numbers here ──────────────────────────────────────
-const BKASH_NUMBER = "01XXXXXXXXX";
-const NAGAD_NUMBER = "01XXXXXXXXX";
-// ─────────────────────────────────────────────────────────────────────────────
 
 const API_BASE = () => import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -27,7 +21,7 @@ async function apiFetch(path: string, opts?: RequestInit) {
     ...opts,
     headers: {
       "Content-Type": "application/json",
-      Authorization: `Bearer ${token}`,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(opts?.headers || {}),
     },
   });
@@ -71,7 +65,11 @@ function CopyButton({ value }: { value: string }) {
       type="button"
       onClick={() => { navigator.clipboard.writeText(value); setCopied(true); setTimeout(() => setCopied(false), 2000); }}
       className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all"
-      style={{ background: copied ? "rgba(16,185,129,0.15)" : "rgba(255,255,255,0.07)", color: copied ? "#34d399" : "#94a3b8", border: `1px solid ${copied ? "rgba(16,185,129,0.3)" : "rgba(255,255,255,0.1)"}` }}
+      style={{
+        background: copied ? "rgba(16,185,129,0.15)" : "rgba(255,255,255,0.07)",
+        color: copied ? "#34d399" : "#94a3b8",
+        border: `1px solid ${copied ? "rgba(16,185,129,0.3)" : "rgba(255,255,255,0.1)"}`,
+      }}
     >
       {copied ? <><Check size={12} /> Copied!</> : <><Copy size={12} /> Copy</>}
     </button>
@@ -93,15 +91,26 @@ export default function Payment() {
   const [localPending, setLocalPending] = useState(false);
   const [localSubmittedAt, setLocalSubmittedAt] = useState<string | null>(null);
   const [localPlan, setLocalPlan] = useState(planFromUrl);
+  const [showResubmitForm, setShowResubmitForm] = useState(false);
 
   const paymentStatus = (user as any)?.paymentStatus ?? "none";
   const paymentDenialReason = (user as any)?.paymentDenialReason ?? "";
   const isSuperAdmin = (user as any)?.isSuperAdmin ?? false;
 
   const isPendingState = paymentStatus === "pending" || localPending;
-  const isDeniedState = paymentStatus === "denied" && !localPending;
+  const isDeniedState = paymentStatus === "denied" && !localPending && !showResubmitForm;
 
-  const { data: paymentData, isLoading: paymentLoading } = useQuery({
+  // Fetch dynamic payment numbers from backend
+  const { data: paymentNumbers, isLoading: numbersLoading } = useQuery({
+    queryKey: ["payment-numbers"],
+    queryFn: () => apiFetch("/api/settings/payment-numbers"),
+    staleTime: 60000,
+  });
+
+  const bkashNumber = paymentNumbers?.bkashNumber || "";
+  const nagadNumber = paymentNumbers?.nagadNumber || "";
+
+  const { data: paymentData } = useQuery({
     queryKey: ["payment-status"],
     queryFn: () => apiFetch("/api/payment/status"),
     enabled: !!user && (isPendingState || isDeniedState),
@@ -115,6 +124,7 @@ export default function Payment() {
       setLocalPending(true);
       setLocalSubmittedAt(data.submittedAt);
       setLocalPlan(planFromUrl);
+      setShowResubmitForm(false);
       qc.invalidateQueries({ queryKey: ["payment-status"] });
       qc.invalidateQueries({ queryKey: ["me"] });
     },
@@ -133,6 +143,13 @@ export default function Payment() {
     window.location.href = "/login";
   }
 
+  function startResubmit() {
+    setSenderNumber("");
+    setTrxId("");
+    setMethod(null);
+    setShowResubmitForm(true);
+  }
+
   if (authLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center" style={{ background: "#080c1a" }}>
@@ -141,20 +158,13 @@ export default function Payment() {
     );
   }
 
-  if (!user) {
-    setLocation("/login");
-    return null;
-  }
-
-  if (isSuperAdmin) {
-    setLocation("/saas-network");
-    return null;
-  }
+  if (!user) { setLocation("/login"); return null; }
+  if (isSuperAdmin) { setLocation("/saas-network"); return null; }
 
   const planKey = localPlan || planFromUrl;
   const planInfo = PLAN_INFO[planKey] || PLAN_INFO.starter;
   const PlanIcon = planInfo.icon;
-  const paymentNumber = method === "bkash" ? BKASH_NUMBER : NAGAD_NUMBER;
+  const paymentNumber = method === "bkash" ? bkashNumber : nagadNumber;
 
   const submittedAtForCountdown = localSubmittedAt || paymentData?.submittedAt || null;
   const displayedPlanType = paymentData?.planType || planKey;
@@ -185,16 +195,20 @@ export default function Payment() {
             </p>
           </div>
 
-          <div className="rounded-2xl p-5 space-y-3" style={{ background: "rgba(14,18,38,0.8)", border: "1px solid rgba(99,102,241,0.2)" }}>
+          <div className="rounded-2xl p-5 space-y-3 text-left" style={{ background: "rgba(14,18,38,0.8)", border: "1px solid rgba(99,102,241,0.2)" }}>
             <div>
               <p className="text-slate-500 text-xs mb-1">Plan requested</p>
               <p className="text-white font-semibold text-sm">{displayedPlanInfo.name}</p>
             </div>
-            {paymentData && (
+            {paymentData && paymentData.status !== "none" && (
               <>
                 <div>
                   <p className="text-slate-500 text-xs mb-1">Payment method</p>
                   <p className="text-white font-semibold text-sm capitalize">{paymentData.method}</p>
+                </div>
+                <div>
+                  <p className="text-slate-500 text-xs mb-1">Sender number</p>
+                  <p className="text-slate-300 text-sm">{paymentData.senderNumber}</p>
                 </div>
                 <div>
                   <p className="text-slate-500 text-xs mb-1">Transaction ID</p>
@@ -252,17 +266,13 @@ export default function Payment() {
             </div>
           )}
 
-          <p className="text-slate-400 text-sm">Please fix the issue and submit a new payment.</p>
+          <p className="text-slate-400 text-sm">Please fix the issue and submit a new payment below.</p>
 
           <Button
-            onClick={() => {
-              apiFetch(`/api/saas/payment-requests`);
-              setLocation(`/payment?plan=${planFromUrl}`);
-              window.location.reload();
-            }}
+            onClick={startResubmit}
             className="w-full gap-2 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold"
           >
-            <Send size={15} /> Re-submit Payment
+            <RotateCcw size={15} /> Submit New Payment
           </Button>
 
           <button onClick={handleLogout} className="flex items-center justify-center gap-2 text-sm text-slate-600 hover:text-red-400 transition-colors w-full">
@@ -286,10 +296,15 @@ export default function Payment() {
           <img src={logoImg} alt="logo" className="w-12 h-12 rounded-2xl mb-4" style={{ boxShadow: "0 0 28px rgba(99,102,241,0.35)" }} />
           <h1 className="text-2xl font-bold text-white">Complete Your Payment</h1>
           <p className="text-slate-500 text-sm mt-1">Send payment via bKash or Nagad to activate your plan</p>
+          {showResubmitForm && (
+            <div className="mt-2 px-3 py-1.5 rounded-full text-xs font-medium" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.25)", color: "#a5b4fc" }}>
+              Re-submitting with a new transaction
+            </div>
+          )}
         </div>
 
         {/* Plan info card */}
-        <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: `rgba(14,18,38,0.85)`, border: `1px solid ${planInfo.color}30` }}>
+        <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "rgba(14,18,38,0.85)", border: `1px solid ${planInfo.color}30` }}>
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${planInfo.color}18` }}>
             <PlanIcon size={18} style={{ color: planInfo.color }} />
           </div>
@@ -297,12 +312,14 @@ export default function Payment() {
             <p className="text-white font-bold text-sm">{planInfo.name}</p>
             <p className="text-slate-400 text-xs">{planInfo.price} <span className="text-slate-600">{planInfo.period}</span></p>
           </div>
-          <button
-            onClick={() => setLocation("/register")}
-            className="ml-auto text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 shrink-0 font-medium"
-          >
-            <ArrowLeft size={10} /> Change plan
-          </button>
+          {!showResubmitForm && (
+            <button
+              onClick={() => setLocation("/pricing")}
+              className="ml-auto text-[11px] text-indigo-400 hover:text-indigo-300 flex items-center gap-1 shrink-0 font-medium"
+            >
+              <ArrowLeft size={10} /> Change plan
+            </button>
+          )}
         </div>
 
         {/* Step 1: Method Selection */}
@@ -373,17 +390,27 @@ export default function Payment() {
                 <Smartphone size={14} style={{ color: method === "bkash" ? "#E2136E" : "#F26522" }} />
                 <p className="text-sm font-semibold text-white">Send Money Instructions</p>
               </div>
-              <p className="text-slate-400 text-xs leading-relaxed">
-                Open your <span className="font-semibold text-white capitalize">{method}</span> app and send <span className="font-semibold" style={{ color: planInfo.color }}>{planInfo.price}</span> to the following number:
-              </p>
-              <div className="flex items-center justify-between p-3 rounded-lg" style={{ background: "rgba(0,0,0,0.3)" }}>
-                <div>
-                  <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-0.5">Send to (Personal)</p>
-                  <p className="font-mono text-lg font-bold text-white">{paymentNumber}</p>
+              {numbersLoading ? (
+                <div className="flex items-center gap-2 text-slate-500 text-xs py-2">
+                  <Loader2 size={12} className="animate-spin" /> Loading payment number…
                 </div>
-                <CopyButton value={paymentNumber} />
-              </div>
-              <p className="text-[11px] text-slate-500">After sending, note the <span className="text-white font-medium">Transaction ID (TrxID)</span> from the confirmation SMS.</p>
+              ) : !paymentNumber ? (
+                <div className="text-amber-400 text-xs py-2">Payment number not configured yet. Please contact support.</div>
+              ) : (
+                <>
+                  <p className="text-slate-400 text-xs leading-relaxed">
+                    Open your <span className="font-semibold text-white capitalize">{method}</span> app and send <span className="font-semibold" style={{ color: planInfo.color }}>{planInfo.price}</span> to the following number:
+                  </p>
+                  <div className="flex items-center justify-between p-3 rounded-lg" style={{ background: "rgba(0,0,0,0.3)" }}>
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase tracking-wide mb-0.5">Send to (Personal)</p>
+                      <p className="font-mono text-lg font-bold text-white">{paymentNumber}</p>
+                    </div>
+                    <CopyButton value={paymentNumber} />
+                  </div>
+                  <p className="text-[11px] text-slate-500">After sending, note the <span className="text-white font-medium">Transaction ID (TrxID)</span> from the confirmation SMS.</p>
+                </>
+              )}
             </div>
           )}
         </div>

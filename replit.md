@@ -174,6 +174,8 @@ IDs: MongoDB ObjectId strings (not numeric)
 
 - Pro nav items: Shop Manager, Employees, AI Support, Feature Requests shown with lock icon for trial/expired users
 - **Manual Payment Workflow**: bKash/Nagad payment submission (`/payment` page), 24h waiting screen with countdown, admin approve/deny in SaaS Network → Pending Payments tab, TrxID uniqueness enforcement, denial reason shown to seller, auto plan activation on approval
+- **Dynamic Payment Numbers**: GlobalSettings model stores bKash/Nagad numbers in MongoDB; `GET /api/settings/payment-numbers` (public) serves them to the payment page; admin updates via SaaS Network → Settings tab; numbers update for sellers instantly
+- **Denied Payment Re-submit**: Denied sellers see reason + "Submit New Payment" button; `showResubmitForm` state shows fresh form without page reload
 - Clicking a locked item opens upgrade modal with feature description and pricing CTA
 - Trial banner shown in sidebar (progress bar, Upgrade Now button) and top header bar
 - `/pricing` page: Starter ৳1,200/mo, Standard ৳900/mo (6-month), Best Value ৳500/mo (12-month), Custom ৳10,000 one-time

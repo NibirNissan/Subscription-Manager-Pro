@@ -200,12 +200,15 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments">("sellers");
+  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments" | "settings">("sellers");
   const [frNotes, setFrNotes] = useState<Record<string, string>>({});
   const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
   const [denyModalOpen, setDenyModalOpen] = useState(false);
   const [denyTargetId, setDenyTargetId] = useState<string | null>(null);
   const [denyReason, setDenyReason] = useState("");
+  const [settingsBkash, setSettingsBkash] = useState("");
+  const [settingsNagad, setSettingsNagad] = useState("");
+  const [settingsSaving, setSettingsSaving] = useState(false);
 
   const { data: sellers = [], isLoading, error } = useQuery<Seller[]>({
     queryKey: ["saas-sellers"],
@@ -258,6 +261,29 @@ export default function SaasNetwork() {
     },
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
+
+  const { data: currentPaymentNumbers } = useQuery<{ bkashNumber: string; nagadNumber: string }>({
+    queryKey: ["saas-payment-numbers"],
+    queryFn: () => apiFetch("/api/saas/settings/payment-numbers"),
+    enabled: activeTab === "settings",
+  });
+
+  async function savePaymentNumbers() {
+    setSettingsSaving(true);
+    try {
+      await apiFetch("/api/saas/settings/payment-numbers", {
+        method: "PATCH",
+        body: JSON.stringify({ bkashNumber: settingsBkash.trim(), nagadNumber: settingsNagad.trim() }),
+      });
+      qc.invalidateQueries({ queryKey: ["payment-numbers"] });
+      qc.invalidateQueries({ queryKey: ["saas-payment-numbers"] });
+      toast({ title: "Payment numbers saved!", description: "Sellers will now see the updated numbers." });
+    } catch (e: any) {
+      toast({ title: "Error saving", description: e.message, variant: "destructive" });
+    } finally {
+      setSettingsSaving(false);
+    }
+  }
 
   const totalSellers = sellers.length;
   const totalEmployees = sellers.reduce((s, x) => s + x.employeeCount, 0);
@@ -463,6 +489,19 @@ export default function SaasNetwork() {
                 {pendingPaymentCount > 9 ? "9+" : pendingPaymentCount}
               </span>
             )}
+          </button>
+          <button
+            onClick={() => {
+              setActiveTab("settings");
+              setSettingsBkash("");
+              setSettingsNagad("");
+            }}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "settings"
+              ? { background: "linear-gradient(135deg, #374151, #1f2937)", color: "#fff", boxShadow: "0 0 20px -4px rgba(55,65,81,0.6)", border: "1px solid rgba(107,114,128,0.4)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <ServerIcon size={14} /> Settings
           </button>
         </div>
 
@@ -816,6 +855,95 @@ export default function SaasNetwork() {
               </Card>
             ))
           )}
+        </div>
+        )}
+
+        {activeTab === "settings" && (
+        <div className="space-y-5 max-w-2xl">
+          <div>
+            <h2 className="text-white font-bold text-lg mb-1">Payment Settings</h2>
+            <p className="text-slate-400 text-sm">Configure bKash and Nagad numbers. Sellers will see these dynamically on their payment page.</p>
+          </div>
+
+          <Card style={{ background: "rgba(14,18,38,0.7)", border: "1px solid rgba(99,102,241,0.2)" }}>
+            <CardContent className="p-5 space-y-5">
+              {/* bKash */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0" style={{ background: "#E2136E", color: "#fff" }}>bK</div>
+                  <div>
+                    <p className="text-white font-semibold text-sm">bKash Number</p>
+                    <p className="text-slate-500 text-xs">Personal account sellers send payment to</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Input
+                    placeholder="e.g. 01712345678"
+                    value={settingsBkash !== "" ? settingsBkash : (currentPaymentNumbers?.bkashNumber || "")}
+                    onChange={e => setSettingsBkash(e.target.value)}
+                    onFocus={() => { if (!settingsBkash) setSettingsBkash(currentPaymentNumbers?.bkashNumber || ""); }}
+                    className="bg-slate-800/60 border-slate-700 text-white text-sm h-11 rounded-xl font-mono focus:border-pink-500/60 flex-1"
+                    maxLength={20}
+                  />
+                  {currentPaymentNumbers?.bkashNumber && (
+                    <span className="text-[11px] text-slate-500 shrink-0 whitespace-nowrap">
+                      Current: <span className="font-mono text-slate-400">{currentPaymentNumbers.bkashNumber}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="border-t border-slate-800" />
+
+              {/* Nagad */}
+              <div className="space-y-2">
+                <div className="flex items-center gap-2 mb-3">
+                  <div className="w-9 h-9 rounded-xl flex items-center justify-center font-extrabold text-sm shrink-0" style={{ background: "#F26522", color: "#fff" }}>Ng</div>
+                  <div>
+                    <p className="text-white font-semibold text-sm">Nagad Number</p>
+                    <p className="text-slate-500 text-xs">Personal account sellers send payment to</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Input
+                    placeholder="e.g. 01812345678"
+                    value={settingsNagad !== "" ? settingsNagad : (currentPaymentNumbers?.nagadNumber || "")}
+                    onChange={e => setSettingsNagad(e.target.value)}
+                    onFocus={() => { if (!settingsNagad) setSettingsNagad(currentPaymentNumbers?.nagadNumber || ""); }}
+                    className="bg-slate-800/60 border-slate-700 text-white text-sm h-11 rounded-xl font-mono focus:border-orange-500/60 flex-1"
+                    maxLength={20}
+                  />
+                  {currentPaymentNumbers?.nagadNumber && (
+                    <span className="text-[11px] text-slate-500 shrink-0 whitespace-nowrap">
+                      Current: <span className="font-mono text-slate-400">{currentPaymentNumbers.nagadNumber}</span>
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              <div className="pt-1">
+                <Button
+                  onClick={savePaymentNumbers}
+                  disabled={settingsSaving}
+                  className="gap-2 font-semibold"
+                  style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.45)" }}
+                >
+                  {settingsSaving ? (
+                    <><Loader2 size={14} className="animate-spin" /> Saving…</>
+                  ) : (
+                    <><CheckCircle2 size={14} /> Save Payment Numbers</>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="rounded-xl p-4 flex items-start gap-3" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)" }}>
+            <AlertCircle size={15} className="text-indigo-400 mt-0.5 shrink-0" />
+            <p className="text-slate-400 text-xs leading-relaxed">
+              Changes take effect immediately. Sellers on the payment page will see the updated numbers the next time they load or refresh. Make sure both numbers are correct before saving.
+            </p>
+          </div>
         </div>
         )}
       </div>
