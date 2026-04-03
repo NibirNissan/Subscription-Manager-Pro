@@ -3,7 +3,6 @@ import { logger } from "./lib/logger";
 import { connectDB } from "./models/db";
 import { Seller } from "./models/Seller";
 import { Employee } from "./models/Employee";
-import { checkSmtpConnection } from "./lib/mailer";
 
 const rawPort = process.env["PORT"];
 
@@ -64,9 +63,7 @@ async function start() {
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
-    checkSmtpConnection().catch((err) => {
-      console.error("[SMTP] Startup check threw an unexpected error:", err?.message);
-    });
+    console.log("[Resend] Mailer configured — using Resend API for OTP delivery.");
   });
 }
 

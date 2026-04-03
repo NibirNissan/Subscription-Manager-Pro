@@ -32,7 +32,6 @@ const externalList = [
   "pg-native",
   "oracledb",
   "mongodb-client-encryption",
-  "nodemailer",
   "handlebars",
   "knex",
   "typeorm",

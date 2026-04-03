@@ -30,17 +30,12 @@ export default function ForgotPassword() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmed }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        if (res.status === 404) {
-          setError("No account found with this email. If you haven't set a recovery email yet, sign in and go to Branding Settings → Admin Email to add one.");
-        } else {
-          setError(data.error || "Something went wrong. Please try again.");
-        }
+      if (!res.ok && res.status !== 404) {
+        setError("Something went wrong. Please try again later.");
         return;
       }
       sessionStorage.setItem("otp_email", trimmed.toLowerCase());
-      toast({ title: "OTP Sent!", description: "Check your inbox for the 6-digit code." });
+      toast({ title: "Check your inbox", description: "If this email is registered, a 6-digit OTP has been sent." });
       setLocation("/verify-otp");
     } catch {
       setError("Network error. Please try again.");
