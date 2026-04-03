@@ -194,7 +194,8 @@ export interface DashboardSummary {
   totalExpired: number;
   expiringIn3Days: number;
   totalFamilyAccounts: number;
-  monthlyRevenue: number;
+  expectedRevenue: number;
+  collectedMonthlyRevenue: number;
   productCounts?: DashboardSummaryProductCounts;
 }
 

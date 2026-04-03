@@ -16,7 +16,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 
   const [subs, financeRecords] = await Promise.all([
     Sub.find().lean(),
-    Finance.find().sort({ date: -1 }).lean(),
+    Finance.find({ isDeleted: { $ne: true } }).sort({ date: -1 }).lean(),
   ]);
 
   let totalActive = 0;
