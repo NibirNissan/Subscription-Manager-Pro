@@ -105298,7 +105298,8 @@ var router16 = (0, import_express16.Router)();
 var PLAN_DAYS = {
   starter: 30,
   standard: 180,
-  yearly: 365
+  yearly: 365,
+  custom: 365
 };
 var VALID_PLANS = ["starter", "standard", "yearly", "custom"];
 function serializePR(pr) {
@@ -105400,9 +105401,19 @@ router16.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAd
     res.status(400).json({ error: "This payment request is no longer pending" });
     return;
   }
+  const seller = await Seller.findById(pr.sellerId);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
   const planType = pr.planType;
   const days = PLAN_DAYS[planType] ?? 30;
-  const planEndsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1e3);
+  const now = /* @__PURE__ */ new Date();
+  const existingExpiry = seller.planEndsAt ? new Date(seller.planEndsAt) : null;
+  const isCurrentlyActive = seller.planStatus === "active" && existingExpiry !== null && existingExpiry > now;
+  const baseDate = isCurrentlyActive ? existingExpiry : now;
+  const planEndsAt = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1e3);
+  const wasExtended = isCurrentlyActive;
   await PaymentRequest.findByIdAndUpdate(id, { status: "approved" });
   await Seller.findByIdAndUpdate(pr.sellerId, {
     planStatus: "active",
@@ -105411,7 +105422,12 @@ router16.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAd
     paymentStatus: "none",
     paymentDenialReason: ""
   });
-  res.json({ success: true, planEndsAt: planEndsAt.toISOString() });
+  res.json({
+    success: true,
+    planEndsAt: planEndsAt.toISOString(),
+    wasExtended,
+    previousExpiry: existingExpiry ? existingExpiry.toISOString() : null
+  });
 });
 router16.patch("/saas/payment-requests/:id/deny", requireAuth, requireSuperAdmin, async (req, res) => {
   const { id } = req.params;

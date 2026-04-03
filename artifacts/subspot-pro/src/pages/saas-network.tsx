@@ -244,7 +244,18 @@ export default function SaasNetwork() {
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/saas/payment-requests/${id}/approve`, { method: "PATCH" }),
-    onSuccess: () => { toast({ title: "Payment approved! Plan activated." }); refetchPR(); qc.invalidateQueries({ queryKey: ["pr-count"] }); },
+    onSuccess: (data: any) => {
+      const expiryDate = data?.planEndsAt
+        ? new Date(data.planEndsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+        : "";
+      const description = data?.wasExtended
+        ? `Plan extended — new expiry: ${expiryDate}`
+        : `Plan activated — expires: ${expiryDate}`;
+      toast({ title: "Payment approved!", description });
+      refetchPR();
+      qc.invalidateQueries({ queryKey: ["pr-count"] });
+      qc.invalidateQueries({ queryKey: ["saas-sellers"] });
+    },
     onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 

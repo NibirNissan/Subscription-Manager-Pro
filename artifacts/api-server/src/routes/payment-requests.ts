@@ -9,6 +9,7 @@ const PLAN_DAYS: Record<string, number> = {
   starter: 30,
   standard: 180,
   yearly: 365,
+  custom: 365,
 };
 
 const VALID_PLANS = ["starter", "standard", "yearly", "custom"];
@@ -124,9 +125,25 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmi
     return;
   }
 
+  const seller = await Seller.findById((pr as any).sellerId);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
   const planType = (pr as any).planType as string;
   const days = PLAN_DAYS[planType] ?? 30;
-  const planEndsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+  // Smart expiry: if seller has an active plan not yet expired, extend from their
+  // existing expiry date. For trial users or expired plans, start fresh from today.
+  const now = new Date();
+  const existingExpiry: Date | null = (seller as any).planEndsAt ? new Date((seller as any).planEndsAt) : null;
+  const isCurrentlyActive =
+    (seller as any).planStatus === "active" &&
+    existingExpiry !== null &&
+    existingExpiry > now;
+
+  const baseDate = isCurrentlyActive ? existingExpiry! : now;
+  const planEndsAt = new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+
+  const wasExtended = isCurrentlyActive;
 
   await PaymentRequest.findByIdAndUpdate(id, { status: "approved" });
   await Seller.findByIdAndUpdate((pr as any).sellerId, {
@@ -137,7 +154,12 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmi
     paymentDenialReason: "",
   });
 
-  res.json({ success: true, planEndsAt: planEndsAt.toISOString() });
+  res.json({
+    success: true,
+    planEndsAt: planEndsAt.toISOString(),
+    wasExtended,
+    previousExpiry: existingExpiry ? existingExpiry.toISOString() : null,
+  });
 });
 
 router.patch("/saas/payment-requests/:id/deny", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
