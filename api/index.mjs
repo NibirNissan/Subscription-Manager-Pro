@@ -118539,6 +118539,7 @@ var employeeSchema = new import_mongoose2.default.Schema({
   password: { type: String, required: true },
   displayName: { type: String, required: true },
   sellerId: { type: import_mongoose2.default.Schema.Types.ObjectId, required: true, ref: "Seller" },
+  permissions: { type: [String], default: [] },
   createdAt: { type: Date, default: Date.now }
 });
 var Employee = import_mongoose2.default.models.Employee || import_mongoose2.default.model("Employee", employeeSchema);
@@ -123765,7 +123766,8 @@ router3.post("/auth/login", async (req, res) => {
         businessName: "",
         logoUrl: "",
         phone: "",
-        isSuperAdmin: false
+        isSuperAdmin: false,
+        permissions: Array.isArray(employee.permissions) ? employee.permissions : []
       },
       token,
       message: "Login successful"
@@ -123984,7 +123986,8 @@ router3.get("/auth/me", async (req, res) => {
       businessName: "",
       logoUrl: "",
       phone: "",
-      isSuperAdmin: false
+      isSuperAdmin: false,
+      permissions: Array.isArray(employee.permissions) ? employee.permissions : []
     });
   }
 });
@@ -124072,7 +124075,8 @@ async function requireAuth(req, res, next) {
       role: "employee",
       isSuperAdmin: false,
       displayName: employee.displayName,
-      sellerId: employee.sellerId.toString()
+      sellerId: employee.sellerId.toString(),
+      permissions: Array.isArray(employee.permissions) ? employee.permissions : []
     };
     req.tenantDb = tenantDb;
   }
@@ -124085,6 +124089,24 @@ async function requireAdmin(req, res, next) {
     return;
   }
   next();
+}
+function requirePermission(permission) {
+  return (req, res, next) => {
+    const user = req.currentUser;
+    if (!user) {
+      res.status(401).json({ error: "Not authenticated" });
+      return;
+    }
+    if (user.role === "admin") {
+      next();
+      return;
+    }
+    if (user.role === "employee" && Array.isArray(user.permissions) && user.permissions.includes(permission)) {
+      next();
+      return;
+    }
+    res.status(403).json({ error: "You don't have permission to access this feature.", permission });
+  };
 }
 async function requireSuperAdmin(req, res, next) {
   const user = req.currentUser;
@@ -124853,7 +124875,7 @@ function getMonthLabel(key) {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   return `${months[parseInt(m2) - 1]} ${y}`;
 }
-router5.get("/finance", requireAuth, requireAdmin, async (req, res) => {
+router5.get("/finance", requireAuth, requirePermission("finance"), async (req, res) => {
   const db = req.tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);
@@ -125473,7 +125495,7 @@ function calcDaysLeft2(expiryDate) {
   const now = /* @__PURE__ */ new Date();
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
 }
-router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
+router6.get("/customers", requireAuth, requirePermission("customers"), async (req, res) => {
   const db = req.tenantDb;
   const Sub = getSubscriptionModel(db);
   const CustomerModel = getCustomerModel(db);
@@ -125838,6 +125860,7 @@ var products_default = router9;
 // src/routes/employees.ts
 var import_express10 = __toESM(require_express2(), 1);
 var router10 = (0, import_express10.Router)();
+var VALID_PERMISSIONS = ["finance", "customers", "pricing", "shop", "settings"];
 router10.get("/employees", requireAuth, requireAdmin, async (req, res) => {
   const sellerId = req.currentUser.id;
   const employees = await Employee.find({ sellerId }).sort({ createdAt: -1 });
@@ -125846,13 +125869,14 @@ router10.get("/employees", requireAuth, requireAdmin, async (req, res) => {
       id: e2._id,
       username: e2.username,
       displayName: e2.displayName,
+      permissions: Array.isArray(e2.permissions) ? e2.permissions : [],
       createdAt: e2.createdAt.toISOString()
     }))
   );
 });
 router10.post("/employees", requireAuth, requireAdmin, async (req, res) => {
   const sellerId = req.currentUser.id;
-  const { username, password, displayName } = req.body;
+  const { username, password, displayName, permissions } = req.body;
   if (!username || !password || !displayName) {
     res.status(400).json({ error: "username, password, and displayName are required" });
     return;
@@ -125862,12 +125886,37 @@ router10.post("/employees", requireAuth, requireAdmin, async (req, res) => {
     res.status(400).json({ error: "Username already taken" });
     return;
   }
-  const employee = await Employee.create({ username, password, displayName, sellerId });
+  const sanitizedPerms = Array.isArray(permissions) ? permissions.filter((p) => VALID_PERMISSIONS.includes(p)) : [];
+  const employee = await Employee.create({ username, password, displayName, sellerId, permissions: sanitizedPerms });
   res.status(201).json({
     id: employee._id,
     username: employee.username,
     displayName: employee.displayName,
+    permissions: employee.permissions || [],
     createdAt: employee.createdAt.toISOString()
+  });
+});
+router10.patch("/employees/:id/permissions", requireAuth, requireAdmin, async (req, res) => {
+  const sellerId = req.currentUser.id;
+  const { id } = req.params;
+  const { permissions } = req.body;
+  if (!Array.isArray(permissions)) {
+    res.status(400).json({ error: "permissions must be an array" });
+    return;
+  }
+  const employee = await Employee.findOne({ _id: id, sellerId });
+  if (!employee) {
+    res.status(404).json({ error: "Employee not found" });
+    return;
+  }
+  const sanitized = permissions.filter((p) => VALID_PERMISSIONS.includes(p));
+  const updated = await Employee.findByIdAndUpdate(id, { $set: { permissions: sanitized } }, { new: true });
+  res.json({
+    id: updated._id,
+    username: updated.username,
+    displayName: updated.displayName,
+    permissions: updated.permissions || [],
+    createdAt: updated.createdAt.toISOString()
   });
 });
 router10.delete("/employees/:id", requireAuth, requireAdmin, async (req, res) => {

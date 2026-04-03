@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getFinanceRecordModel, getExpenseModel, getPartnerModel, getPartnerPaymentModel, getCustomerModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
@@ -15,7 +15,7 @@ function getMonthLabel(key: string): string {
   return `${months[parseInt(m) - 1]} ${y}`;
 }
 
-router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Expense = getExpenseModel(db);

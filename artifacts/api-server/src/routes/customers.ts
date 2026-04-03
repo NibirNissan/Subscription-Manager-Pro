@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getSubscriptionModel, getCustomerModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
@@ -10,7 +10,7 @@ function calcDaysLeft(expiryDate: Date): number {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/customers", requireAuth, requirePermission("customers"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const CustomerModel = getCustomerModel(db);

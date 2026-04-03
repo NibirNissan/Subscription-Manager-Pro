@@ -18,6 +18,7 @@ interface User {
   planEndsAt: string | null;
   paymentStatus: "none" | "pending" | "denied";
   paymentDenialReason: string;
+  permissions: string[];
 }
 
 interface AuthContextType {

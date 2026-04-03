@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, Tag, Loader2 } from "lucide-react";
+import { Plus, Pencil, Trash2, Tag, Loader2, ShieldOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthToken } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -46,9 +46,11 @@ export default function ManagePricing() {
 
   const [form, setForm] = useState({ productName: "", price: "", details: "" });
 
+  const hasPricingAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("pricing"));
+
   useEffect(() => {
-    if (user && user.role !== "admin") setLocation("/");
-  }, [user]);
+    if (user && !hasPricingAccess) setLocation("/");
+  }, [user, hasPricingAccess]);
 
   const fetchItems = async () => {
     setLoading(true);
@@ -119,6 +121,22 @@ export default function ManagePricing() {
       setDeleting(null);
     }
   };
+
+  if (user && user.role === "employee" && !hasPricingAccess) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+            <ShieldOff size={28} className="text-red-400" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
+            <p className="text-slate-400 text-sm max-w-xs">You don't have permission to manage Pricing. Ask your admin to enable <strong className="text-slate-300">Pricing Access</strong> for your account.</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>

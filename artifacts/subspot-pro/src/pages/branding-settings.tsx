@@ -9,8 +9,9 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Palette, Building2, Phone, Image, Save, CheckCircle2,
   Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
-  Tag, Link, Copy, Upload, X, Bell,
+  Tag, Link, Copy, Upload, X, Bell, ShieldOff,
 } from "lucide-react";
+import { useLocation } from "wouter";
 import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
@@ -25,7 +26,15 @@ function getToken() {
 
 export default function BrandingSettings() {
   const { user } = useAuth();
+  const [, setLocation] = useLocation();
   const { toast } = useToast();
+
+  const hasSettingsAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("settings"));
+
+  useEffect(() => {
+    if (user && !hasSettingsAccess) setLocation("/");
+  }, [user, hasSettingsAccess]);
+
   const queryClient = useQueryClient();
 
   // Business Identity state
@@ -190,6 +199,22 @@ export default function BrandingSettings() {
 
   const pwdStrength = newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /\d/.test(newPassword)
     ? "strong" : newPassword.length >= 6 ? "medium" : newPassword.length > 0 ? "weak" : "";
+
+  if (user && user.role === "employee" && !hasSettingsAccess) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+            <ShieldOff size={28} className="text-red-400" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
+            <p className="text-slate-400 text-sm max-w-xs">You don't have permission to view Settings. Ask your admin to enable <strong className="text-slate-300">Settings Access</strong> for your account.</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
 
   return (
     <Layout>

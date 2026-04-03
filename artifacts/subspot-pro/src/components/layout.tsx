@@ -83,20 +83,22 @@ export function Layout({ children }: LayoutProps) {
   const planExpiryStr = planEndsAt ? planEndsAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
   const planNearExpiry = planStatus === "active" && daysLeft <= 7;
 
+  const empPerms: string[] = (user?.permissions as string[]) || [];
+
   const navItems = [
-    { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false },
-    { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false },
-    { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false },
-    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false },
-    { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false },
-    { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true },
-    { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true },
-    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false }] : []),
-    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false },
-    { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true },
-    { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true },
-    { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false },
-    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false },
+    { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false, permission: null },
+    { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false, permission: "finance" },
+    { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false, permission: "customers" },
+    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false, permission: "pricing" },
+    { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false, permission: "pricing" },
+    { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },
+    { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true, permission: null },
+    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: null }] : []),
+    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
+    { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true, permission: null },
+    { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true, permission: null },
+    { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false, permission: null },
+    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false, permission: null },
   ];
 
   function handleNavClick(item: typeof navItems[0], e: React.MouseEvent) {
@@ -144,7 +146,7 @@ export function Layout({ children }: LayoutProps) {
 
         <div className="flex-1 px-3 py-4 flex flex-col gap-0.5 overflow-y-auto">
           {navItems
-            .filter((item) => item.roles.includes(user.role))
+            .filter((item) => item.roles.includes(user.role) || (user.role === "employee" && item.permission && empPerms.includes(item.permission)))
             .map((item) => {
               const isActive = location === item.href;
               const Icon = item.icon;

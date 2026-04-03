@@ -17,7 +17,7 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown, CircleDollarSign } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
@@ -589,12 +589,14 @@ export default function Finance() {
     } finally { setReportLoading(false); }
   };
 
+  const hasFinanceAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("finance"));
+
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
-  }, [user, isAuthLoading, setLocation]);
+    if (!isAuthLoading && user && user.role !== "admin" && !hasFinanceAccess) setLocation("/");
+  }, [user, isAuthLoading, setLocation, hasFinanceAccess]);
 
   const { data, isLoading } = useGetFinanceRecords({
-    query: { enabled: !!user && user.role === "admin", queryKey: getGetFinanceRecordsQueryKey() }
+    query: { enabled: !!user && hasFinanceAccess, queryKey: getGetFinanceRecordsQueryKey() }
   });
 
   // Run whenever finance data refreshes — data is declared above, so no temporal dead zone
@@ -815,7 +817,23 @@ export default function Finance() {
     return Array.from(years).sort((a, b) => Number(b) - Number(a));
   }, [allRecords]);
 
-  if (isAuthLoading || (user && user.role !== "admin")) return null;
+  if (isAuthLoading) return null;
+  if (user && user.role === "employee" && !hasFinanceAccess) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+            <CircleDollarSign size={28} className="text-red-400" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
+            <p className="text-slate-400 text-sm max-w-xs">You don't have permission to view Finance data. Ask your admin to enable <strong className="text-slate-300">Finance Access</strong> for your account.</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+  if (user && user.role !== "admin" && !hasFinanceAccess) return null;
 
   const isPro = (user as any)?.planStatus === "active" || (user as any)?.isSuperAdmin;
   const planStatus = (user as any)?.planStatus ?? "trial";

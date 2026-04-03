@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock, Mail } from "lucide-react";
+import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock, Mail, Users, ShieldOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -59,12 +59,14 @@ export default function Customers() {
   const [expiryMonths, setExpiryMonths] = useState("1");
   const [bulkLoading, setBulkLoading] = useState(false);
 
+  const hasCustomersAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("customers"));
+
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
-  }, [user, isAuthLoading, setLocation]);
+    if (!isAuthLoading && user && !hasCustomersAccess) setLocation("/");
+  }, [user, isAuthLoading, setLocation, hasCustomersAccess]);
 
   const { data: customers, isLoading } = useGetCustomers({
-    query: { enabled: !!user && user.role === "admin", queryKey: getGetCustomersQueryKey() }
+    query: { enabled: !!user && hasCustomersAccess, queryKey: getGetCustomersQueryKey() }
   });
 
   const deleteMutation = useDeleteCustomer();
@@ -175,7 +177,23 @@ export default function Customers() {
     }
   };
 
-  if (isAuthLoading || (user && user.role !== "admin")) return null;
+  if (isAuthLoading) return null;
+  if (user && user.role === "employee" && !hasCustomersAccess) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
+          <div className="w-16 h-16 rounded-2xl bg-red-500/10 border border-red-500/20 flex items-center justify-center">
+            <ShieldOff size={28} className="text-red-400" />
+          </div>
+          <div className="text-center">
+            <h2 className="text-xl font-bold text-white mb-2">Access Denied</h2>
+            <p className="text-slate-400 text-sm max-w-xs">You don't have permission to view the Customer list. Ask your admin to enable <strong className="text-slate-300">Customer Management</strong> for your account.</p>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+  if (user && !hasCustomersAccess) return null;
 
   return (
     <Layout>
