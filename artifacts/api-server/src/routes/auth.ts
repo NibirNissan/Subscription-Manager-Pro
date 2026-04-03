@@ -257,6 +257,8 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       planType: s.planType || "trial",
       trialEndsAt: s.trialEndsAt ? s.trialEndsAt.toISOString() : null,
       planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
+      paymentStatus: s.paymentStatus || "none",
+      paymentDenialReason: s.paymentDenialReason || "",
     });
   } else {
     const employee = await Employee.findById(session.userId);

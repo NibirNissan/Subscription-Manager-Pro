@@ -31,6 +31,8 @@ const sellerSchema = new mongoose.Schema({
   planType: { type: String, enum: ["trial", "starter", "standard", "yearly", "custom"], default: "trial" },
   trialEndsAt: { type: Date, default: null },
   planEndsAt: { type: Date, default: null },
+  paymentStatus: { type: String, enum: ["none", "pending", "denied"], default: "none" },
+  paymentDenialReason: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
 });
 

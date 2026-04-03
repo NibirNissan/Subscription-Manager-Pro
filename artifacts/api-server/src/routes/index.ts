@@ -14,6 +14,7 @@ import trashRouter from "./trash";
 import supportRouter from "./support";
 import aiRouter from "./ai";
 import featureRequestsRouter from "./feature-requests";
+import paymentRequestsRouter from "./payment-requests";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -42,5 +43,6 @@ router.use("/ai/knowledge-base", requireAuth, requireActivePlan);
 router.use(aiRouter);
 
 router.use(featureRequestsRouter);
+router.use(paymentRequestsRouter);
 
 export default router;

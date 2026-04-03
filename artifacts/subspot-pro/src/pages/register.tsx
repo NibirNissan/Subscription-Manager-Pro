@@ -181,7 +181,12 @@ export default function Register() {
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Registration failed"); return; }
       setAuthToken(data.token);
-      window.location.href = "/";
+      const plan = selectedPlan?.id || "trial";
+      if (plan !== "trial") {
+        window.location.href = `/payment?plan=${plan}`;
+      } else {
+        window.location.href = "/";
+      }
     } catch {
       setError("Network error. Please try again.");
     } finally {

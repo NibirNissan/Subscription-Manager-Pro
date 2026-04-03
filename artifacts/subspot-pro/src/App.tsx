@@ -27,6 +27,7 @@ import VerifyOtp from "@/pages/verify-otp";
 import ResetPassword from "@/pages/reset-password";
 import Pricing from "@/pages/pricing";
 import FeatureRequests from "@/pages/feature-requests";
+import Payment from "@/pages/payment";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -59,6 +60,7 @@ function Router() {
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/feature-requests" component={FeatureRequests} />
+      <Route path="/payment" component={Payment} />
       <Route component={NotFound} />
     </Switch>
   );

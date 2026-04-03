@@ -117,12 +117,8 @@ export default function Pricing() {
     ? Math.max(0, Math.ceil((new Date(user.planEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
 
-  async function handleContactForPlan(planId: string) {
-    setLoading(planId);
-    const message = `Hi, I want to upgrade to the ${planId} plan on The Subspot Pro. My username is: ${user?.username || "unknown"}`;
-    const encoded = encodeURIComponent(message);
-    window.open(`https://wa.me/?text=${encoded}`, "_blank");
-    setTimeout(() => setLoading(null), 1000);
+  function handleContactForPlan(planId: string) {
+    setLocation(`/payment?plan=${planId}`);
   }
 
   function handleLogout() {

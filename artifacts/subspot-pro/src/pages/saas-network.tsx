@@ -13,6 +13,7 @@ import {
   Pencil, Trash2, LogIn, Ban, CheckCircle2, Plus, Eye, EyeOff,
   ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
   MessageSquarePlus, ChevronDown, Sparkles, Search, AlertCircle, RotateCcw,
+  CreditCard, Check, X, Smartphone,
 } from "lucide-react";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
@@ -199,9 +200,12 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests">("sellers");
+  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments">("sellers");
   const [frNotes, setFrNotes] = useState<Record<string, string>>({});
   const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
+  const [denyModalOpen, setDenyModalOpen] = useState(false);
+  const [denyTargetId, setDenyTargetId] = useState<string | null>(null);
+  const [denyReason, setDenyReason] = useState("");
 
   const { data: sellers = [], isLoading, error } = useQuery<Seller[]>({
     queryKey: ["saas-sellers"],
@@ -219,6 +223,40 @@ export default function SaasNetwork() {
     queryKey: ["fr-unread-count"],
     queryFn: () => apiFetch("/api/saas/feature-requests/unread-count"),
     refetchInterval: 30000,
+  });
+
+  const { data: paymentRequests = [], isLoading: prLoading, refetch: refetchPR } = useQuery<any[]>({
+    queryKey: ["saas-payment-requests"],
+    queryFn: () => apiFetch("/api/saas/payment-requests"),
+    enabled: activeTab === "payments",
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: prCountData } = useQuery<{ count: number }>({
+    queryKey: ["pr-count"],
+    queryFn: () => apiFetch("/api/saas/payment-requests/count"),
+    refetchInterval: 30000,
+  });
+  const pendingPaymentCount = prCountData?.count ?? 0;
+
+  const approveMutation = useMutation({
+    mutationFn: (id: string) => apiFetch(`/api/saas/payment-requests/${id}/approve`, { method: "PATCH" }),
+    onSuccess: () => { toast({ title: "Payment approved! Plan activated." }); refetchPR(); qc.invalidateQueries({ queryKey: ["pr-count"] }); },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
+  });
+
+  const denyMutation = useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      apiFetch(`/api/saas/payment-requests/${id}/deny`, { method: "PATCH", body: JSON.stringify({ reason }) }),
+    onSuccess: () => {
+      toast({ title: "Payment denied.", description: "The seller has been notified." });
+      setDenyModalOpen(false);
+      setDenyTargetId(null);
+      setDenyReason("");
+      refetchPR();
+      qc.invalidateQueries({ queryKey: ["pr-count"] });
+    },
+    onError: (e: any) => toast({ title: "Error", description: e.message, variant: "destructive" }),
   });
 
   const totalSellers = sellers.length;
@@ -409,6 +447,20 @@ export default function SaasNetwork() {
             {unreadCount > 0 && activeTab !== "feature-requests" && (
               <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ background: "#ef4444" }}>
                 {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+          <button
+            onClick={() => setActiveTab("payments")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all relative"
+            style={activeTab === "payments"
+              ? { background: "linear-gradient(135deg, #059669, #047857)", color: "#fff", boxShadow: "0 0 20px -4px rgba(5,150,105,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <CreditCard size={14} /> Pending Payments
+            {pendingPaymentCount > 0 && activeTab !== "payments" && (
+              <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ background: "#ef4444" }}>
+                {pendingPaymentCount > 9 ? "9+" : pendingPaymentCount}
               </span>
             )}
           </button>
@@ -694,7 +746,113 @@ export default function SaasNetwork() {
           )}
         </div>
         )}
+
+        {activeTab === "payments" && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-400 flex items-center gap-2">
+              <CreditCard size={14} />
+              {prLoading ? "Loading…" : `${paymentRequests.length} pending payment${paymentRequests.length !== 1 ? "s" : ""}`}
+            </p>
+            <button onClick={() => refetchPR()} className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+              <RotateCcw size={12} /> Refresh
+            </button>
+          </div>
+
+          {prLoading ? (
+            <div className="flex items-center justify-center py-16 text-slate-500 gap-2">
+              <Loader2 size={18} className="animate-spin" /> Loading payment requests…
+            </div>
+          ) : paymentRequests.length === 0 ? (
+            <Card style={{ background: "rgba(255,255,255,0.02)", border: "1px dashed rgba(255,255,255,0.08)" }}>
+              <CardContent className="flex flex-col items-center justify-center py-14 gap-3">
+                <CreditCard size={28} className="text-slate-600" />
+                <p className="text-slate-500 text-sm">No pending payment requests.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            paymentRequests.map((pr: any) => (
+              <Card key={pr.id} style={{ background: "rgba(255,255,255,0.025)", border: "1px solid rgba(5,150,105,0.25)" }}>
+                <CardContent className="p-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                    <div className="flex-1 min-w-0 space-y-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-semibold text-white text-sm">{pr.businessName}</span>
+                        <Badge className="text-[10px] capitalize" style={{ background: pr.method === "bkash" ? "rgba(226,19,110,0.15)" : "rgba(242,101,34,0.15)", color: pr.method === "bkash" ? "#E2136E" : "#F26522", border: `1px solid ${pr.method === "bkash" ? "rgba(226,19,110,0.3)" : "rgba(242,101,34,0.3)"}` }}>
+                          <Smartphone size={9} className="mr-1" />{pr.method}
+                        </Badge>
+                        <Badge className="text-[10px] capitalize bg-indigo-500/10 text-indigo-300 border border-indigo-500/25">
+                          {pr.planType} plan
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap gap-4 text-xs text-slate-400">
+                        <span className="flex items-center gap-1"><Smartphone size={11} /> {pr.senderNumber}</span>
+                        <span className="flex items-center gap-1 font-mono font-medium text-slate-300">TrxID: {pr.trxId}</span>
+                        <span className="flex items-center gap-1"><Clock size={11} /> {new Date(pr.submittedAt).toLocaleString("en-BD", { dateStyle: "medium", timeStyle: "short" })}</span>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        size="sm"
+                        disabled={approveMutation.isPending}
+                        onClick={() => approveMutation.mutate(pr.id)}
+                        className="gap-1.5 font-semibold text-xs h-8"
+                        style={{ background: "linear-gradient(135deg,#059669,#047857)", color: "#fff" }}
+                      >
+                        {approveMutation.isPending ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />}
+                        Approve
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => { setDenyTargetId(pr.id); setDenyReason(""); setDenyModalOpen(true); }}
+                        className="gap-1.5 font-semibold text-xs h-8 border-red-500/40 text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                      >
+                        <X size={12} /> Deny
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))
+          )}
+        </div>
+        )}
       </div>
+
+      {/* ── DENY PAYMENT MODAL ── */}
+      <Dialog open={denyModalOpen} onOpenChange={setDenyModalOpen}>
+        <DialogContent className="bg-slate-900 border-slate-700 max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2 text-base">
+              <X size={16} className="text-red-400" /> Deny Payment
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-slate-400 text-sm">Provide a reason so the seller knows what to fix before re-submitting.</p>
+            <div className="space-y-1.5">
+              <Label className="text-slate-300 text-xs">Denial Reason *</Label>
+              <Input
+                placeholder="e.g. Wrong TrxID, amount mismatch, unrecognised number…"
+                value={denyReason}
+                onChange={e => setDenyReason(e.target.value)}
+                className="bg-slate-800 border-slate-700 text-white text-sm"
+              />
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="ghost" onClick={() => setDenyModalOpen(false)} className="text-slate-400 hover:text-white">Cancel</Button>
+            <Button
+              disabled={!denyReason.trim() || denyMutation.isPending}
+              onClick={() => { if (denyTargetId && denyReason.trim()) denyMutation.mutate({ id: denyTargetId, reason: denyReason.trim() }); }}
+              className="gap-1.5 bg-red-600 hover:bg-red-700 text-white"
+            >
+              {denyMutation.isPending ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
+              Confirm Denial
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       {/* ── ADD SELLER MODAL ── */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>

@@ -16,6 +16,8 @@ interface User {
   planType: "trial" | "starter" | "standard" | "yearly" | "custom";
   trialEndsAt: string | null;
   planEndsAt: string | null;
+  paymentStatus: "none" | "pending" | "denied";
+  paymentDenialReason: string;
 }
 
 interface AuthContextType {
@@ -50,7 +52,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password" || location === "/pricing";
+  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password" || location === "/pricing" || location === "/payment" || location.startsWith("/payment");
 
   useEffect(() => {
     if (!token && !isPublicRoute) {
@@ -68,6 +70,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!isLoading && user && !isPublicRoute) {
       const u = user as any;
+      if ((u.paymentStatus === "pending" || u.paymentStatus === "denied") && !u.isSuperAdmin) {
+        setLocation("/payment");
+        return;
+      }
       if (u.planStatus === "expired" && location !== "/pricing") {
         setLocation("/pricing");
       }

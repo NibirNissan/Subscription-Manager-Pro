@@ -1,0 +1,171 @@
+import { Router, type IRouter } from "express";
+import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { PaymentRequest } from "../models/PaymentRequest";
+import { Seller } from "../models/Seller";
+
+const router: IRouter = Router();
+
+const PLAN_DAYS: Record<string, number> = {
+  starter: 30,
+  standard: 180,
+  yearly: 365,
+};
+
+const VALID_PLANS = ["starter", "standard", "yearly", "custom"];
+
+function serializePR(pr: any) {
+  return {
+    id: pr._id.toString(),
+    sellerId: pr.sellerId?.toString(),
+    businessName: pr.businessName,
+    planType: pr.planType,
+    method: pr.method,
+    senderNumber: pr.senderNumber,
+    trxId: pr.trxId,
+    status: pr.status,
+    denialReason: pr.denialReason,
+    submittedAt: pr.submittedAt?.toISOString(),
+  };
+}
+
+router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
+  const user = (req as any).currentUser;
+  const { planType, method, senderNumber, trxId } = req.body;
+
+  if (!planType || !VALID_PLANS.includes(planType)) {
+    res.status(400).json({ error: "Invalid plan type" });
+    return;
+  }
+  if (!method || !["bkash", "nagad"].includes(method)) {
+    res.status(400).json({ error: "Method must be bkash or nagad" });
+    return;
+  }
+  if (!senderNumber?.trim()) {
+    res.status(400).json({ error: "Sender number is required" });
+    return;
+  }
+  if (!trxId?.trim()) {
+    res.status(400).json({ error: "Transaction ID is required" });
+    return;
+  }
+
+  const dupTrxId = await PaymentRequest.findOne({ trxId: trxId.trim() });
+  if (dupTrxId) {
+    res.status(400).json({ error: "This Transaction ID has already been submitted. Please check and try again." });
+    return;
+  }
+
+  const seller = await Seller.findById(user.sellerId || user.id);
+  if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
+
+  const existingPending = await PaymentRequest.findOne({
+    sellerId: seller._id,
+    status: "pending",
+  });
+  if (existingPending) {
+    res.status(400).json({
+      error: "You already have a pending payment. Please wait for admin approval.",
+      alreadyPending: true,
+    });
+    return;
+  }
+
+  const pr = await PaymentRequest.create({
+    sellerId: seller._id,
+    businessName: (seller as any).businessName,
+    planType,
+    method,
+    senderNumber: senderNumber.trim(),
+    trxId: trxId.trim(),
+    status: "pending",
+    submittedAt: new Date(),
+  });
+
+  await Seller.findByIdAndUpdate(seller._id, {
+    paymentStatus: "pending",
+    paymentDenialReason: "",
+  });
+
+  res.status(201).json(serializePR(pr));
+});
+
+router.get("/payment/status", requireAuth, async (req, res): Promise<void> => {
+  const user = (req as any).currentUser;
+  const sellerId = user.sellerId || user.id;
+
+  const pr = await PaymentRequest.findOne({ sellerId })
+    .sort({ submittedAt: -1 });
+
+  if (!pr) {
+    res.json({ status: "none" });
+    return;
+  }
+
+  res.json(serializePR(pr));
+});
+
+router.get("/saas/payment-requests", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+  const requests = await PaymentRequest.find({ status: "pending" }).sort({ submittedAt: 1 });
+  res.json(requests.map(serializePR));
+});
+
+router.get("/saas/payment-requests/count", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+  const count = await PaymentRequest.countDocuments({ status: "pending" });
+  res.json({ count });
+});
+
+router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+
+  const pr = await PaymentRequest.findById(id);
+  if (!pr) { res.status(404).json({ error: "Payment request not found" }); return; }
+  if ((pr as any).status !== "pending") {
+    res.status(400).json({ error: "This payment request is no longer pending" });
+    return;
+  }
+
+  const planType = (pr as any).planType as string;
+  const days = PLAN_DAYS[planType] ?? 30;
+  const planEndsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+
+  await PaymentRequest.findByIdAndUpdate(id, { status: "approved" });
+  await Seller.findByIdAndUpdate((pr as any).sellerId, {
+    planStatus: "active",
+    planType,
+    planEndsAt,
+    paymentStatus: "none",
+    paymentDenialReason: "",
+  });
+
+  res.json({ success: true, planEndsAt: planEndsAt.toISOString() });
+});
+
+router.patch("/saas/payment-requests/:id/deny", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { id } = req.params;
+  const { reason } = req.body;
+
+  if (!reason?.trim()) {
+    res.status(400).json({ error: "Denial reason is required" });
+    return;
+  }
+
+  const pr = await PaymentRequest.findById(id);
+  if (!pr) { res.status(404).json({ error: "Payment request not found" }); return; }
+  if ((pr as any).status !== "pending") {
+    res.status(400).json({ error: "This payment request is no longer pending" });
+    return;
+  }
+
+  await PaymentRequest.findByIdAndUpdate(id, {
+    status: "denied",
+    denialReason: reason.trim(),
+  });
+  await Seller.findByIdAndUpdate((pr as any).sellerId, {
+    paymentStatus: "denied",
+    paymentDenialReason: reason.trim(),
+  });
+
+  res.json({ success: true });
+});
+
+export default router;
