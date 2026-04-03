@@ -108456,7 +108456,7 @@ var Resend = class {
 };
 
 // src/lib/mailer.ts
-var FROM_ADDRESS = "The Subspot Pro <support@thesubspot.com>";
+var FROM_ADDRESS = "The Subspot Pro <onboarding@resend.dev>";
 function getResend() {
   const apiKey = process.env.RESEND_API_KEY;
   console.log("[Resend] API Key exists:", !!apiKey);

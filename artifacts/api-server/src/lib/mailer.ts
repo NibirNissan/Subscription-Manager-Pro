@@ -1,6 +1,6 @@
 import { Resend } from "resend";
 
-const FROM_ADDRESS = "The Subspot Pro <support@thesubspot.com>";
+const FROM_ADDRESS = "The Subspot Pro <onboarding@resend.dev>";
 
 function getResend(): Resend {
   const apiKey = process.env.RESEND_API_KEY;
