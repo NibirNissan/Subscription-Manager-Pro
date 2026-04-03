@@ -1,6 +1,6 @@
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
-import { useAuth, clearAuthToken, setAuthToken } from "@/lib/auth";
+import { useAuth, clearAuthToken, setAuthToken, getAuthToken } from "@/lib/auth";
 import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
   ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen,
@@ -13,7 +13,15 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, useQuery } from "@tanstack/react-query";
+
+function fetchUnreadFR() {
+  const token = getAuthToken();
+  return fetch(
+    `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/saas/feature-requests/unread-count`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  ).then(r => r.ok ? r.json() : { count: 0 });
+}
 
 interface LayoutProps {
   children: ReactNode;
@@ -53,6 +61,14 @@ export function Layout({ children }: LayoutProps) {
   const isSuperAdmin = (user as any).isSuperAdmin;
   const planStatus = (user as any).planStatus || "trial";
   const isPro = planStatus === "active" || isSuperAdmin;
+
+  const { data: frUnread } = useQuery<{ count: number }>({
+    queryKey: ["fr-unread-count"],
+    queryFn: fetchUnreadFR,
+    enabled: !!isSuperAdmin,
+    refetchInterval: 60000,
+  });
+  const frUnreadCount = frUnread?.count ?? 0;
   const businessName = user.businessName || "Subspot Pro";
   const logoUrl = user.logoUrl || "";
 
@@ -142,14 +158,22 @@ export function Layout({ children }: LayoutProps) {
                 );
               }
 
+              const showFrBadge = item.href === "/saas-network" && frUnreadCount > 0 && !isActive;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? "bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/20" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"}`}
+                  className={`flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${isActive ? "bg-indigo-500/15 text-indigo-300 font-medium border border-indigo-500/20" : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40 border border-transparent"}`}
                 >
-                  <Icon size={18} />
-                  <span>{item.label}</span>
+                  <div className="flex items-center gap-3">
+                    <Icon size={18} />
+                    <span>{item.label}</span>
+                  </div>
+                  {showFrBadge && (
+                    <span className="min-w-[18px] h-[18px] rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0 px-1" style={{ background: "#ef4444" }}>
+                      {frUnreadCount > 9 ? "9+" : frUnreadCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}

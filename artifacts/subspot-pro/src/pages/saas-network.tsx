@@ -12,12 +12,17 @@ import {
   Loader2, Building2, Users, Database, Globe, Crown, Mail,
   Pencil, Trash2, LogIn, Ban, CheckCircle2, Plus, Eye, EyeOff,
   ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
+  MessageSquarePlus, ChevronDown, Sparkles, Search, AlertCircle, RotateCcw,
 } from "lucide-react";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
 import { useLocation } from "wouter";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -58,6 +63,32 @@ interface Seller {
 }
 
 type PlanId = "trial" | "starter" | "standard" | "yearly" | "custom";
+
+interface FeatureRequestItem {
+  id: string;
+  sellerId: string;
+  sellerBusinessName: string;
+  title: string;
+  description: string;
+  priority: "low" | "medium" | "high";
+  status: "pending" | "reviewing" | "completed" | "rejected";
+  adminNote: string;
+  isReadByAdmin: boolean;
+  createdAt: string;
+}
+
+const FR_PRIORITY_CFG = {
+  low: { label: "Low", color: "text-emerald-400", bg: "bg-emerald-500/10", border: "border-emerald-500/25" },
+  medium: { label: "Medium", color: "text-amber-400", bg: "bg-amber-500/10", border: "border-amber-500/25" },
+  high: { label: "High", color: "text-rose-400", bg: "bg-rose-500/10", border: "border-rose-500/25" },
+};
+
+const FR_STATUS_CFG = {
+  pending: { label: "Pending", color: "text-slate-400" },
+  reviewing: { label: "Reviewing", color: "text-blue-400" },
+  completed: { label: "Completed", color: "text-emerald-400" },
+  rejected: { label: "Rejected", color: "text-red-400" },
+};
 
 const PLAN_OPTIONS: Array<{
   id: PlanId;
@@ -168,10 +199,26 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests">("sellers");
+  const [frNotes, setFrNotes] = useState<Record<string, string>>({});
+  const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
 
   const { data: sellers = [], isLoading, error } = useQuery<Seller[]>({
     queryKey: ["saas-sellers"],
     queryFn: () => apiFetch("/api/saas/sellers"),
+  });
+
+  const { data: featureRequests = [], isLoading: frLoading, refetch: refetchFR } = useQuery<FeatureRequestItem[]>({
+    queryKey: ["saas-feature-requests"],
+    queryFn: () => apiFetch("/api/saas/feature-requests"),
+    enabled: activeTab === "feature-requests",
+    refetchOnWindowFocus: false,
+  });
+
+  const { data: unreadData } = useQuery<{ count: number }>({
+    queryKey: ["fr-unread-count"],
+    queryFn: () => apiFetch("/api/saas/feature-requests/unread-count"),
+    refetchInterval: 30000,
   });
 
   const totalSellers = sellers.length;
@@ -280,6 +327,24 @@ export default function SaasNetwork() {
     deleteMutation.mutate(deleteSeller.id);
   }
 
+  async function handleFrUpdate(frId: string, status: string, note: string) {
+    setFrSaving(s => ({ ...s, [frId]: true }));
+    try {
+      await apiFetch(`/api/saas/feature-requests/${frId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status, adminNote: note }),
+      });
+      qc.invalidateQueries({ queryKey: ["saas-feature-requests"] });
+      toast({ title: "Request updated", description: "Status and note saved." });
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setFrSaving(s => ({ ...s, [frId]: false }));
+    }
+  }
+
+  const unreadCount = unreadData?.count ?? 0;
+
   return (
     <Layout>
       <div className="max-w-6xl mx-auto space-y-6">
@@ -322,6 +387,34 @@ export default function SaasNetwork() {
           ))}
         </div>
 
+        {/* Tab switcher */}
+        <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+          <button
+            onClick={() => setActiveTab("sellers")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "sellers"
+              ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <Building2 size={14} /> Registered Sellers
+          </button>
+          <button
+            onClick={() => { setActiveTab("feature-requests"); qc.invalidateQueries({ queryKey: ["fr-unread-count"] }); }}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all relative"
+            style={activeTab === "feature-requests"
+              ? { background: "linear-gradient(135deg, #d97706, #b45309)", color: "#fff", boxShadow: "0 0 20px -4px rgba(245,158,11,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <MessageSquarePlus size={14} /> Feature Requests
+            {unreadCount > 0 && activeTab !== "feature-requests" && (
+              <span className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ background: "#ef4444" }}>
+                {unreadCount > 9 ? "9+" : unreadCount}
+              </span>
+            )}
+          </button>
+        </div>
+
+        {activeTab === "sellers" && (
         <Card className="bg-slate-900/60 border-slate-800">
           <CardHeader className="pb-3 px-4 sm:px-6">
             <CardTitle className="text-white text-base">Registered Sellers</CardTitle>
@@ -502,6 +595,105 @@ export default function SaasNetwork() {
             )}
           </CardContent>
         </Card>
+        )}
+
+        {activeTab === "feature-requests" && (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm text-slate-400 flex items-center gap-2">
+              <MessageSquarePlus size={14} />
+              {frLoading ? "Loading…" : `${featureRequests.length} request${featureRequests.length !== 1 ? "s" : ""}`}
+            </p>
+            <button onClick={() => refetchFR()} className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-300 transition-colors">
+              <RotateCcw size={12} /> Refresh
+            </button>
+          </div>
+
+          {frLoading ? (
+            <div className="flex items-center justify-center py-16 text-slate-500 gap-2">
+              <Loader2 size={18} className="animate-spin" /> Loading feature requests…
+            </div>
+          ) : featureRequests.length === 0 ? (
+            <Card style={{ background: "rgba(255,255,255,0.02)", border: "1px dashed rgba(255,255,255,0.08)" }}>
+              <CardContent className="flex flex-col items-center justify-center py-14 gap-3">
+                <MessageSquarePlus size={28} className="text-slate-600" />
+                <p className="text-slate-500 text-sm">No feature requests submitted yet.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            featureRequests.map((fr) => {
+              const priCfg = FR_PRIORITY_CFG[fr.priority];
+              const localNote = frNotes[fr.id] ?? fr.adminNote;
+              const isSaving = frSaving[fr.id] ?? false;
+              return (
+                <Card key={fr.id} style={{ background: "rgba(255,255,255,0.025)", border: fr.isReadByAdmin ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(99,102,241,0.35)" }}>
+                  <CardContent className="p-4 space-y-3">
+                    <div className="flex items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className="font-semibold text-white text-sm">{fr.title}</p>
+                          {!fr.isReadByAdmin && (
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full" style={{ background: "rgba(99,102,241,0.2)", color: "#818cf8", border: "1px solid rgba(99,102,241,0.4)" }}>New</span>
+                          )}
+                        </div>
+                        <p className="text-xs text-amber-400 mt-0.5 font-medium">{fr.sellerBusinessName}</p>
+                        {fr.description && (
+                          <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">{fr.description}</p>
+                        )}
+                        <p className="text-[11px] text-slate-600 mt-1.5">{format(new Date(fr.createdAt), "MMM d, yyyy 'at' h:mm a")}</p>
+                      </div>
+                      <div className="shrink-0">
+                        <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${priCfg.bg} ${priCfg.color} ${priCfg.border}`}>
+                          {priCfg.label}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Status</label>
+                        <Select
+                          value={fr.status}
+                          onValueChange={(val) => handleFrUpdate(fr.id, val, localNote)}
+                        >
+                          <SelectTrigger className="bg-slate-800/70 border-slate-700 text-white text-sm h-9">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-slate-900 border-slate-700">
+                            {(Object.entries(FR_STATUS_CFG) as [string, { label: string; color: string }][]).map(([k, v]) => (
+                              <SelectItem key={k} value={k} className={`${v.color} text-sm focus:bg-slate-800`}>{v.label}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">Admin Note</label>
+                        <div className="flex gap-2">
+                          <Textarea
+                            value={localNote}
+                            onChange={e => setFrNotes(n => ({ ...n, [fr.id]: e.target.value }))}
+                            placeholder="Leave a note for the seller…"
+                            className="bg-slate-800/70 border-slate-700 text-white text-xs resize-none h-9 min-h-0 py-2"
+                            rows={1}
+                          />
+                          <Button
+                            size="sm"
+                            onClick={() => handleFrUpdate(fr.id, fr.status, localNote)}
+                            disabled={isSaving}
+                            className="shrink-0 h-9 px-3 bg-indigo-600 hover:bg-indigo-700 text-white"
+                          >
+                            {isSaving ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })
+          )}
+        </div>
+        )}
       </div>
 
       {/* ── ADD SELLER MODAL ── */}

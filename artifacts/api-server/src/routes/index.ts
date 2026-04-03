@@ -13,6 +13,7 @@ import portalRouter from "./portal";
 import trashRouter from "./trash";
 import supportRouter from "./support";
 import aiRouter from "./ai";
+import featureRequestsRouter from "./feature-requests";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -39,5 +40,7 @@ router.use(supportRouter);
 
 router.use("/ai/knowledge-base", requireAuth, requireActivePlan);
 router.use(aiRouter);
+
+router.use(featureRequestsRouter);
 
 export default router;
