@@ -139,6 +139,9 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
   let partnerEarnedThisMonth = 0;
   let partnerEarnedAllTime = 0;
   for (const record of records) {
+    // Skip records whose partner share has already been settled (historical auto-settle).
+    // This ensures the global balance card matches the sum of individual partner balances.
+    if ((record as any).partnerShareSettled) continue;
     const product = (record as any).product || "Netflix";
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
@@ -166,8 +169,8 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
 
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
 
-  // All-time balance: earned by active partners minus paid to active partners only.
-  // This matches the Partners ledger tab's totalDue exactly.
+  // All-time balance: earned (non-settled) by active partners minus paid.
+  // Uses same formula as /payouts-summary so both numbers always match.
   const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
 
   res.json({
@@ -294,10 +297,12 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Partner = getPartnerModel(db);
+  const PartnerPayment = getPartnerPaymentModel(db);
 
-  const [records, partners] = await Promise.all([
+  const [records, partners, allPayments] = await Promise.all([
     FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: -1 }),
     Partner.find().sort({ createdAt: 1 }),
+    PartnerPayment.find(),
   ]);
 
   // Build product → total partner share % map from partner config
@@ -387,14 +392,52 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
   const grandTotalAdminProfit = parseFloat(summary.reduce((s, r) => s + r.adminProfit, 0).toFixed(2));
   const isBalanced = parseFloat((grandTotalPartnerShare + grandTotalAdminProfit).toFixed(2)) === grandTotalRevenue;
 
+  // Balance coherence: verify sum of individual partner balances (same formula as /payouts-summary)
+  // Each partner: earned from non-settled records − payments received = balance due
+  const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
+  const sumOfIndividualBalances = parseFloat(partners.reduce((total: number, partner: any) => {
+    const shares = (partner as any).productShares as Map<string, number>;
+    let earnedNonSettled = 0;
+    for (const record of records) {
+      if ((record as any).partnerShareSettled) continue;
+      const product = (record as any).product || "Netflix";
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) earnedNonSettled += ((record as any).price * pct) / 100;
+    }
+    const paid = allPayments
+      .filter((p: any) => String(p.partnerId) === String(partner._id))
+      .reduce((s: number, p: any) => s + (p.amount || 0), 0);
+    return total + Math.max(0, earnedNonSettled - paid);
+  }, 0).toFixed(2));
+
+  // Global balance card uses: allEarned(non-settled, active partners) - allPaid(active partners)
+  let globalEarned = 0;
+  for (const record of records) {
+    if ((record as any).partnerShareSettled) continue;
+    const product = (record as any).product || "Netflix";
+    for (const partner of partners) {
+      const shares = (partner as any).productShares as Map<string, number>;
+      const pct = shares?.get(product) ?? 0;
+      if (pct > 0) globalEarned += ((record as any).price * pct) / 100;
+    }
+  }
+  const globalPaid = allPayments
+    .filter((p: any) => activePartnerIds.has(String(p.partnerId)))
+    .reduce((s: number, p: any) => s + (p.amount || 0), 0);
+  const globalBalance = parseFloat(Math.max(0, globalEarned - globalPaid).toFixed(2));
+  const balancesCoherent = sumOfIndividualBalances === globalBalance;
+
   res.json({
-    hasIssues: violations.length > 0 || productWarnings.length > 0,
+    hasIssues: violations.length > 0 || productWarnings.length > 0 || !balancesCoherent,
     totalRecords: records.length,
     totalViolations: violations.length,
     isBalanced,
     grandTotalRevenue,
     grandTotalPartnerShare,
     grandTotalAdminProfit,
+    sumOfIndividualBalances,
+    globalBalance,
+    balancesCoherent,
     productWarnings,
     violations,
   });

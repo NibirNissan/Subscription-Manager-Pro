@@ -71,6 +71,7 @@ type ProductWarning = {
 type IntegrityCheckData = {
   hasIssues: boolean; totalRecords: number; totalViolations: number; isBalanced: boolean;
   grandTotalRevenue: number; grandTotalPartnerShare: number; grandTotalAdminProfit: number;
+  sumOfIndividualBalances: number; globalBalance: number; balancesCoherent: boolean;
   productWarnings: ProductWarning[]; violations: IntegrityViolation[];
 };
 
@@ -1241,12 +1242,15 @@ export default function Finance() {
                       <div>
                         <p className="text-sm font-bold text-red-300">Data Integrity Issue Detected</p>
                         <p className="text-[11px] text-red-400/70 mt-0.5">
-                          {integrityData.productWarnings.length > 0
-                            ? `${integrityData.productWarnings.length} product${integrityData.productWarnings.length > 1 ? "s" : ""} with partner shares exceeding 100%`
-                            : `${integrityData.totalViolations} record${integrityData.totalViolations > 1 ? "s" : ""} with negative admin profit`
+                          {!integrityData.balancesCoherent
+                            ? `Global balance card (৳${integrityData.globalBalance.toFixed(2)}) doesn't match sum of partner balances (৳${integrityData.sumOfIndividualBalances.toFixed(2)})`
+                            : integrityData.productWarnings.length > 0
+                              ? `${integrityData.productWarnings.length} product${integrityData.productWarnings.length > 1 ? "s" : ""} with partner shares exceeding 100%`
+                              : `${integrityData.totalViolations} record${integrityData.totalViolations > 1 ? "s" : ""} with negative admin profit`
                           }
-                          {" · "}
-                          {integrityData.totalViolations} affected sale{integrityData.totalViolations !== 1 ? "s" : ""}
+                          {(integrityData.productWarnings.length > 0 || integrityData.totalViolations > 0) && (
+                            <> · {integrityData.totalViolations} affected sale{integrityData.totalViolations !== 1 ? "s" : ""}</>
+                          )}
                         </p>
                       </div>
                     </div>
@@ -1258,6 +1262,31 @@ export default function Finance() {
 
                   {integrityExpanded && (
                     <div className="px-4 pb-4 space-y-3">
+                      {/* Balance coherence check */}
+                      {integrityData.globalBalance != null && (
+                      <div
+                        className="rounded-lg p-3 space-y-2"
+                        style={{ background: integrityData.balancesCoherent ? "rgba(16,185,129,0.06)" : "rgba(239,68,68,0.06)", border: `1px solid ${integrityData.balancesCoherent ? "rgba(16,185,129,0.2)" : "rgba(239,68,68,0.2)"}` }}
+                      >
+                        <p className="text-[10px] uppercase tracking-wider font-semibold text-slate-500">Balance Coherence Check</p>
+                        <div className="grid grid-cols-2 gap-3 text-center">
+                          <div>
+                            <p className="text-[10px] text-slate-500 font-medium">Global Balance Card</p>
+                            <p className="text-sm font-bold text-indigo-300 mt-0.5 tabular-nums">৳{integrityData.globalBalance.toFixed(2)}</p>
+                          </div>
+                          <div>
+                            <p className="text-[10px] text-slate-500 font-medium">Sum of Partner Balances</p>
+                            <p className={`text-sm font-bold mt-0.5 tabular-nums ${integrityData.balancesCoherent ? "text-emerald-300" : "text-red-300"}`}>
+                              ৳{integrityData.sumOfIndividualBalances.toFixed(2)}
+                            </p>
+                          </div>
+                        </div>
+                        <p className={`text-[11px] font-semibold text-center ${integrityData.balancesCoherent ? "text-emerald-400" : "text-red-400"}`}>
+                          {integrityData.balancesCoherent ? "✓ Global card matches sum of individual partner balances" : "✗ Mismatch — run 'Sync Balances' on the overview card or apply the retroactive fix"}
+                        </p>
+                      </div>
+                      )}
+
                       {/* Grand totals verification */}
                       <div
                         className="rounded-lg p-3 grid grid-cols-3 gap-3 text-center"
@@ -1352,14 +1381,19 @@ export default function Finance() {
                     <div>
                       <p className="text-sm font-semibold text-emerald-300">Data Integrity: All Clear</p>
                       <p className="text-[11px] text-emerald-400/60 mt-0.5">
-                        All {integrityData.totalRecords} records verified · Revenue = Partner Share + Admin Profit ✓
+                        All {integrityData.totalRecords} records verified · Revenue = Partner Share + Admin Profit ✓ · Global balance = Sum of partner balances ✓
                       </p>
                     </div>
                   </div>
-                  <div className="text-right shrink-0 hidden sm:block">
+                  <div className="text-right shrink-0 hidden sm:block space-y-0.5">
                     <p className="text-[10px] text-emerald-400/50 font-medium tabular-nums">
                       ৳{integrityData.grandTotalRevenue.toFixed(2)} = ৳{integrityData.grandTotalPartnerShare.toFixed(2)} + ৳{integrityData.grandTotalAdminProfit.toFixed(2)}
                     </p>
+                    {integrityData.globalBalance != null && integrityData.sumOfIndividualBalances != null && (
+                      <p className="text-[10px] text-emerald-400/40 font-medium tabular-nums">
+                        Balance Due ৳{integrityData.globalBalance.toFixed(2)} = Σ Partner Balances ৳{integrityData.sumOfIndividualBalances.toFixed(2)}
+                      </p>
+                    )}
                   </div>
                 </div>
               )
