@@ -104,13 +104,19 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     .sort((a, b) => b.revenue - a.revenue);
 
   let partnerEarnedThisMonth = 0;
+  let partnerEarnedAllTime = 0;
   for (const record of records) {
-    if (new Date((record as any).date) < startOfMonth) continue;
     const product = (record as any).product || "Netflix";
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) partnerEarnedThisMonth += ((record as any).price * pct) / 100;
+      if (pct > 0) {
+        const share = ((record as any).price * pct) / 100;
+        partnerEarnedAllTime += share;
+        if (new Date((record as any).date) >= startOfMonth) {
+          partnerEarnedThisMonth += share;
+        }
+      }
     }
   }
 
@@ -118,7 +124,14 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     .filter((p: any) => new Date(p.date) >= startOfMonth)
     .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
 
+  const partnerPaidAllTime = allPayments
+    .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
+
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
+
+  // All-time balance: total earned across all records minus total paid to partners
+  // This is the canonical "Partner Balance Due" — matches the Partners ledger tab exactly
+  const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
 
   res.json({
     records: formatted,
@@ -134,6 +147,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     monthlyRevenueByProduct,
     monthlyExpensesByCategory,
     partnerPayoutsThisMonth,
+    allTimePartnerBalance,
   });
 });
 

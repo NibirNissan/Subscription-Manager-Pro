@@ -613,6 +613,9 @@ export default function Finance() {
   ).filter(([, v]) => (v as number) > 0).sort(([, a], [, b]) => (b as number) - (a as number)) as [string, number][];
 
   const partnerPayoutsThisMonth: number = (data as any)?.partnerPayoutsThisMonth ?? 0;
+  // All-time partner balance due = total earned across ALL records - total paid all-time
+  // This matches the Partners ledger tab exactly (same formula as /payouts-summary)
+  const allTimePartnerBalance: number = (data as any)?.allTimePartnerBalance ?? 0;
 
   return (
     <Layout>
@@ -783,11 +786,11 @@ export default function Finance() {
                 <div>
                   <p className="text-xs font-medium text-indigo-300/70">Partner Balance Due</p>
                   {isPro ? (
-                    <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{partnerPayoutsThisMonth.toFixed(2)}</h2>
+                    <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{allTimePartnerBalance.toFixed(2)}</h2>
                   ) : (
                     <p className="text-sm font-semibold text-indigo-300/60 mt-0.5">Pro feature — upgrade to unlock</p>
                   )}
-                  <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "Click to view payouts & record payments" : "Available on Monthly Starter and above"}</p>
+                  <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "All-time earned − paid · Click to view & record payments" : "Available on Monthly Starter and above"}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium shrink-0">

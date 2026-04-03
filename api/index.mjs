@@ -96371,17 +96371,25 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
   }));
   const productRevenueChart = Object.entries(revenueByProduct).map(([product, revenue]) => ({ product, revenue })).sort((a, b) => b.revenue - a.revenue);
   let partnerEarnedThisMonth = 0;
+  let partnerEarnedAllTime = 0;
   for (const record of records) {
-    if (new Date(record.date) < startOfMonth) continue;
     const product = record.product || "Netflix";
     for (const partner of partners) {
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) partnerEarnedThisMonth += record.price * pct / 100;
+      if (pct > 0) {
+        const share = record.price * pct / 100;
+        partnerEarnedAllTime += share;
+        if (new Date(record.date) >= startOfMonth) {
+          partnerEarnedThisMonth += share;
+        }
+      }
     }
   }
   const partnerPaidThisMonth = allPayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
+  const partnerPaidAllTime = allPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
+  const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
   res.json({
     records: formatted,
     expenses: formattedExpenses,
@@ -96395,7 +96403,8 @@ router4.get("/finance", requireAuth, requireAdmin, async (req, res) => {
     productRevenueChart,
     monthlyRevenueByProduct,
     monthlyExpensesByCategory,
-    partnerPayoutsThisMonth
+    partnerPayoutsThisMonth,
+    allTimePartnerBalance
   });
 });
 router4.post("/finance/expenses", requireAuth, requireAdmin, async (req, res) => {
