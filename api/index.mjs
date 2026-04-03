@@ -124094,6 +124094,7 @@ function formatSubscription(sub) {
     isExpired: daysLeft <= 0,
     isOneTime,
     followUpStatus: sub.followUpStatus || "Pending",
+    reminderNote: sub.reminderNote || "",
     price: sub.price,
     durationMonths: sub.durationMonths || 1
   };
@@ -124371,6 +124372,29 @@ router4.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, re
     return;
   }
   const sub = await Sub.findByIdAndUpdate(id, { $set: { followUpStatus } }, { new: true });
+  if (!sub) {
+    res.status(404).json({ error: "Subscription not found" });
+    return;
+  }
+  res.json(formatSubscription(sub));
+});
+router4.patch("/subscriptions/:id/reminder-note", requireAuth, async (req, res) => {
+  const Sub = getSubscriptionModel(req.tenantDb);
+  const id = req.params.id;
+  if (!isValidId(id)) {
+    res.status(400).json({ error: "Invalid subscription id" });
+    return;
+  }
+  const { reminderNote } = req.body;
+  if (typeof reminderNote !== "string") {
+    res.status(400).json({ error: "reminderNote must be a string" });
+    return;
+  }
+  const sub = await Sub.findByIdAndUpdate(
+    id,
+    { $set: { reminderNote: reminderNote.trim().slice(0, 500) } },
+    { new: true }
+  );
   if (!sub) {
     res.status(404).json({ error: "Subscription not found" });
     return;

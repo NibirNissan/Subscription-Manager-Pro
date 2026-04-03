@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/select";
 import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
+import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -103,6 +104,21 @@ export default function Dashboard() {
     queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
       if (!old) return old;
       const updateSub = (sub: any) => sub.id === id ? { ...sub, followUpStatus: status } : sub;
+      return {
+        ...old,
+        generalSubscriptions: (old.generalSubscriptions || []).map(updateSub),
+        sharedAccounts: (old.sharedAccounts || []).map((acct: any) => ({
+          ...acct,
+          profiles: (acct.profiles || []).map(updateSub),
+        })),
+      };
+    });
+  };
+
+  const handleNoteChange = (id: string, note: string) => {
+    queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
+      if (!old) return old;
+      const updateSub = (sub: any) => sub.id === id ? { ...sub, reminderNote: note } : sub;
       return {
         ...old,
         generalSubscriptions: (old.generalSubscriptions || []).map(updateSub),
@@ -729,8 +745,20 @@ export default function Dashboard() {
                               />
                               <div className="min-w-0">
                                 <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Customer</p>
-                                <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="font-semibold text-sm text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+                                  <ReminderNote
+                                    subscriptionId={sub.id}
+                                    initialNote={sub.reminderNote || ""}
+                                    onNoteChange={handleNoteChange}
+                                  />
+                                </div>
                                 <p className="text-xs text-muted-foreground truncate">{sub.whatsappNumber}</p>
+                                {sub.reminderNote && (
+                                  <p className="text-[11px] text-yellow-400/80 truncate mt-0.5 max-w-[160px]" title={sub.reminderNote}>
+                                    "{sub.reminderNote}"
+                                  </p>
+                                )}
                                 <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
                               </div>
                             </div>
