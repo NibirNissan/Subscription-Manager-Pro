@@ -60,6 +60,7 @@ export function Layout({ children }: LayoutProps) {
 
   const isSuperAdmin = (user as any).isSuperAdmin;
   const planStatus = (user as any).planStatus || "trial";
+  const planType = (user as any).planType || "trial";
   const isPro = planStatus === "active" || isSuperAdmin;
 
   const { data: frUnread } = useQuery<{ count: number }>({
@@ -75,6 +76,12 @@ export function Layout({ children }: LayoutProps) {
   const planEndsAt = (user as any).planEndsAt ? new Date((user as any).planEndsAt) : null;
   const daysLeft = planEndsAt ? Math.max(0, Math.ceil((planEndsAt.getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : 0;
   const trialPercent = planStatus === "trial" ? Math.max(5, Math.round((daysLeft / 30) * 100)) : 0;
+
+  const planTotalDays = planType === "standard" ? 180 : planType === "yearly" ? 365 : planType === "custom" ? 365 : 30;
+  const planPercent = planStatus === "active" ? Math.min(100, Math.max(4, Math.round((daysLeft / planTotalDays) * 100))) : 0;
+  const planLabel = planType === "starter" ? "Monthly" : planType === "standard" ? "Standard 6M" : planType === "yearly" ? "Enterprise" : planType === "custom" ? "Custom" : "Active";
+  const planExpiryStr = planEndsAt ? planEndsAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "";
+  const planNearExpiry = planStatus === "active" && daysLeft <= 7;
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false },
@@ -202,6 +209,36 @@ export function Layout({ children }: LayoutProps) {
           </div>
         )}
 
+        {planStatus === "active" && !isSuperAdmin && (
+          <div className={`mx-3 mb-2 rounded-xl border p-3 ${planNearExpiry ? "border-red-500/30 bg-red-500/5" : "border-indigo-500/20 bg-indigo-500/5"}`}>
+            <div className="flex items-center justify-between gap-2 mb-1.5">
+              <div className="flex items-center gap-1.5">
+                <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${planNearExpiry ? "bg-red-400 animate-pulse" : "bg-emerald-400"}`} />
+                <p className={`text-xs font-semibold ${planNearExpiry ? "text-red-300" : "text-emerald-300"}`}>
+                  {daysLeft}d left
+                </p>
+              </div>
+              <Badge className={`text-[9px] px-1.5 py-0 border ${planNearExpiry ? "bg-red-500/20 text-red-400 border-red-500/30" : "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"}`}>
+                {planLabel}
+              </Badge>
+            </div>
+            <div className="w-full bg-slate-800 rounded-full h-1.5 mb-1.5 overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${planNearExpiry ? "bg-gradient-to-r from-red-500 to-orange-500" : "bg-gradient-to-r from-indigo-500 to-emerald-500"}`}
+                style={{ width: `${planPercent}%` }}
+              />
+            </div>
+            {planExpiryStr && (
+              <p className="text-[10px] text-slate-500 mb-1.5">Expires {planExpiryStr}</p>
+            )}
+            <Link href="/pricing">
+              <Button size="sm" variant="outline" className={`w-full h-7 text-xs gap-1 ${planNearExpiry ? "border-red-500/40 text-red-300 hover:bg-red-500/10" : "border-indigo-500/30 text-indigo-300 hover:bg-indigo-500/10"}`}>
+                <Zap size={11} /> {planNearExpiry ? "Renew Now" : "Upgrade / Renew"}
+              </Button>
+            </Link>
+          </div>
+        )}
+
         <div className="p-3 border-t border-slate-800/50">
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
@@ -287,6 +324,23 @@ export function Layout({ children }: LayoutProps) {
                 className="h-6 text-[11px] px-3 bg-indigo-600 hover:bg-indigo-700 text-white gap-1 animate-pulse"
               >
                 <Zap size={11} /> Upgrade Now
+              </Button>
+            </Link>
+          </div>
+        )}
+
+        {planNearExpiry && !isSuperAdmin && (
+          <div className="bg-gradient-to-r from-red-600/10 to-orange-600/10 border-b border-red-500/25 px-4 py-2 flex items-center justify-between gap-3 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-1.5 h-1.5 rounded-full bg-red-400 animate-pulse shrink-0" />
+              <span className="text-xs font-semibold text-red-300 shrink-0">Plan expiring soon</span>
+              <span className="text-[11px] text-slate-400 whitespace-nowrap hidden sm:inline">
+                {daysLeft} day{daysLeft !== 1 ? "s" : ""} left · expires {planExpiryStr}
+              </span>
+            </div>
+            <Link href="/pricing" className="shrink-0">
+              <Button size="sm" className="h-6 text-[11px] px-3 bg-red-600 hover:bg-red-700 text-white gap-1 animate-pulse">
+                <Zap size={11} /> Renew Now
               </Button>
             </Link>
           </div>

@@ -96,6 +96,7 @@ export default function Payment() {
   const paymentStatus = (user as any)?.paymentStatus ?? "none";
   const paymentDenialReason = (user as any)?.paymentDenialReason ?? "";
   const isSuperAdmin = (user as any)?.isSuperAdmin ?? false;
+  const planStatus = (user as any)?.planStatus ?? "trial";
 
   const isPendingState = paymentStatus === "pending" || localPending;
   const isDeniedState = paymentStatus === "denied" && !localPending && !showResubmitForm;
@@ -114,8 +115,25 @@ export default function Payment() {
     queryKey: ["payment-status"],
     queryFn: () => apiFetch("/api/payment/status"),
     enabled: !!user && (isPendingState || isDeniedState),
-    refetchInterval: isPendingState ? 30000 : false,
+    refetchInterval: isPendingState ? 5000 : false,
   });
+
+  // Poll /me every 5 s while waiting so approval is caught within seconds
+  useEffect(() => {
+    if (!isPendingState) return;
+    const id = setInterval(() => {
+      qc.invalidateQueries({ queryKey: ["me"] });
+    }, 5000);
+    return () => clearInterval(id);
+  }, [isPendingState, qc]);
+
+  // Auto-redirect to dashboard the moment the plan becomes active
+  useEffect(() => {
+    if (planStatus === "active" && paymentStatus === "none") {
+      qc.invalidateQueries();
+      setLocation("/");
+    }
+  }, [planStatus, paymentStatus, qc, setLocation]);
 
   const submitMutation = useMutation({
     mutationFn: (body: { planType: string; method: string; senderNumber: string; trxId: string }) =>
