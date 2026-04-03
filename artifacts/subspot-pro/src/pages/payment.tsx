@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useAuth, getAuthToken, clearAuthToken } from "@/lib/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -127,13 +127,17 @@ export default function Payment() {
     return () => clearInterval(id);
   }, [isPendingState, qc]);
 
-  // Auto-redirect to dashboard the moment the plan becomes active
+  // Track previous paymentStatus to detect the pending→approved transition
+  const prevPaymentStatus = useRef<string>(paymentStatus);
   useEffect(() => {
-    if (planStatus === "active" && paymentStatus === "none") {
+    const prev = prevPaymentStatus.current;
+    prevPaymentStatus.current = paymentStatus;
+    // Only redirect when payment was pending and just got approved (not on initial load)
+    if (prev === "pending" && paymentStatus === "none" && planStatus === "active") {
       qc.invalidateQueries();
       setLocation("/");
     }
-  }, [planStatus, paymentStatus, qc, setLocation]);
+  }, [paymentStatus, planStatus, qc, setLocation]);
 
   const submitMutation = useMutation({
     mutationFn: (body: { planType: string; method: string; senderNumber: string; trxId: string }) =>

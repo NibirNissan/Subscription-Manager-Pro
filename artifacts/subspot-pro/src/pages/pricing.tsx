@@ -110,6 +110,7 @@ export default function Pricing() {
   const { toast } = useToast();
   const qc = useQueryClient();
   const [loading, setLoading] = useState<string | null>(null);
+  const isActive = user?.planStatus === "active";
 
   const isExpired = user?.planStatus === "expired";
   const isTrial = user?.planStatus === "trial";
@@ -117,20 +118,16 @@ export default function Pricing() {
     ? Math.max(0, Math.ceil((new Date(user.planEndsAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24)))
     : 0;
 
-  function handleContactForPlan(planId: string) {
-    setLocation(`/payment?plan=${planId}`);
+  function handleSelectPlan(planId: string) {
+    setLoading(planId);
+    // Brief delay so the loading state is visible, then navigate
+    setTimeout(() => setLocation(`/payment?plan=${planId}`), 200);
   }
 
   function handleLogout() {
     clearAuthToken();
     qc.clear();
     window.location.href = "/login";
-  }
-
-  function handleContinueTrial() {
-    if (isTrial && daysLeft > 0) {
-      setLocation("/");
-    }
   }
 
   return (
@@ -145,7 +142,7 @@ export default function Pricing() {
               <span className="text-amber-400 text-sm font-semibold tracking-wide uppercase">The Subspot Pro</span>
             </div>
             <h1 className="text-3xl sm:text-4xl font-extrabold text-white mb-2">
-              {isExpired ? "Your plan has expired" : isTrial ? "Upgrade Your Plan" : "Choose Your Plan"}
+              {isExpired ? "Your plan has expired" : isTrial ? "Upgrade Your Plan" : isActive ? "Upgrade or Renew Your Plan" : "Choose Your Plan"}
             </h1>
             {isExpired && (
               <p className="text-red-400 text-sm max-w-md mx-auto">
@@ -160,21 +157,26 @@ export default function Pricing() {
                 </p>
               </div>
             )}
-            {!isExpired && !isTrial && (
+            {!isExpired && !isTrial && !isActive && (
               <p className="text-slate-400 text-sm">Simple, transparent pricing — no hidden fees.</p>
+            )}
+            {isActive && (
+              <p className="text-slate-400 text-sm mt-1">
+                Select a plan below to renew or extend your subscription.
+              </p>
             )}
           </div>
           <div className="shrink-0 flex items-center gap-2">
-            {isTrial && daysLeft > 0 && (
+            {(isTrial && daysLeft > 0) || isActive ? (
               <Button
                 variant="ghost"
                 size="sm"
-                onClick={handleContinueTrial}
+                onClick={() => setLocation("/")}
                 className="text-slate-400 hover:text-slate-200 text-xs"
               >
-                Back to Dashboard
+                ← Dashboard
               </Button>
-            )}
+            ) : null}
             {user && (
               <Button
                 variant="ghost"
@@ -247,7 +249,7 @@ export default function Pricing() {
                   ))}
                 </ul>
                 <Button
-                  onClick={() => handleContactForPlan(plan.id)}
+                  onClick={() => handleSelectPlan(plan.id)}
                   disabled={loading === plan.id}
                   className={`w-full gap-2 font-semibold ${
                     plan.popular
@@ -258,11 +260,11 @@ export default function Pricing() {
                   }`}
                 >
                   {loading === plan.id ? (
-                    <span className="animate-pulse">Opening WhatsApp…</span>
+                    <span className="animate-pulse">Redirecting…</span>
+                  ) : isActive ? (
+                    <>Renew / Upgrade <ArrowRight size={14} /></>
                   ) : (
-                    <>
-                      Get Started <ArrowRight size={14} />
-                    </>
+                    <>Get Started <ArrowRight size={14} /></>
                   )}
                 </Button>
               </div>
@@ -296,11 +298,11 @@ export default function Pricing() {
               <p className="text-2xl font-extrabold text-white mb-1">৳{CUSTOM_PLAN.price.toLocaleString()}</p>
               <p className="text-slate-500 text-xs mb-2">One-time payment</p>
               <Button
-                onClick={() => handleContactForPlan("custom")}
+                onClick={() => handleSelectPlan("custom")}
                 disabled={loading === "custom"}
                 className="bg-amber-500 hover:bg-amber-600 text-black font-bold gap-2"
               >
-                {loading === "custom" ? "Opening…" : <><Sparkles size={14} /> Contact Us</>}
+                {loading === "custom" ? <span className="animate-pulse">Redirecting…</span> : <><Sparkles size={14} /> Contact Us</>}
               </Button>
             </div>
           </div>
