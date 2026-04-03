@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,7 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Palette, Building2, Phone, Image, Save, CheckCircle2,
   Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
-  Tag, Link, Copy,
+  Tag, Link, Copy, Upload, X,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
@@ -35,6 +35,11 @@ export default function BrandingSettings() {
   const [email, setEmail] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+
+  // Logo upload state
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   // Security state
   const [newPassword, setNewPassword] = useState("");
@@ -89,6 +94,52 @@ export default function BrandingSettings() {
       toast({ title: "Network error. Please try again.", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleLogoUpload(file: File) {
+    const ALLOWED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+    if (!ALLOWED.includes(file.type)) {
+      toast({ title: "Only PNG, JPG, WebP or GIF images are allowed.", variant: "destructive" });
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      toast({ title: "File must be under 5 MB.", variant: "destructive" });
+      return;
+    }
+    setUploading(true);
+    setUploadProgress(10);
+    try {
+      const metaRes = await fetch(`${getApiBase()}/api/storage/uploads/request-url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      });
+      if (!metaRes.ok) {
+        const d = await metaRes.json().catch(() => ({}));
+        throw new Error(d.error || "Failed to get upload URL");
+      }
+      const { uploadURL, objectPath } = await metaRes.json();
+      setUploadProgress(30);
+
+      const putRes = await fetch(uploadURL, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!putRes.ok) throw new Error("Upload to storage failed");
+      setUploadProgress(90);
+
+      const serveUrl = `${getApiBase()}/api/storage${objectPath}`;
+      setLogoUrl(serveUrl);
+      setUploadProgress(100);
+      toast({ title: "Logo uploaded! Click Save Changes to apply." });
+    } catch (err: any) {
+      toast({ title: err.message || "Upload failed", variant: "destructive" });
+    } finally {
+      setUploading(false);
+      setTimeout(() => setUploadProgress(0), 1000);
+      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   }
 
@@ -236,15 +287,86 @@ export default function BrandingSettings() {
 
             <div className="space-y-2">
               <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
-                <Image size={13} className="text-indigo-400" /> Business Logo URL
+                <Image size={13} className="text-indigo-400" /> Business Logo
               </Label>
-              <Input
-                value={logoUrl}
-                onChange={(e) => setLogoUrl(e.target.value)}
-                placeholder="https://example.com/your-logo.png"
-                className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
+
+              {/* Hidden file input */}
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) handleLogoUpload(file);
+                }}
               />
-              <p className="text-slate-600 text-xs">Paste a direct image URL (PNG, JPG, WebP). Leave blank to use an initial-based logo.</p>
+
+              {/* Upload button + URL field row */}
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploading}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="shrink-0 border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20 hover:text-indigo-200 gap-1.5"
+                >
+                  {uploading ? (
+                    <><RefreshCw size={13} className="animate-spin" /> Uploading…</>
+                  ) : (
+                    <><Upload size={13} /> Upload Logo</>
+                  )}
+                </Button>
+                <div className="relative flex-1">
+                  <Input
+                    value={logoUrl}
+                    onChange={(e) => setLogoUrl(e.target.value)}
+                    placeholder="https://example.com/your-logo.png"
+                    className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 pr-8"
+                  />
+                  {logoUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLogoUrl("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                    >
+                      <X size={13} />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Upload progress bar */}
+              {uploading && uploadProgress > 0 && (
+                <div className="w-full bg-slate-800 rounded-full h-1">
+                  <div
+                    className="bg-indigo-500 h-1 rounded-full transition-all duration-300"
+                    style={{ width: `${uploadProgress}%` }}
+                  />
+                </div>
+              )}
+
+              <p className="text-slate-600 text-xs">
+                Upload a PNG, JPG or WebP (max 5 MB), or paste a direct image URL. Leave blank for initial-based logo.
+              </p>
+
+              {/* Logo preview */}
+              {logoPreviewValid && (
+                <div className="flex items-center gap-3 p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 mt-1">
+                  <img
+                    src={logoUrl}
+                    alt="Logo preview"
+                    className="w-12 h-12 rounded-xl object-contain bg-slate-800 border border-slate-700 shrink-0"
+                    onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0.3"; }}
+                  />
+                  <div className="min-w-0">
+                    <p className="text-slate-300 text-xs font-medium">Logo Preview</p>
+                    <p className="text-slate-600 text-[11px] truncate">{logoUrl}</p>
+                  </div>
+                </div>
+              )}
+
               {logoUrl && !logoPreviewValid && (
                 <p className="text-amber-400 text-xs">URL must start with "https://" to be valid.</p>
               )}
