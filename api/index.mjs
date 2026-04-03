@@ -118612,11 +118612,14 @@ var subscriptionSchema = new import_mongoose4.default.Schema({
 var customerSchema = new import_mongoose4.default.Schema({
   name: { type: String, required: true },
   whatsappNumber: { type: String, required: true },
+  facebookId: { type: String, default: "" },
+  isHistorical: { type: Boolean, default: false },
+  source: { type: String, default: "subscription" },
   firstSeen: { type: Date, default: Date.now },
   lastSeen: { type: Date, default: Date.now },
   status: { type: String, default: "active" },
   isActive: { type: Boolean, default: true },
-  purchaseCount: { type: Number, default: 1 },
+  purchaseCount: { type: Number, default: 0 },
   lastProduct: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now }
 });
@@ -118628,6 +118631,8 @@ var financeRecordSchema = new import_mongoose4.default.Schema({
   product: { type: String, default: "Netflix" },
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
+  whatsappNumber: { type: String, default: "" },
+  facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
@@ -124985,6 +124990,7 @@ router5.get("/finance", requireAuth, requireAdmin, async (req, res) => {
 router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
+  const Customer = getCustomerModel(db);
   const { records: incoming } = req.body;
   if (!Array.isArray(incoming) || incoming.length === 0) {
     res.status(400).json({ error: "No records provided" });
@@ -125014,6 +125020,8 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
       errors.push(`Row ${rowNum}: customerName is required`);
       continue;
     }
+    const whatsappNumber = String(row.whatsappNumber || row.whatsapp || row.phone || row.mobile || "").trim();
+    const facebookId = String(row.facebookId || row.facebook || row.fbid || row.facebooklink || row.fblink || "").trim();
     toInsert.push({
       date,
       customerName,
@@ -125022,6 +125030,8 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
       product: String(row.product || "Netflix").trim(),
       price,
       type: String(row.type || "historical").trim(),
+      whatsappNumber,
+      facebookId,
       isHistorical: true,
       isDeleted: false
     });
@@ -125031,6 +125041,33 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
     return;
   }
   await FinanceRecord.insertMany(toInsert);
+  const uniqueByWhatsapp = {};
+  for (const row of toInsert) {
+    if (!row.whatsappNumber) continue;
+    const key = row.whatsappNumber;
+    if (!uniqueByWhatsapp[key]) {
+      uniqueByWhatsapp[key] = { name: row.customerName, whatsapp: key, facebookId: row.facebookId || "", date: row.date };
+    }
+  }
+  const whatsappNumbers = Object.keys(uniqueByWhatsapp);
+  if (whatsappNumbers.length > 0) {
+    const existing = await Customer.find({ whatsappNumber: { $in: whatsappNumbers } }).select("whatsappNumber");
+    const existingSet = new Set(existing.map((c) => c.whatsappNumber));
+    const newCustomers = whatsappNumbers.filter((n) => !existingSet.has(n)).map((n) => ({
+      name: uniqueByWhatsapp[n].name,
+      whatsappNumber: n,
+      facebookId: uniqueByWhatsapp[n].facebookId,
+      isHistorical: true,
+      source: "historical",
+      purchaseCount: 0,
+      status: "historical",
+      firstSeen: uniqueByWhatsapp[n].date,
+      lastSeen: uniqueByWhatsapp[n].date
+    }));
+    if (newCustomers.length > 0) {
+      await Customer.insertMany(newCustomers);
+    }
+  }
   res.status(201).json({ imported: toInsert.length, skipped: incoming.length - toInsert.length, errors });
 });
 router5.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, res) => {
@@ -125437,8 +125474,13 @@ function calcDaysLeft2(expiryDate) {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1e3 * 60 * 60 * 24));
 }
 router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
-  const Sub = getSubscriptionModel(req.tenantDb);
-  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 });
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const CustomerModel = getCustomerModel(db);
+  const [subs, historicalCustomers] = await Promise.all([
+    Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 }),
+    CustomerModel.find({ isHistorical: true })
+  ]);
   const customerMap = {};
   for (const sub of subs) {
     const key = sub.whatsappNumber;
@@ -125450,9 +125492,11 @@ router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
         name: sub.customerName,
         whatsappNumber: sub.whatsappNumber,
         email: subEmail,
+        facebookId: "",
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
         status: isActive ? "active" : "expired",
+        isHistorical: false,
         purchaseCount: 1,
         lastProduct: sub.product
       };
@@ -125472,15 +125516,34 @@ router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
       }
     }
   }
+  for (const hc of historicalCustomers) {
+    const key = hc.whatsappNumber;
+    if (!key || customerMap[key]) continue;
+    customerMap[key] = {
+      id: hc._id.toString(),
+      name: hc.name,
+      whatsappNumber: key,
+      email: "",
+      facebookId: hc.facebookId || "",
+      firstSeen: new Date(hc.firstSeen || hc.createdAt),
+      lastSeen: new Date(hc.lastSeen || hc.createdAt),
+      status: "historical",
+      isHistorical: true,
+      purchaseCount: 0,
+      lastProduct: ""
+    };
+  }
   const result = Object.values(customerMap).map((c) => ({
     id: c.id,
     name: c.name,
     whatsappNumber: c.whatsappNumber,
     email: c.email,
+    facebookId: c.facebookId,
     firstSeen: c.firstSeen.toISOString(),
     lastSeen: c.lastSeen.toISOString(),
     status: c.status,
     isActive: c.status === "active",
+    isHistorical: c.isHistorical,
     purchaseCount: c.purchaseCount,
     lastProduct: c.lastProduct
   }));

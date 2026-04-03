@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { getSubscriptionModel } from "../lib/tenantDb";
+import { getSubscriptionModel, getCustomerModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -11,17 +11,25 @@ function calcDaysLeft(expiryDate: Date): number {
 }
 
 router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const Sub = getSubscriptionModel((req as any).tenantDb);
-  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 });
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const CustomerModel = getCustomerModel(db);
+
+  const [subs, historicalCustomers] = await Promise.all([
+    Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 }),
+    CustomerModel.find({ isHistorical: true }),
+  ]);
 
   const customerMap: Record<string, {
     id: string;
     name: string;
     whatsappNumber: string;
     email: string;
+    facebookId: string;
     firstSeen: Date;
     lastSeen: Date;
     status: string;
+    isHistorical: boolean;
     purchaseCount: number;
     lastProduct: string;
   }> = {};
@@ -37,9 +45,11 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
         name: sub.customerName,
         whatsappNumber: sub.whatsappNumber,
         email: subEmail,
+        facebookId: "",
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
         status: isActive ? "active" : "expired",
+        isHistorical: false,
         purchaseCount: 1,
         lastProduct: sub.product,
       };
@@ -60,15 +70,36 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     }
   }
 
+  // Merge in historical-only customers (not already in the map from subscriptions)
+  for (const hc of historicalCustomers) {
+    const key = (hc as any).whatsappNumber;
+    if (!key || customerMap[key]) continue;
+    customerMap[key] = {
+      id: (hc as any)._id.toString(),
+      name: (hc as any).name,
+      whatsappNumber: key,
+      email: "",
+      facebookId: (hc as any).facebookId || "",
+      firstSeen: new Date((hc as any).firstSeen || (hc as any).createdAt),
+      lastSeen: new Date((hc as any).lastSeen || (hc as any).createdAt),
+      status: "historical",
+      isHistorical: true,
+      purchaseCount: 0,
+      lastProduct: "",
+    };
+  }
+
   const result = Object.values(customerMap).map((c) => ({
     id: c.id,
     name: c.name,
     whatsappNumber: c.whatsappNumber,
     email: c.email,
+    facebookId: c.facebookId,
     firstSeen: c.firstSeen.toISOString(),
     lastSeen: c.lastSeen.toISOString(),
     status: c.status,
     isActive: c.status === "active",
+    isHistorical: c.isHistorical,
     purchaseCount: c.purchaseCount,
     lastProduct: c.lastProduct,
   }));

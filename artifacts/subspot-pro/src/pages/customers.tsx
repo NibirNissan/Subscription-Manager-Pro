@@ -170,6 +170,7 @@ export default function Customers() {
       case "active": return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30">Active</Badge>;
       case "expired": return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30">Expired</Badge>;
       case "cancelled": return <Badge variant="outline" className="bg-slate-500/10 text-slate-400 border-slate-500/30">Cancelled</Badge>;
+      case "historical": return <Badge variant="outline" className="bg-orange-500/10 text-orange-400 border-orange-500/30">Historical</Badge>;
       default: return <Badge variant="outline">{status}</Badge>;
     }
   };
@@ -252,12 +253,15 @@ export default function Customers() {
                             />
                           </TableCell>
                           <TableCell className="font-medium text-foreground text-sm">
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               {customer.name}
                               {customer.email && (
                                 <span title={customer.email} className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/15 border border-indigo-500/25 shrink-0">
                                   <Mail size={10} className="text-indigo-400" />
                                 </span>
+                              )}
+                              {(customer as any).isHistorical && (
+                                <Badge variant="outline" className="text-[9px] px-1 py-0 h-4 bg-orange-500/10 text-orange-400 border-orange-500/25 shrink-0">Historical</Badge>
                               )}
                             </div>
                           </TableCell>
@@ -275,7 +279,15 @@ export default function Customers() {
                           <TableCell>{getStatusBadge(customer.status)}</TableCell>
                           <TableCell className="text-right pr-4 sm:pr-6">
                             <div className="flex items-center justify-end gap-1">
-                                <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" title="WhatsApp" onClick={() => {
+                              {(customer as any).facebookId && (
+                                <Button variant="ghost" size="sm" className="text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" title="Facebook" onClick={() => {
+                                  const fb = (customer as any).facebookId;
+                                  window.open(fb.startsWith("http") ? fb : `https://facebook.com/${fb}`, "_blank");
+                                }}>
+                                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
+                                </Button>
+                              )}
+                              <Button variant="ghost" size="sm" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" title="WhatsApp" onClick={() => {
                                 let clean = (customer.whatsappNumber || "").replace(/\s+/g, "").replace(/^\+/, "");
                                 if (clean.startsWith("0")) clean = "880" + clean.slice(1);
                                 window.location.href = `https://wa.me/${clean}`;

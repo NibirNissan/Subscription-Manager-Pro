@@ -269,6 +269,8 @@ function parseImportCSV(text: string): { rows: any[]; errors: string[] } {
     row.customerName = row.customername || row.customer || row.name || row.clientname || "";
     row.amount = row.amount || row.saleamount || row.price || row.revenue || row.total || "";
     row.product = row.product || row.productname || row.service || row.item || "Netflix";
+    row.whatsappNumber = row.whatsappnumber || row.whatsapp || row.phone || row.mobile || row.phonenumber || "";
+    row.facebookId = row.facebookid || row.facebook || row.fbid || row.facebooklink || row.fblink || row.fb || "";
     if (!row.date) { errors.push(`Row ${i + 1}: missing date`); continue; }
     if (!row.customerName) { errors.push(`Row ${i + 1}: missing customer name`); continue; }
     if (!row.amount || isNaN(parseFloat(row.amount))) { errors.push(`Row ${i + 1}: invalid amount "${row.amount}"`); continue; }
@@ -1616,6 +1618,8 @@ export default function Finance() {
                   <TableHead className="whitespace-nowrap">Customer</TableHead>
                   <TableHead className="whitespace-nowrap">Product</TableHead>
                   <TableHead className="whitespace-nowrap hidden sm:table-cell">Account</TableHead>
+                  <TableHead className="whitespace-nowrap hidden md:table-cell">WhatsApp</TableHead>
+                  <TableHead className="whitespace-nowrap hidden lg:table-cell">FB ID/Link</TableHead>
                   <TableHead className="whitespace-nowrap">Type</TableHead>
                   <TableHead className="text-right whitespace-nowrap">Amount</TableHead>
                   <TableHead className="text-right pr-4 sm:pr-6 whitespace-nowrap">Action</TableHead>
@@ -1623,9 +1627,9 @@ export default function Finance() {
               </TableHeader>
               <TableBody>
                 {isLoading ? (
-                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">Loading...</TableCell></TableRow>
                 ) : paginatedRecords.length === 0 ? (
-                  <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={10} className="text-center py-8 text-muted-foreground">No records found.</TableCell></TableRow>
                 ) : (
                   paginatedRecords.map((record: any) => {
                     const isRecordSelected = financeSelection.isSelected(record.id);
@@ -1645,9 +1649,23 @@ export default function Finance() {
                       </TableCell>
                       <TableCell><Badge variant="secondary" className="text-xs">{record.product || "Netflix"}</Badge></TableCell>
                       <TableCell className="text-sm text-muted-foreground hidden sm:table-cell">{record.gmail || "—"}</TableCell>
+                      <TableCell className="text-xs text-blue-300 hidden md:table-cell whitespace-nowrap">
+                        {record.whatsappNumber ? (
+                          <a href={`https://wa.me/${record.whatsappNumber}`} target="_blank" rel="noopener noreferrer" className="hover:underline">{record.whatsappNumber}</a>
+                        ) : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs text-indigo-300 hidden lg:table-cell max-w-[140px]">
+                        {record.facebookId ? (
+                          record.facebookId.startsWith("http") ? (
+                            <a href={record.facebookId} target="_blank" rel="noopener noreferrer" className="hover:underline truncate block">{record.facebookId.replace(/https?:\/\/(www\.)?facebook\.com\//, "fb/")}</a>
+                          ) : <span className="truncate block">{record.facebookId}</span>
+                        ) : "—"}
+                      </TableCell>
                       <TableCell>
                         {record.type === "new" ? (
                           <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100 border-emerald-200 gap-1 pr-2"><ArrowUpRight size={12} /> New</Badge>
+                        ) : record.type === "historical" || record.isHistorical ? (
+                          <Badge variant="secondary" className="bg-amber-100 text-amber-800 hover:bg-amber-100 border-amber-200 gap-1 pr-2 whitespace-nowrap">📋 Historical</Badge>
                         ) : (
                           <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 gap-1 pr-2"><RefreshCcw size={12} /> Renewal</Badge>
                         )}
@@ -2240,9 +2258,10 @@ export default function Finance() {
             {/* Format hint */}
             <div className="rounded-xl p-3 text-xs font-mono" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
               <p className="text-indigo-300 font-semibold mb-1 not-italic font-sans">Expected CSV format:</p>
-              <p className="text-slate-400">date, customerName, amount, product</p>
-              <p className="text-slate-500 mt-1">2024-03-15, John Doe, 450, Netflix</p>
-              <p className="text-slate-500 mt-0.5 font-sans text-[10px]">Column aliases also accepted: customer / name, price / revenue, productName / service</p>
+              <p className="text-slate-400">date, customerName, amount, product, whatsapp, facebook</p>
+              <p className="text-slate-500 mt-1">2024-03-15, John Doe, 450, Netflix, 1631787195, https://facebook.com/johndoe</p>
+              <p className="text-slate-500 mt-0.5 font-sans text-[10px]">Required: date, customerName, amount · Optional: product, whatsapp (phone/mobile), facebook (fbid/facebooklink)</p>
+              <p className="text-slate-500 mt-0.5 font-sans text-[10px]">Column aliases: customer / name, price / revenue, productName / service</p>
             </div>
 
             {/* File upload */}
@@ -2314,16 +2333,24 @@ export default function Finance() {
                           <th className="text-left pb-1 pr-3">Date</th>
                           <th className="text-left pb-1 pr-3">Customer</th>
                           <th className="text-right pb-1 pr-3">Amount</th>
-                          <th className="text-left pb-1">Product</th>
+                          <th className="text-left pb-1 pr-3">Product</th>
+                          {importParsed.some((r: any) => r.whatsappNumber) && <th className="text-left pb-1 pr-3">WhatsApp</th>}
+                          {importParsed.some((r: any) => r.facebookId) && <th className="text-left pb-1">FB ID/Link</th>}
                         </tr>
                       </thead>
                       <tbody>
-                        {importParsed.slice(0, 5).map((row, i) => (
+                        {importParsed.slice(0, 5).map((row: any, i: number) => (
                           <tr key={i} className="border-b border-white/5">
                             <td className="py-1 pr-3">{row.date}</td>
                             <td className="py-1 pr-3">{row.customerName}</td>
                             <td className="py-1 pr-3 text-right text-emerald-400">৳{parseFloat(row.amount).toFixed(2)}</td>
-                            <td className="py-1">{row.product}</td>
+                            <td className="py-1 pr-3">{row.product}</td>
+                            {importParsed.some((r: any) => r.whatsappNumber) && <td className="py-1 pr-3 text-blue-300">{row.whatsappNumber || "—"}</td>}
+                            {importParsed.some((r: any) => r.facebookId) && (
+                              <td className="py-1 max-w-[120px] truncate text-indigo-300">
+                                {row.facebookId ? (row.facebookId.startsWith("http") ? <a href={row.facebookId} target="_blank" rel="noopener noreferrer" className="hover:underline">{row.facebookId.replace("https://www.facebook.com/", "fb/")}</a> : row.facebookId) : "—"}
+                              </td>
+                            )}
                           </tr>
                         ))}
                       </tbody>

@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { getFinanceRecordModel, getExpenseModel, getPartnerModel, getPartnerPaymentModel } from "../lib/tenantDb";
+import { getFinanceRecordModel, getExpenseModel, getPartnerModel, getPartnerPaymentModel, getCustomerModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -195,6 +195,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
 router.post("/finance/import-history", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
+  const Customer = getCustomerModel(db);
 
   const { records: incoming } = req.body;
   if (!Array.isArray(incoming) || incoming.length === 0) {
@@ -221,6 +222,9 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
     const customerName = String(row.customerName || row.customer || row.name || "").trim();
     if (!customerName) { errors.push(`Row ${rowNum}: customerName is required`); continue; }
 
+    const whatsappNumber = String(row.whatsappNumber || row.whatsapp || row.phone || row.mobile || "").trim();
+    const facebookId = String(row.facebookId || row.facebook || row.fbid || row.facebooklink || row.fblink || "").trim();
+
     toInsert.push({
       date,
       customerName,
@@ -229,6 +233,8 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
       product: String(row.product || "Netflix").trim(),
       price,
       type: String(row.type || "historical").trim(),
+      whatsappNumber,
+      facebookId,
       isHistorical: true,
       isDeleted: false,
     });
@@ -240,6 +246,39 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
   }
 
   await FinanceRecord.insertMany(toInsert);
+
+  // Auto-create Customer docs for unique WhatsApp numbers not already in the collection
+  const uniqueByWhatsapp: Record<string, { name: string; whatsapp: string; facebookId: string; date: Date }> = {};
+  for (const row of toInsert) {
+    if (!row.whatsappNumber) continue;
+    const key = row.whatsappNumber;
+    if (!uniqueByWhatsapp[key]) {
+      uniqueByWhatsapp[key] = { name: row.customerName, whatsapp: key, facebookId: row.facebookId || "", date: row.date };
+    }
+  }
+
+  const whatsappNumbers = Object.keys(uniqueByWhatsapp);
+  if (whatsappNumbers.length > 0) {
+    const existing = await Customer.find({ whatsappNumber: { $in: whatsappNumbers } }).select("whatsappNumber");
+    const existingSet = new Set(existing.map((c: any) => c.whatsappNumber));
+    const newCustomers = whatsappNumbers
+      .filter((n) => !existingSet.has(n))
+      .map((n) => ({
+        name: uniqueByWhatsapp[n].name,
+        whatsappNumber: n,
+        facebookId: uniqueByWhatsapp[n].facebookId,
+        isHistorical: true,
+        source: "historical",
+        purchaseCount: 0,
+        status: "historical",
+        firstSeen: uniqueByWhatsapp[n].date,
+        lastSeen: uniqueByWhatsapp[n].date,
+      }));
+    if (newCustomers.length > 0) {
+      await Customer.insertMany(newCustomers);
+    }
+  }
+
   res.status(201).json({ imported: toInsert.length, skipped: incoming.length - toInsert.length, errors });
 });
 
