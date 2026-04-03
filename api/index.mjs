@@ -109251,7 +109251,7 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
   const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
@@ -109267,7 +109267,14 @@ router3.put("/subscriptions/:id", requireAuth, async (req, res) => {
   if (product !== void 0) updateData.product = product;
   if (accountPassword !== void 0) updateData.accountPassword = accountPassword;
   if (pin !== void 0) updateData.pin = pin;
-  if (startDate !== void 0 || durationMonths !== void 0) {
+  if (expiryDate !== void 0) {
+    const parsedExpiry = new Date(expiryDate);
+    if (isNaN(parsedExpiry.getTime())) {
+      res.status(400).json({ error: "Invalid expiry date format." });
+      return;
+    }
+    updateData.expiryDate = parsedExpiry;
+  } else if (startDate !== void 0 || durationMonths !== void 0) {
     const newStart = startDate ? new Date(startDate) : existing.startDate;
     const months = durationMonths || existing.durationMonths || 1;
     const newExpiry = new Date(newStart);

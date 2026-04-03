@@ -311,7 +311,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
 
   const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -327,7 +327,14 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (accountPassword !== undefined) updateData.accountPassword = accountPassword;
   if (pin !== undefined) updateData.pin = pin;
 
-  if (startDate !== undefined || durationMonths !== undefined) {
+  if (expiryDate !== undefined) {
+    const parsedExpiry = new Date(expiryDate);
+    if (isNaN(parsedExpiry.getTime())) {
+      res.status(400).json({ error: "Invalid expiry date format." });
+      return;
+    }
+    updateData.expiryDate = parsedExpiry;
+  } else if (startDate !== undefined || durationMonths !== undefined) {
     const newStart = startDate ? new Date(startDate) : (existing as any).startDate;
     const months = durationMonths || (existing as any).durationMonths || 1;
     const newExpiry = new Date(newStart);

@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import { CalendarDays } from "lucide-react";
 
 const formSchema = z.object({
   profileName: z.string().optional(),
@@ -24,6 +25,7 @@ const formSchema = z.object({
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().optional(),
   price: z.coerce.number().min(0, "Price must be positive"),
+  expiryDate: z.string().optional(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -40,8 +42,19 @@ interface EditSubscriptionFormProps {
     whatsappNumber: string;
     price: number;
     isOneTime?: boolean;
+    expiryDate?: string;
   };
   onSuccess?: () => void;
+}
+
+function toLocalDateValue(isoString?: string): string {
+  if (!isoString) return "";
+  const d = new Date(isoString);
+  if (isNaN(d.getTime())) return "";
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscriptionFormProps) {
@@ -59,6 +72,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
   const showProfileName = fields.includes("profileName");
   const showPin = fields.includes("pin");
   const showDevice = fields.includes("deviceName");
+  const showExpiry = !subscription.isOneTime && fields.includes("expiryDate");
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -70,12 +84,19 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
       customerName: subscription.customerName,
       whatsappNumber: subscription.whatsappNumber || "",
       price: subscription.price,
+      expiryDate: toLocalDateValue(subscription.expiryDate),
     },
   });
 
   const onSubmit = async (data: FormValues) => {
     try {
-      await updateMutation.mutateAsync({ id: subscription.id, data });
+      const payload: any = { ...data };
+      if (data.expiryDate) {
+        payload.expiryDate = new Date(data.expiryDate).toISOString();
+      } else {
+        delete payload.expiryDate;
+      }
+      await updateMutation.mutateAsync({ id: subscription.id, data: payload });
       toast({ title: "Success", description: "Customer updated successfully." });
       queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
       queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
@@ -205,6 +226,28 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             </FormItem>
           )}
         />
+        {showExpiry && (
+          <FormField
+            control={form.control}
+            name="expiryDate"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="flex items-center gap-1.5">
+                  <CalendarDays size={13} className="text-indigo-400" />
+                  Expiry Date
+                </FormLabel>
+                <FormControl>
+                  <Input
+                    type="date"
+                    {...field}
+                    className="bg-slate-800/50 border-slate-700/60 text-white [color-scheme:dark]"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
         <Button type="submit" className="w-full font-medium" disabled={updateMutation.isPending}>
           {updateMutation.isPending ? "Saving..." : "Save Changes"}
         </Button>
