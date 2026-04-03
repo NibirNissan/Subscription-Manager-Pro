@@ -4,7 +4,7 @@ import { useAuth, clearAuthToken, setAuthToken, getAuthToken } from "@/lib/auth"
 import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
   ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen,
-  ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock,
+  ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -95,6 +95,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false },
     { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true },
     { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true },
+    { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false },
     { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false },
   ];
 

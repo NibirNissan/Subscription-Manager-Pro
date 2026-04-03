@@ -13,7 +13,8 @@ import {
   Pencil, Trash2, LogIn, Ban, CheckCircle2, Plus, Eye, EyeOff,
   ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
   MessageSquarePlus, ChevronDown, Sparkles, Search, AlertCircle, RotateCcw,
-  CreditCard, Check, X, Smartphone,
+  CreditCard, Check, X, Smartphone, TrendingUp, Receipt, XCircle, ArrowUpRight,
+  Filter,
 } from "lucide-react";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
@@ -200,7 +201,8 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments" | "settings">("sellers");
+  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments" | "transactions" | "settings">("sellers");
+  const [txStatusFilter, setTxStatusFilter] = useState<"" | "pending" | "approved" | "denied">("");
   const [frNotes, setFrNotes] = useState<Record<string, string>>({});
   const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
   const [denyModalOpen, setDenyModalOpen] = useState(false);
@@ -241,6 +243,27 @@ export default function SaasNetwork() {
     refetchInterval: 30000,
   });
   const pendingPaymentCount = prCountData?.count ?? 0;
+
+  const { data: profitData } = useQuery<{
+    totalRevenue: number; totalApproved: number;
+    thisMonthRevenue: number; thisMonthCount: number;
+    thisWeekRevenue: number; thisWeekCount: number;
+    lastMonthRevenue: number; lastMonthCount: number;
+    pendingCount: number; deniedCount: number;
+  }>({
+    queryKey: ["saas-profit-overview"],
+    queryFn: () => apiFetch("/api/saas/profit-overview"),
+    refetchInterval: 60000,
+  });
+
+  const { data: txData, isLoading: txLoading } = useQuery<{
+    transactions: any[]; total: number; page: number; pages: number;
+  }>({
+    queryKey: ["saas-transactions", txStatusFilter],
+    queryFn: () => apiFetch(`/api/saas/transactions?status=${txStatusFilter}&limit=100`),
+    enabled: activeTab === "transactions",
+    refetchOnWindowFocus: false,
+  });
 
   const approveMutation = useMutation({
     mutationFn: (id: string) => apiFetch(`/api/saas/payment-requests/${id}/approve`, { method: "PATCH" }),
@@ -462,8 +485,33 @@ export default function SaasNetwork() {
           ))}
         </div>
 
+        {/* Profit Overview */}
+        <div className="rounded-xl p-4 sm:p-5 space-y-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.05))", border: "1px solid rgba(99,102,241,0.2)" }}>
+          <div className="flex items-center gap-2">
+            <TrendingUp size={15} className="text-indigo-400" />
+            <span className="text-white font-semibold text-sm">Profit Overview</span>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+            {[
+              { label: "All-Time Revenue", value: `৳${(profitData?.totalRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.totalApproved ?? 0} payments`, color: "text-emerald-400", icon: <ArrowUpRight size={13} className="text-emerald-400" /> },
+              { label: "This Month", value: `৳${(profitData?.thisMonthRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.thisMonthCount ?? 0} approved`, color: "text-indigo-300", icon: <TrendingUp size={13} className="text-indigo-300" /> },
+              { label: "This Week", value: `৳${(profitData?.thisWeekRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.thisWeekCount ?? 0} approved`, color: "text-violet-300", icon: <TrendingUp size={13} className="text-violet-300" /> },
+              { label: "Last Month", value: `৳${(profitData?.lastMonthRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.lastMonthCount ?? 0} approved`, color: "text-slate-300", icon: <TrendingUp size={13} className="text-slate-300" /> },
+            ].map(({ label, value, sub, color, icon }) => (
+              <div key={label} className="rounded-lg p-3" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                <div className="flex items-center justify-between mb-1">
+                  <p className="text-slate-500 text-[11px] uppercase tracking-wide">{label}</p>
+                  {icon}
+                </div>
+                <p className={`font-bold text-lg leading-tight ${color}`}>{value}</p>
+                <p className="text-slate-600 text-[11px] mt-0.5">{sub}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+
         {/* Tab switcher */}
-        <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+        <div className="flex flex-wrap gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
           <button
             onClick={() => setActiveTab("sellers")}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
@@ -500,6 +548,15 @@ export default function SaasNetwork() {
                 {pendingPaymentCount > 9 ? "9+" : pendingPaymentCount}
               </span>
             )}
+          </button>
+          <button
+            onClick={() => setActiveTab("transactions")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "transactions"
+              ? { background: "linear-gradient(135deg, #7c3aed, #6d28d9)", color: "#fff", boxShadow: "0 0 20px -4px rgba(124,58,237,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <Receipt size={14} /> All Transactions
           </button>
           <button
             onClick={() => {
@@ -865,6 +922,115 @@ export default function SaasNetwork() {
                 </CardContent>
               </Card>
             ))
+          )}
+        </div>
+        )}
+
+        {activeTab === "transactions" && (
+        <div className="space-y-4">
+          {/* Filter bar */}
+          <div className="flex items-center gap-2 flex-wrap">
+            <Filter size={14} className="text-slate-500" />
+            {(["", "approved", "pending", "denied"] as const).map((s) => {
+              const label = s === "" ? "All" : s === "approved" ? "Approved" : s === "pending" ? "Pending" : "Denied";
+              const active = txStatusFilter === s;
+              return (
+                <button
+                  key={s}
+                  onClick={() => setTxStatusFilter(s)}
+                  className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
+                  style={active
+                    ? { background: s === "approved" ? "rgba(5,150,105,0.2)" : s === "pending" ? "rgba(245,158,11,0.2)" : s === "denied" ? "rgba(239,68,68,0.2)" : "rgba(99,102,241,0.2)", color: s === "approved" ? "#10b981" : s === "pending" ? "#f59e0b" : s === "denied" ? "#ef4444" : "#818cf8", border: `1px solid ${s === "approved" ? "rgba(5,150,105,0.4)" : s === "pending" ? "rgba(245,158,11,0.4)" : s === "denied" ? "rgba(239,68,68,0.4)" : "rgba(99,102,241,0.4)"}` }
+                    : { color: "rgba(148,163,184,0.7)", border: "1px solid rgba(255,255,255,0.06)" }
+                  }
+                >
+                  {label}
+                </button>
+              );
+            })}
+            <span className="ml-auto text-xs text-slate-500">{txData?.total ?? 0} records</span>
+          </div>
+
+          {txLoading ? (
+            <div className="flex items-center justify-center py-16 gap-2 text-slate-500">
+              <Loader2 size={18} className="animate-spin" /> Loading transactions…
+            </div>
+          ) : !txData?.transactions.length ? (
+            <Card style={{ background: "rgba(255,255,255,0.02)", border: "1px dashed rgba(255,255,255,0.08)" }}>
+              <CardContent className="flex flex-col items-center justify-center py-14 gap-3">
+                <Receipt size={28} className="text-slate-600" />
+                <p className="text-slate-500 text-sm">No transactions found.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card className="bg-slate-900/60 border-slate-800">
+              <CardContent className="px-0 pb-0">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-slate-500 border-b border-slate-800 text-[11px] uppercase tracking-wider">
+                        <th className="text-left pb-2.5 pt-3 px-4 sm:px-6 font-semibold">Date</th>
+                        <th className="text-left pb-2.5 pt-3 px-2 font-semibold">Seller</th>
+                        <th className="text-left pb-2.5 pt-3 px-2 font-semibold hidden sm:table-cell">Plan</th>
+                        <th className="text-right pb-2.5 pt-3 px-2 font-semibold">Amount</th>
+                        <th className="text-left pb-2.5 pt-3 px-2 font-semibold hidden md:table-cell">Method</th>
+                        <th className="text-left pb-2.5 pt-3 px-2 font-semibold hidden lg:table-cell">TrxID</th>
+                        <th className="text-right pb-2.5 pt-3 px-4 sm:px-6 font-semibold">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/50">
+                      {txData.transactions.map((tx: any) => {
+                        const stColors = {
+                          approved: { bg: "rgba(5,150,105,0.12)", color: "#10b981", border: "rgba(5,150,105,0.3)", icon: <CheckCircle2 size={10} /> },
+                          pending:  { bg: "rgba(245,158,11,0.12)", color: "#f59e0b", border: "rgba(245,158,11,0.3)", icon: <Clock size={10} /> },
+                          denied:   { bg: "rgba(239,68,68,0.12)", color: "#ef4444", border: "rgba(239,68,68,0.3)", icon: <XCircle size={10} /> },
+                        };
+                        const stCfg = stColors[tx.status as keyof typeof stColors] ?? stColors.pending;
+                        const mColor = tx.method === "bkash" ? { color: "#E2136E", bg: "rgba(226,19,110,0.1)", border: "rgba(226,19,110,0.3)" } : { color: "#F26522", bg: "rgba(242,101,34,0.1)", border: "rgba(242,101,34,0.3)" };
+                        return (
+                          <tr key={tx.id} className="hover:bg-slate-800/25 transition-colors">
+                            <td className="py-3 px-4 sm:px-6 whitespace-nowrap">
+                              <p className="text-slate-200 text-xs font-medium">{format(new Date(tx.submittedAt), "dd MMM yyyy")}</p>
+                              <p className="text-slate-600 text-[11px]">{format(new Date(tx.submittedAt), "h:mm a")}</p>
+                            </td>
+                            <td className="py-3 px-2">
+                              <span className="text-slate-200 text-xs font-medium">{tx.businessName}</span>
+                            </td>
+                            <td className="py-3 px-2 hidden sm:table-cell">
+                              <span className="text-slate-400 text-xs capitalize">{tx.planType}</span>
+                            </td>
+                            <td className="py-3 px-2 text-right">
+                              <span className="text-white font-bold text-sm font-mono">৳{(tx.amount ?? 0).toLocaleString()}</span>
+                            </td>
+                            <td className="py-3 px-2 hidden md:table-cell">
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize" style={{ background: mColor.bg, color: mColor.color, border: `1px solid ${mColor.border}` }}>
+                                <Smartphone size={9} /> {tx.method}
+                              </span>
+                            </td>
+                            <td className="py-3 px-2 hidden lg:table-cell">
+                              <span className="font-mono text-xs text-slate-500">{tx.trxId}</span>
+                            </td>
+                            <td className="py-3 px-4 sm:px-6 text-right">
+                              <div className="flex flex-col items-end gap-1">
+                                <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize whitespace-nowrap" style={{ background: stCfg.bg, color: stCfg.color, border: `1px solid ${stCfg.border}` }}>
+                                  {stCfg.icon} {tx.status}
+                                </span>
+                                {tx.status === "denied" && tx.denialReason && (
+                                  <span className="text-[10px] text-red-400 max-w-[140px] text-right leading-tight">{tx.denialReason}</span>
+                                )}
+                                {tx.status === "approved" && tx.approvedAt && (
+                                  <span className="text-[10px] text-slate-600">{format(new Date(tx.approvedAt), "dd MMM yyyy")}</span>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </CardContent>
+            </Card>
           )}
         </div>
         )}

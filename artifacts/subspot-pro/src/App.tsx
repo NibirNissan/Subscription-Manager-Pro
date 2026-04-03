@@ -28,6 +28,7 @@ import ResetPassword from "@/pages/reset-password";
 import Pricing from "@/pages/pricing";
 import FeatureRequests from "@/pages/feature-requests";
 import Payment from "@/pages/payment";
+import BillingHistory from "@/pages/billing-history";
 import NotFound from "@/pages/not-found";
 
 setAuthTokenGetter(() => getAuthToken());
@@ -61,6 +62,7 @@ function Router() {
       <Route path="/pricing" component={Pricing} />
       <Route path="/feature-requests" component={FeatureRequests} />
       <Route path="/payment" component={Payment} />
+      <Route path="/billing-history" component={BillingHistory} />
       <Route component={NotFound} />
     </Switch>
   );

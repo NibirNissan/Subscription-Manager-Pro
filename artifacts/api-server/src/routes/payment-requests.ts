@@ -12,6 +12,14 @@ const PLAN_DAYS: Record<string, number> = {
   custom: 365,
 };
 
+const PLAN_PRICES: Record<string, number> = {
+  starter: 1200,
+  standard: 5400,
+  yearly: 6000,
+  custom: 10000,
+  trial: 0,
+};
+
 const VALID_PLANS = ["starter", "standard", "yearly", "custom"];
 
 function serializePR(pr: any) {
@@ -20,12 +28,14 @@ function serializePR(pr: any) {
     sellerId: pr.sellerId?.toString(),
     businessName: pr.businessName,
     planType: pr.planType,
+    amount: pr.amount ?? PLAN_PRICES[pr.planType] ?? 0,
     method: pr.method,
     senderNumber: pr.senderNumber,
     trxId: pr.trxId,
     status: pr.status,
     denialReason: pr.denialReason,
     submittedAt: pr.submittedAt?.toISOString(),
+    approvedAt: pr.approvedAt ? pr.approvedAt.toISOString() : null,
   };
 }
 
@@ -71,10 +81,13 @@ router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
+  const amount = PLAN_PRICES[planType] ?? 0;
+
   const pr = await PaymentRequest.create({
     sellerId: seller._id,
     businessName: (seller as any).businessName,
     planType,
+    amount,
     method,
     senderNumber: senderNumber.trim(),
     trxId: trxId.trim(),
@@ -103,6 +116,91 @@ router.get("/payment/status", requireAuth, async (req, res): Promise<void> => {
   }
 
   res.json(serializePR(pr));
+});
+
+// Seller: full billing history (all statuses, newest first)
+router.get("/billing/history", requireAuth, async (req, res): Promise<void> => {
+  const user = (req as any).currentUser;
+  const sellerId = user.sellerId || user.id;
+
+  const records = await PaymentRequest.find({ sellerId })
+    .sort({ submittedAt: -1 })
+    .limit(100);
+
+  res.json(records.map(serializePR));
+});
+
+// Super admin: all transactions across all sellers
+router.get("/saas/transactions", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+  const { status, page = "1", limit = "50" } = req.query as Record<string, string>;
+
+  const filter: any = {};
+  if (status && ["pending", "approved", "denied"].includes(status)) {
+    filter.status = status;
+  }
+
+  const pageNum = Math.max(1, parseInt(page, 10));
+  const limitNum = Math.min(100, Math.max(1, parseInt(limit, 10)));
+  const skip = (pageNum - 1) * limitNum;
+
+  const [records, total] = await Promise.all([
+    PaymentRequest.find(filter).sort({ submittedAt: -1 }).skip(skip).limit(limitNum),
+    PaymentRequest.countDocuments(filter),
+  ]);
+
+  res.json({
+    transactions: records.map(serializePR),
+    total,
+    page: pageNum,
+    pages: Math.ceil(total / limitNum),
+  });
+});
+
+// Super admin: profit overview
+router.get("/saas/profit-overview", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+  const now = new Date();
+
+  const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  const startOfWeek = new Date(now);
+  startOfWeek.setDate(now.getDate() - now.getDay());
+  startOfWeek.setHours(0, 0, 0, 0);
+
+  const startOfLastMonth = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const endOfLastMonth = new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59, 999);
+
+  const [allApproved, thisMonth, thisWeek, lastMonth, pending, denied] = await Promise.all([
+    PaymentRequest.aggregate([
+      { $match: { status: "approved" } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    PaymentRequest.aggregate([
+      { $match: { status: "approved", approvedAt: { $gte: startOfMonth } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    PaymentRequest.aggregate([
+      { $match: { status: "approved", approvedAt: { $gte: startOfWeek } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    PaymentRequest.aggregate([
+      { $match: { status: "approved", approvedAt: { $gte: startOfLastMonth, $lte: endOfLastMonth } } },
+      { $group: { _id: null, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    ]),
+    PaymentRequest.countDocuments({ status: "pending" }),
+    PaymentRequest.countDocuments({ status: "denied" }),
+  ]);
+
+  res.json({
+    totalRevenue: allApproved[0]?.total ?? 0,
+    totalApproved: allApproved[0]?.count ?? 0,
+    thisMonthRevenue: thisMonth[0]?.total ?? 0,
+    thisMonthCount: thisMonth[0]?.count ?? 0,
+    thisWeekRevenue: thisWeek[0]?.total ?? 0,
+    thisWeekCount: thisWeek[0]?.count ?? 0,
+    lastMonthRevenue: lastMonth[0]?.total ?? 0,
+    lastMonthCount: lastMonth[0]?.count ?? 0,
+    pendingCount: pending,
+    deniedCount: denied,
+  });
 });
 
 router.get("/saas/payment-requests", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
@@ -145,7 +243,7 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmi
 
   const wasExtended = isCurrentlyActive;
 
-  await PaymentRequest.findByIdAndUpdate(id, { status: "approved" });
+  await PaymentRequest.findByIdAndUpdate(id, { status: "approved", approvedAt: now });
   await Seller.findByIdAndUpdate((pr as any).sellerId, {
     planStatus: "active",
     planType,
