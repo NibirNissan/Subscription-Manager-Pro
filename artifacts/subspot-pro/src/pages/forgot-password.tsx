@@ -30,12 +30,13 @@ export default function ForgotPassword() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: trimmed }),
       });
-      if (!res.ok && res.status !== 404) {
-        setError("Something went wrong. Please try again later.");
+      if (res.status === 500) {
+        const data = await res.json().catch(() => ({}));
+        setError((data as any).error || "Failed to send OTP email. Please try again later.");
         return;
       }
       sessionStorage.setItem("otp_email", trimmed.toLowerCase());
-      toast({ title: "Check your inbox", description: "If this email is registered, a 6-digit OTP has been sent." });
+      toast({ title: "OTP Sent!", description: "If this email is registered, a 6-digit code has been sent to your inbox." });
       setLocation("/verify-otp");
     } catch {
       setError("Network error. Please try again.");

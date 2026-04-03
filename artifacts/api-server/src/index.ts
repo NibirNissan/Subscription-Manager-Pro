@@ -63,7 +63,11 @@ async function start() {
       process.exit(1);
     }
     logger.info({ port }, "Server listening");
-    console.log("[Resend] Mailer configured — using Resend API for OTP delivery.");
+    if (process.env.RESEND_API_KEY) {
+      console.log("[Resend] ✅ RESEND_API_KEY detected — mailer ready for OTP delivery.");
+    } else {
+      console.error("[Resend] ❌ RESEND_API_KEY is NOT set — OTP emails will fail.");
+    }
   });
 }
 

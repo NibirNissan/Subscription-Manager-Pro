@@ -108542,7 +108542,7 @@ async function sendOtpEmail(to, otp, businessName) {
     });
     console.log("[Resend] \u2705 Email sent \u2014 API Response:", JSON.stringify(response));
   } catch (err) {
-    console.error("[Resend] \u274C Send failed:", err?.message || err);
+    console.error("[Resend] \u274C Send failed \u2014 full error object:", err);
     throw err;
   }
 }
