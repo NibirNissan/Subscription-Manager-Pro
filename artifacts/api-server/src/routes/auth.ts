@@ -260,6 +260,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
       paymentStatus: s.paymentStatus || "none",
       paymentDenialReason: s.paymentDenialReason || "",
+      autoInvoiceEnabled: s.autoInvoiceEnabled || false,
     });
   } else {
     const employee = await Employee.findById(session.userId);

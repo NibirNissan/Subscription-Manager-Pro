@@ -12,6 +12,144 @@ function getResend(): Resend {
   return new Resend(apiKey);
 }
 
+export interface InvoiceEmailData {
+  customerName: string;
+  product: string;
+  profileName?: string;
+  expiryDate: string;
+  price?: number;
+  businessName: string;
+  logoUrl?: string;
+}
+
+export async function sendInvoiceEmail(to: string, data: InvoiceEmailData): Promise<void> {
+  const resend = getResend();
+  const { customerName, product, profileName, expiryDate, price, businessName, logoUrl } = data;
+
+  const subject = `Invoice: Subscription Renewed for ${product}`;
+
+  const formattedExpiry = new Date(expiryDate).toLocaleDateString("en-US", {
+    weekday: "long", year: "numeric", month: "long", day: "numeric",
+  });
+
+  const logoHtml = logoUrl
+    ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:48px;max-width:160px;object-fit:contain;display:block;margin:0 auto 12px;" />`
+    : `<div style="display:inline-block;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);border-radius:14px;padding:10px 18px;margin-bottom:16px;"><span style="font-size:20px;font-weight:900;color:#a5b4fc;letter-spacing:-0.5px;">${businessName}</span></div>`;
+
+  const html = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Subscription Invoice</title>
+    </head>
+    <body style="margin:0;padding:0;background:#080c1a;font-family:'Segoe UI',Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;padding:48px 16px;">
+        <tr>
+          <td align="center">
+            <table width="480" cellpadding="0" cellspacing="0" style="background:#0f1629;border-radius:20px;border:1px solid rgba(99,102,241,0.2);overflow:hidden;max-width:480px;width:100%;">
+
+              <!-- Header -->
+              <tr>
+                <td style="background:linear-gradient(135deg,#1e1b4b,#1a1035);padding:36px 40px 28px;text-align:center;border-bottom:1px solid rgba(99,102,241,0.15);">
+                  ${logoHtml}
+                  <p style="margin:0;color:#6366f1;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">Subscription Invoice</p>
+                </td>
+              </tr>
+
+              <!-- Thank You -->
+              <tr>
+                <td style="padding:32px 40px 0;">
+                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
+                    Hi <strong style="color:#e2e8f0;">${customerName}</strong>,
+                  </p>
+                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
+                    Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. Thank you for staying with <strong style="color:#e2e8f0;">${businessName}</strong>!
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Details Card -->
+              <tr>
+                <td style="padding:0 40px 32px;">
+                  <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.2);border-radius:16px;overflow:hidden;">
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Product</p>
+                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${product}</p>
+                      </td>
+                    </tr>
+                    ${profileName ? `
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Profile</p>
+                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${profileName}</p>
+                      </td>
+                    </tr>` : ""}
+                    ${price !== undefined && price > 0 ? `
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Amount Paid</p>
+                        <p style="color:#34d399;font-size:18px;font-weight:700;margin:0;">৳${price.toFixed(2)}</p>
+                      </td>
+                    </tr>` : ""}
+                    <tr>
+                      <td style="padding:20px 24px;">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Valid Until</p>
+                        <p style="color:#a5b4fc;font-size:15px;font-weight:600;margin:0;">${formattedExpiry}</p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- CTA -->
+              <tr>
+                <td style="padding:0 40px 32px;text-align:center;">
+                  <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
+                    Enjoy your <strong style="color:#a5b4fc;">${product}</strong> until <strong style="color:#e2e8f0;">${formattedExpiry}</strong>.<br/>
+                    If you have any questions, just reply to this email.
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Footer -->
+              <tr>
+                <td style="background:#080c1a;border-top:1px solid rgba(255,255,255,0.05);padding:20px 40px;text-align:center;">
+                  <p style="color:#334155;font-size:11px;margin:0;">
+                    &copy; ${new Date().getFullYear()} ${businessName} &nbsp;&bull;&nbsp; support@thesubspot.com
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+
+  try {
+    const { data: resData, error } = await resend.emails.send({
+      from: FROM_ADDRESS,
+      to,
+      subject,
+      html,
+    });
+
+    if (error) {
+      console.error("[Resend] Invoice email error:", error);
+      return;
+    }
+
+    console.log(`[Resend] ✅ Invoice email sent to ${to} — ID: ${resData?.id}`);
+  } catch (err) {
+    console.error("[Resend] Invoice email exception:", err);
+  }
+}
+
 export async function sendOtpEmail(to: string, otp: string, businessName?: string): Promise<void> {
   const resend = getResend();
 

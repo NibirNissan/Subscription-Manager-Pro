@@ -15,7 +15,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const { businessName, logoUrl, phone, email, publicBrandName } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -35,12 +35,13 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     }
   }
 
-  const updateData: Record<string, string> = {
+  const updateData: Record<string, any> = {
     businessName: businessName.trim(),
     logoUrl: (logoUrl || "").trim(),
     phone: (phone || "").trim(),
   };
   if (email !== undefined) updateData.email = email.trim().toLowerCase();
+  if (autoInvoiceEnabled !== undefined) updateData.autoInvoiceEnabled = Boolean(autoInvoiceEnabled);
 
   if (publicBrandName !== undefined) {
     const trimmedBrandName = (publicBrandName || "").trim();
@@ -82,6 +83,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     isSuperAdmin: (seller as any).isSuperAdmin || false,
     publicBrandName: (seller as any).publicBrandName || "",
     brandSlug: (seller as any).brandSlug || "",
+    autoInvoiceEnabled: (seller as any).autoInvoiceEnabled || false,
   });
 });
 

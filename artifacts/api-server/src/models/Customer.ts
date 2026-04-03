@@ -9,6 +9,7 @@ const customerSchema = new mongoose.Schema({
   isActive: { type: Boolean, default: true },
   purchaseCount: { type: Number, default: 1 },
   lastProduct: { type: String, default: "" },
+  email: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
 });
 

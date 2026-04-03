@@ -33,6 +33,7 @@ const sellerSchema = new mongoose.Schema({
   planEndsAt: { type: Date, default: null },
   paymentStatus: { type: String, enum: ["none", "pending", "denied"], default: "none" },
   paymentDenialReason: { type: String, default: "" },
+  autoInvoiceEnabled: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
 });
 
