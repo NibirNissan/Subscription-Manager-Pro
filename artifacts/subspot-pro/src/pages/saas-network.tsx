@@ -11,7 +11,7 @@ import {
 import {
   Loader2, Building2, Users, Database, Globe, Crown, Mail,
   Pencil, Trash2, LogIn, Ban, CheckCircle2, Plus, Eye, EyeOff,
-  ShieldAlert, Lock, Unlock, ServerIcon,
+  ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
 } from "lucide-react";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
@@ -50,12 +50,100 @@ interface Seller {
   suspended: boolean;
   dbType: "shared" | "private";
   employeeCount: number;
+  planStatus: "trial" | "active" | "expired";
+  planType: "trial" | "starter" | "standard" | "yearly" | "custom";
+  trialEndsAt: string | null;
+  planEndsAt: string | null;
   createdAt: string;
+}
+
+type PlanId = "trial" | "starter" | "standard" | "yearly" | "custom";
+
+const PLAN_OPTIONS: Array<{
+  id: PlanId;
+  label: string;
+  sublabel: string;
+  price: string;
+  days: number | null;
+  color: string;
+  border: string;
+  activeBorder: string;
+  activeBg: string;
+}> = [
+  {
+    id: "trial",
+    label: "Free Trial",
+    sublabel: "30 Days",
+    price: "৳0",
+    days: 30,
+    color: "text-emerald-300",
+    border: "border-slate-700",
+    activeBorder: "border-emerald-500",
+    activeBg: "bg-emerald-500/10",
+  },
+  {
+    id: "starter",
+    label: "Monthly",
+    sublabel: "৳1,200",
+    price: "৳1,200",
+    days: 30,
+    color: "text-blue-300",
+    border: "border-slate-700",
+    activeBorder: "border-blue-500",
+    activeBg: "bg-blue-500/10",
+  },
+  {
+    id: "standard",
+    label: "Standard",
+    sublabel: "6 Months — ৳5,400",
+    price: "৳5,400",
+    days: 180,
+    color: "text-violet-300",
+    border: "border-slate-700",
+    activeBorder: "border-violet-500",
+    activeBg: "bg-violet-500/10",
+  },
+  {
+    id: "yearly",
+    label: "Enterprise",
+    sublabel: "12 Months — ৳6,000",
+    price: "৳6,000",
+    days: 365,
+    color: "text-amber-300",
+    border: "border-slate-700",
+    activeBorder: "border-amber-500",
+    activeBg: "bg-amber-500/10",
+  },
+  {
+    id: "custom",
+    label: "Custom Setup",
+    sublabel: "One-time Setup",
+    price: "৳10,000",
+    days: null,
+    color: "text-rose-300",
+    border: "border-slate-700",
+    activeBorder: "border-rose-500",
+    activeBg: "bg-rose-500/10",
+  },
+];
+
+function computeExpiry(planId: PlanId, customExpiry: string): string | null {
+  const plan = PLAN_OPTIONS.find(p => p.id === planId);
+  if (!plan) return null;
+  if (planId === "custom") {
+    return customExpiry || null;
+  }
+  if (plan.days) {
+    const d = new Date(Date.now() + plan.days * 24 * 60 * 60 * 1000);
+    return d.toISOString().split("T")[0];
+  }
+  return null;
 }
 
 const EMPTY_ADD = {
   username: "", password: "", businessName: "", displayName: "",
   email: "", phone: "", dbType: "shared" as "shared" | "private", customMongoUri: "",
+  planType: "trial" as PlanId, customExpiry: "",
 };
 
 const EMPTY_EDIT = {
@@ -260,6 +348,7 @@ export default function SaasNetwork() {
                       <th className="text-left pb-2.5 pt-1 px-4 sm:px-6 font-semibold">Business</th>
                       <th className="text-left pb-2.5 pt-1 px-2 font-semibold">Contact</th>
                       <th className="text-left pb-2.5 pt-1 px-2 font-semibold hidden md:table-cell">DB</th>
+                      <th className="text-left pb-2.5 pt-1 px-2 font-semibold hidden lg:table-cell">Plan</th>
                       <th className="text-right pb-2.5 pt-1 px-2 font-semibold hidden sm:table-cell">Staff</th>
                       <th className="text-right pb-2.5 pt-1 px-2 font-semibold hidden lg:table-cell">Joined</th>
                       <th className="text-right pb-2.5 pt-1 px-4 sm:px-6 font-semibold">Actions</th>
@@ -310,6 +399,39 @@ export default function SaasNetwork() {
                               "Shared"
                             )}
                           </Badge>
+                        </td>
+                        <td className="py-3 px-2 hidden lg:table-cell">
+                          <div className="flex flex-col gap-0.5">
+                            <Badge
+                              className={`text-[10px] px-1.5 py-0 border w-fit ${
+                                seller.planStatus === "active"
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : seller.planStatus === "trial"
+                                  ? "bg-blue-500/15 text-blue-400 border-blue-500/30"
+                                  : "bg-red-500/15 text-red-400 border-red-500/30"
+                              }`}
+                            >
+                              {seller.planStatus === "active" ? (
+                                <><CheckCircle2 size={8} className="mr-1" />Active</>
+                              ) : seller.planStatus === "trial" ? (
+                                <><Clock size={8} className="mr-1" />Trial</>
+                              ) : (
+                                <><Ban size={8} className="mr-1" />Expired</>
+                              )}
+                            </Badge>
+                            <span className="text-[10px] text-slate-500 capitalize">
+                              {seller.planType === "trial" ? "Free Trial" :
+                               seller.planType === "starter" ? "Monthly" :
+                               seller.planType === "standard" ? "Standard 6M" :
+                               seller.planType === "yearly" ? "Enterprise 12M" :
+                               "Custom"}
+                            </span>
+                            {seller.planEndsAt && (
+                              <span className="text-[10px] text-slate-600">
+                                Until {format(new Date(seller.planEndsAt), "MMM d, yy")}
+                              </span>
+                            )}
+                          </div>
                         </td>
                         <td className="py-3 px-2 text-right hidden sm:table-cell">
                           <span className="text-slate-300 text-xs">{seller.employeeCount}</span>
@@ -519,6 +641,81 @@ export default function SaasNetwork() {
                 <p className="text-[11px] text-slate-500">The seller's isolated MongoDB Atlas cluster URI.</p>
               </div>
             )}
+
+            {/* ── Assign Plan ── */}
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-xs flex items-center gap-1.5">
+                <Zap size={11} className="text-indigo-400" /> Assign Plan
+              </Label>
+              <div className="grid grid-cols-1 gap-1.5">
+                {PLAN_OPTIONS.map((plan) => {
+                  const active = addForm.planType === plan.id;
+                  return (
+                    <button
+                      key={plan.id}
+                      type="button"
+                      onClick={() => setAddForm(f => ({ ...f, planType: plan.id, customExpiry: "" }))}
+                      className={`rounded-lg border p-2.5 text-left transition-all flex items-center justify-between gap-2 ${
+                        active
+                          ? `${plan.activeBorder} ${plan.activeBg}`
+                          : "border-slate-700 bg-slate-800/50 hover:border-slate-600"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ background: active ? "currentColor" : "rgba(148,163,184,0.3)" }}
+                        />
+                        <p className={`text-xs font-semibold truncate ${active ? plan.color : "text-slate-300"}`}>
+                          {plan.label}
+                        </p>
+                        <p className="text-[11px] text-slate-500 truncate">{plan.sublabel}</p>
+                      </div>
+                      {active && (
+                        <span className={`text-[10px] font-bold shrink-0 ${plan.color}`}>✓ Selected</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Custom expiry date picker */}
+              {addForm.planType === "custom" && (
+                <div className="space-y-1.5 mt-1">
+                  <Label className="text-slate-300 text-xs flex items-center gap-1.5">
+                    <Calendar size={11} /> Custom Expiry Date
+                    <span className="text-slate-500">(leave blank for lifetime)</span>
+                  </Label>
+                  <Input
+                    type="date"
+                    value={addForm.customExpiry}
+                    min={new Date().toISOString().split("T")[0]}
+                    onChange={e => setAddForm(f => ({ ...f, customExpiry: e.target.value }))}
+                    className="bg-slate-800 border-slate-700 text-white text-sm"
+                  />
+                </div>
+              )}
+
+              {/* Computed expiry preview */}
+              {addForm.planType !== "custom" && (
+                <div className="flex items-center gap-1.5 px-2.5 py-2 rounded-lg bg-slate-800/40 border border-slate-700/50">
+                  <Clock size={11} className="text-slate-500 shrink-0" />
+                  <p className="text-[11px] text-slate-400">
+                    Plan expires:{" "}
+                    <span className="text-slate-200 font-semibold">
+                      {(() => {
+                        const expiry = computeExpiry(addForm.planType, addForm.customExpiry);
+                        if (!expiry) return "—";
+                        return format(new Date(expiry), "MMM d, yyyy");
+                      })()}
+                    </span>
+                    {addForm.planType === "trial" && (
+                      <span className="text-slate-500"> · Free trial</span>
+                    )}
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="outline" onClick={() => setAddOpen(false)} className="border-slate-700 text-slate-300">

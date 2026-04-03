@@ -262,7 +262,7 @@ router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): P
 });
 
 router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
-  const { username, password, businessName, displayName, email, phone, dbType, customMongoUri } = req.body;
+  const { username, password, businessName, displayName, email, phone, dbType, customMongoUri, planType, customExpiry } = req.body;
 
   if (!username?.trim() || !password?.trim() || !businessName?.trim()) {
     res.status(400).json({ error: "Username, password, and business name are required" });
@@ -292,8 +292,36 @@ router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): P
     tenantMongoUri = customMongoUri.trim();
   }
 
+  const VALID_PLAN_TYPES = ["trial", "starter", "standard", "yearly", "custom"];
+  const resolvedPlanType = VALID_PLAN_TYPES.includes(planType) ? planType : "trial";
+
+  const PLAN_DAYS: Record<string, number | null> = {
+    trial: 30,
+    starter: 30,
+    standard: 180,
+    yearly: 365,
+    custom: null,
+  };
+
+  let resolvedPlanStatus = resolvedPlanType === "trial" ? "trial" : "active";
+  let planEndsAt: Date | null = null;
+  let trialEndsAt: Date | null = null;
+
+  if (resolvedPlanType === "custom") {
+    if (customExpiry?.trim()) {
+      planEndsAt = new Date(customExpiry.trim());
+      if (isNaN(planEndsAt.getTime())) planEndsAt = null;
+    }
+  } else {
+    const days = PLAN_DAYS[resolvedPlanType] ?? 30;
+    planEndsAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+  }
+
+  if (resolvedPlanType === "trial") {
+    trialEndsAt = planEndsAt;
+  }
+
   const hashed = await bcrypt.hash(password.trim(), 12);
-  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
   const seller = await Seller.create({
     username: username.trim().toLowerCase(),
     password: hashed,
@@ -302,10 +330,10 @@ router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): P
     email: email?.trim().toLowerCase() || "",
     phone: phone?.trim() || "",
     tenantMongoUri,
-    planStatus: "trial",
-    planType: "trial",
+    planStatus: resolvedPlanStatus,
+    planType: resolvedPlanType,
     trialEndsAt,
-    planEndsAt: trialEndsAt,
+    planEndsAt,
   });
 
   res.status(201).json(serializeSeller(seller as any, 0));
