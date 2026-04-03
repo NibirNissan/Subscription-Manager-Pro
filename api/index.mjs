@@ -125773,14 +125773,13 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
   const Finance = getFinanceRecordModel(db);
   const [subs, financeRecords] = await Promise.all([
     Sub.find().lean(),
-    Finance.find({ isDeleted: { $ne: true } }).sort({ date: -1 }).lean()
+    Finance.find({ isDeleted: { $ne: true } }).lean()
   ]);
   let totalActive = 0;
   let totalExpired = 0;
   let expiringIn3Days = 0;
   const gmailSet = /* @__PURE__ */ new Set();
   const productCounts = {};
-  const expiredSubs = [];
   for (const sub of subs) {
     const s2 = sub;
     const isOneTime = Boolean(s2.isOneTime);
@@ -125791,7 +125790,6 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
     if (daysLeft <= 0) {
       totalExpired++;
       productCounts[product].expired++;
-      expiredSubs.push(s2);
     } else {
       totalActive++;
       productCounts[product].active++;
@@ -125801,37 +125799,17 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   let collectedMonthlyRevenue = 0;
-  const lastPriceByCustomerProduct = /* @__PURE__ */ new Map();
-  const lastPriceByCustomer = /* @__PURE__ */ new Map();
   for (const record of financeRecords) {
     const r2 = record;
-    const cn = r2.customerName || "";
-    const prod = r2.product || "";
-    const cpKey = `${cn}||${prod}`;
     if (new Date(r2.date) >= startOfMonth && r2.customerPaymentStatus !== "Unpaid") {
       collectedMonthlyRevenue += r2.price || 0;
     }
-    if (!lastPriceByCustomerProduct.has(cpKey)) {
-      lastPriceByCustomerProduct.set(cpKey, r2.price || 0);
-    }
-    if (!lastPriceByCustomer.has(cn)) {
-      lastPriceByCustomer.set(cn, r2.price || 0);
-    }
-  }
-  let expectedRevenue = 0;
-  for (const s2 of expiredSubs) {
-    const cn = s2.customerName || "";
-    const prod = s2.product || "";
-    const cpKey = `${cn}||${prod}`;
-    const lastPrice = lastPriceByCustomerProduct.get(cpKey) ?? lastPriceByCustomer.get(cn) ?? (s2.price || 0);
-    expectedRevenue += lastPrice;
   }
   res.json({
     totalActive,
     totalExpired,
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
-    expectedRevenue,
     collectedMonthlyRevenue,
     productCounts
   });

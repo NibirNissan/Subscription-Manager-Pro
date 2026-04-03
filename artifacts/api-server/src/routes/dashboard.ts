@@ -16,7 +16,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 
   const [subs, financeRecords] = await Promise.all([
     Sub.find().lean(),
-    Finance.find({ isDeleted: { $ne: true } }).sort({ date: -1 }).lean(),
+    Finance.find({ isDeleted: { $ne: true } }).lean(),
   ]);
 
   let totalActive = 0;
@@ -24,7 +24,6 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   let expiringIn3Days = 0;
   const gmailSet = new Set<string>();
   const productCounts: Record<string, { active: number; expired: number }> = {};
-  const expiredSubs: any[] = [];
 
   for (const sub of subs) {
     const s = sub as any;
@@ -36,7 +35,6 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
     if (daysLeft <= 0) {
       totalExpired++;
       productCounts[product].expired++;
-      expiredSubs.push(s);
     } else {
       totalActive++;
       productCounts[product].active++;
@@ -48,39 +46,11 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
 
   let collectedMonthlyRevenue = 0;
-  const lastPriceByCustomerProduct = new Map<string, number>();
-  const lastPriceByCustomer = new Map<string, number>();
-
   for (const record of financeRecords) {
     const r = record as any;
-    const cn: string = r.customerName || "";
-    const prod: string = r.product || "";
-    const cpKey = `${cn}||${prod}`;
-
     if (new Date(r.date) >= startOfMonth && r.customerPaymentStatus !== "Unpaid") {
       collectedMonthlyRevenue += r.price || 0;
     }
-
-    if (!lastPriceByCustomerProduct.has(cpKey)) {
-      lastPriceByCustomerProduct.set(cpKey, r.price || 0);
-    }
-    if (!lastPriceByCustomer.has(cn)) {
-      lastPriceByCustomer.set(cn, r.price || 0);
-    }
-  }
-
-  let expectedRevenue = 0;
-  for (const s of expiredSubs) {
-    const cn: string = s.customerName || "";
-    const prod: string = s.product || "";
-    const cpKey = `${cn}||${prod}`;
-
-    const lastPrice =
-      lastPriceByCustomerProduct.get(cpKey) ??
-      lastPriceByCustomer.get(cn) ??
-      (s.price || 0);
-
-    expectedRevenue += lastPrice;
   }
 
   res.json({
@@ -88,7 +58,6 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
     totalExpired,
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
-    expectedRevenue,
     collectedMonthlyRevenue,
     productCounts,
   });
