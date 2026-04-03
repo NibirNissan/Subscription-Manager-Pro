@@ -151,6 +151,116 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
   });
 });
 
+router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const Partner = getPartnerModel(db);
+
+  const [records, partners] = await Promise.all([
+    FinanceRecord.find({ isDeleted: { $ne: true } }).sort({ date: -1 }),
+    Partner.find().sort({ createdAt: 1 }),
+  ]);
+
+  // Build product → total partner share % map from partner config
+  const productSharePctMap: Record<string, { total: number; breakdown: Array<{ partnerName: string; pct: number }> }> = {};
+  for (const partner of partners) {
+    const shares = (partner as any).productShares as Map<string, number>;
+    if (!shares) continue;
+    for (const [product, pct] of shares.entries()) {
+      if (!pct || pct <= 0) continue;
+      if (!productSharePctMap[product]) productSharePctMap[product] = { total: 0, breakdown: [] };
+      productSharePctMap[product].total += pct;
+      productSharePctMap[product].breakdown.push({ partnerName: (partner as any).name, pct });
+    }
+  }
+
+  // Product-level warnings: any product where total partner shares exceed 100%
+  const productWarnings: Array<{
+    product: string;
+    totalSharePct: number;
+    breakdown: Array<{ partnerName: string; pct: number }>;
+    errorType: "over_allocated";
+  }> = [];
+  for (const [product, info] of Object.entries(productSharePctMap)) {
+    if (info.total > 100) {
+      productWarnings.push({
+        product,
+        totalSharePct: info.total,
+        breakdown: info.breakdown,
+        errorType: "over_allocated",
+      });
+    }
+  }
+
+  // Per-record violations: check each sale individually
+  const violations: Array<{
+    recordId: string;
+    date: string;
+    customerName: string;
+    product: string;
+    revenue: number;
+    totalPartnerSharePct: number;
+    totalPartnerShareAmt: number;
+    adminProfit: number;
+    errorTypes: string[];
+  }> = [];
+
+  for (const record of records) {
+    const product = (record as any).product || "Netflix";
+    const revenue = (record as any).price as number;
+    const shareInfo = productSharePctMap[product];
+    const totalPartnerSharePct = shareInfo?.total ?? 0;
+    const totalPartnerShareAmt = parseFloat(((revenue * totalPartnerSharePct) / 100).toFixed(2));
+    const adminProfit = parseFloat((revenue - totalPartnerShareAmt).toFixed(2));
+
+    const errorTypes: string[] = [];
+    if (totalPartnerSharePct > 100) errorTypes.push("partner_shares_exceed_100");
+    if (adminProfit < 0) errorTypes.push("negative_admin_profit");
+
+    if (errorTypes.length > 0) {
+      violations.push({
+        recordId: String((record as any)._id),
+        date: (record as any).date.toISOString(),
+        customerName: (record as any).customerName,
+        product,
+        revenue,
+        totalPartnerSharePct,
+        totalPartnerShareAmt,
+        adminProfit,
+        errorTypes,
+      });
+    }
+  }
+
+  // Summary stats — even for clean records, return totals for display
+  const summary = records.map((record: any) => {
+    const product = record.product || "Netflix";
+    const revenue = record.price as number;
+    const shareInfo = productSharePctMap[product];
+    const totalPartnerSharePct = shareInfo?.total ?? 0;
+    const totalPartnerShareAmt = parseFloat(((revenue * totalPartnerSharePct) / 100).toFixed(2));
+    const adminProfit = parseFloat((revenue - totalPartnerShareAmt).toFixed(2));
+    return { revenue, totalPartnerShareAmt, adminProfit };
+  });
+
+  const grandTotalRevenue = parseFloat(summary.reduce((s, r) => s + r.revenue, 0).toFixed(2));
+  const grandTotalPartnerShare = parseFloat(summary.reduce((s, r) => s + r.totalPartnerShareAmt, 0).toFixed(2));
+  const grandTotalAdminProfit = parseFloat(summary.reduce((s, r) => s + r.adminProfit, 0).toFixed(2));
+  const isBalanced = parseFloat((grandTotalPartnerShare + grandTotalAdminProfit).toFixed(2)) === grandTotalRevenue;
+
+  res.json({
+    hasIssues: violations.length > 0 || productWarnings.length > 0,
+    totalRecords: records.length,
+    totalViolations: violations.length,
+    isBalanced,
+    grandTotalRevenue,
+    grandTotalPartnerShare,
+    grandTotalAdminProfit,
+    productWarnings,
+    violations,
+  });
+});
+
 router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Expense = getExpenseModel(db);

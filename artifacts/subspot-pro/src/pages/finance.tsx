@@ -56,6 +56,21 @@ type PartnerPayment = {
   id: string; amount: number; note: string; method: string; date: string; createdAt: string;
 };
 
+type IntegrityViolation = {
+  recordId: string; date: string; customerName: string; product: string;
+  revenue: number; totalPartnerSharePct: number; totalPartnerShareAmt: number;
+  adminProfit: number; errorTypes: string[];
+};
+type ProductWarning = {
+  product: string; totalSharePct: number; breakdown: Array<{ partnerName: string; pct: number }>;
+  errorType: "over_allocated";
+};
+type IntegrityCheckData = {
+  hasIssues: boolean; totalRecords: number; totalViolations: number; isBalanced: boolean;
+  grandTotalRevenue: number; grandTotalPartnerShare: number; grandTotalAdminProfit: number;
+  productWarnings: ProductWarning[]; violations: IntegrityViolation[];
+};
+
 const PAYMENT_METHODS = ["Cash", "bKash", "Nagad", "Rocket", "Bank Transfer", "Other"];
 
 const CHART_COLORS = ["#3b82f6", "#60a5fa", "#8b5cf6", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
@@ -255,6 +270,10 @@ export default function Finance() {
   const [reportLoading, setReportLoading] = useState(false);
   const [categoryNames, setCategoryNames] = useState<string[]>([]);
 
+  const [integrityData, setIntegrityData]           = useState<IntegrityCheckData | null>(null);
+  const [integrityLoading, setIntegrityLoading]     = useState(false);
+  const [integrityExpanded, setIntegrityExpanded]   = useState(false);
+
   const [isPayoutsOpen, setIsPayoutsOpen]           = useState(false);
   const [payoutsSummary, setPayoutsSummary]         = useState<{ totalDue: number; partners: PayoutPartner[] } | null>(null);
   const [payoutsLoading, setPayoutsLoading]         = useState(false);
@@ -287,6 +306,24 @@ export default function Finance() {
       .then((cats: any[]) => setCategoryNames(cats.map((c: any) => c.name as string)))
       .catch(() => {});
   }, []);
+
+  const fetchIntegrityCheck = async () => {
+    if (user?.role !== "admin") return;
+    setIntegrityLoading(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${apiBase}/api/finance/integrity-check`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) setIntegrityData(await res.json());
+    } catch { /* silent — non-blocking */ }
+    finally { setIntegrityLoading(false); }
+  };
+
+  // Run on mount and whenever finance records are refetched
+  useEffect(() => {
+    fetchIntegrityCheck();
+  }, [data, user]);
 
   const fetchPartners = async () => {
     setPartnersLoading(true);
@@ -379,6 +416,7 @@ export default function Finance() {
       toast({ title: `Payment recorded`, description: `৳${amount.toFixed(2)} paid to ${selectedPayPartner.name} via ${payMethod}` });
       setIsPaymentOpen(false);
       fetchPayoutsSummary();
+      fetchIntegrityCheck();
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
     } catch { toast({ title: "Network error", variant: "destructive" }); }
     finally { setPaymentSaving(false); }
@@ -811,6 +849,163 @@ export default function Finance() {
             </CardContent>
           </Card>
         </div>
+
+        {/* ── Data Integrity Status Panel ── */}
+        {user?.role === "admin" && (
+          <div>
+            {integrityLoading && !integrityData ? (
+              <div
+                className="rounded-xl px-4 py-3 flex items-center gap-3"
+                style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}
+              >
+                <div className="w-4 h-4 rounded-full border-2 border-indigo-500/40 border-t-indigo-400 animate-spin shrink-0" />
+                <span className="text-xs text-slate-500">Running data integrity check…</span>
+              </div>
+            ) : integrityData ? (
+              integrityData.hasIssues ? (
+                /* ── ERROR state ── */
+                <div
+                  className="rounded-xl overflow-hidden"
+                  style={{ background: "rgba(239,68,68,0.07)", border: "1px solid rgba(239,68,68,0.3)" }}
+                >
+                  {/* Header row */}
+                  <button
+                    type="button"
+                    className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors hover:bg-red-500/5"
+                    onClick={() => setIntegrityExpanded(x => !x)}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: "rgba(239,68,68,0.18)", border: "1px solid rgba(239,68,68,0.35)" }}>
+                        <AlertTriangle size={13} className="text-red-400" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold text-red-300">Data Integrity Issue Detected</p>
+                        <p className="text-[11px] text-red-400/70 mt-0.5">
+                          {integrityData.productWarnings.length > 0
+                            ? `${integrityData.productWarnings.length} product${integrityData.productWarnings.length > 1 ? "s" : ""} with partner shares exceeding 100%`
+                            : `${integrityData.totalViolations} record${integrityData.totalViolations > 1 ? "s" : ""} with negative admin profit`
+                          }
+                          {" · "}
+                          {integrityData.totalViolations} affected sale{integrityData.totalViolations !== 1 ? "s" : ""}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[10px] text-red-400/60 font-medium">{integrityExpanded ? "Hide" : "Show"} details</span>
+                      <ChevronRight size={14} className={`text-red-400/50 transition-transform ${integrityExpanded ? "rotate-90" : ""}`} />
+                    </div>
+                  </button>
+
+                  {integrityExpanded && (
+                    <div className="px-4 pb-4 space-y-3">
+                      {/* Grand totals verification */}
+                      <div
+                        className="rounded-lg p-3 grid grid-cols-3 gap-3 text-center"
+                        style={{ background: "rgba(0,0,0,0.2)", border: "1px solid rgba(239,68,68,0.15)" }}
+                      >
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Total Revenue</p>
+                          <p className="text-sm font-bold text-white mt-0.5">৳{integrityData.grandTotalRevenue.toFixed(2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Partner Share</p>
+                          <p className="text-sm font-bold text-indigo-300 mt-0.5">৳{integrityData.grandTotalPartnerShare.toFixed(2)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Admin Profit</p>
+                          <p className={`text-sm font-bold mt-0.5 ${integrityData.grandTotalAdminProfit < 0 ? "text-red-300" : "text-emerald-300"}`}>
+                            ৳{integrityData.grandTotalAdminProfit.toFixed(2)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Product warnings */}
+                      {integrityData.productWarnings.map(pw => (
+                        <div
+                          key={pw.product}
+                          className="rounded-lg p-3 space-y-2"
+                          style={{ background: "rgba(239,68,68,0.06)", border: "1px solid rgba(239,68,68,0.2)" }}
+                        >
+                          <div className="flex items-center justify-between">
+                            <p className="text-xs font-bold text-red-300">{pw.product}</p>
+                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(239,68,68,0.2)", color: "#fca5a5" }}>
+                              {pw.totalSharePct.toFixed(0)}% allocated — exceeds 100%
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {pw.breakdown.map(b => (
+                              <span key={b.partnerName} className="text-[11px] px-2 py-0.5 rounded-md font-medium" style={{ background: "rgba(99,102,241,0.12)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.2)" }}>
+                                {b.partnerName}: {b.pct}%
+                              </span>
+                            ))}
+                          </div>
+                          <p className="text-[11px] text-red-400/70">
+                            Fix: Go to <button type="button" className="underline text-red-300 font-semibold" onClick={() => setActiveTab("partners")}>Business Partners</button> and reduce share percentages so the total is ≤ 100%.
+                          </p>
+                        </div>
+                      ))}
+
+                      {/* Per-record violations */}
+                      {integrityData.violations.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[11px] font-semibold text-red-400/80 uppercase tracking-wider px-0.5">Affected Records ({integrityData.violations.length})</p>
+                          <div className="rounded-lg overflow-hidden" style={{ border: "1px solid rgba(239,68,68,0.18)" }}>
+                            {integrityData.violations.slice(0, 10).map((v, idx) => (
+                              <div
+                                key={v.recordId}
+                                className="grid grid-cols-5 gap-2 px-3 py-2 text-[11px]"
+                                style={{
+                                  background: idx % 2 === 0 ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.08)",
+                                  borderTop: idx > 0 ? "1px solid rgba(239,68,68,0.08)" : undefined,
+                                }}
+                              >
+                                <span className="text-slate-500 tabular-nums">{format(new Date(v.date), "dd MMM")}</span>
+                                <span className="text-slate-300 truncate col-span-1">{v.customerName}</span>
+                                <span className="text-indigo-300/80 truncate">{v.product}</span>
+                                <span className="text-slate-400 tabular-nums">৳{v.revenue.toFixed(0)} · {v.totalPartnerSharePct.toFixed(0)}%</span>
+                                <span className={`font-bold tabular-nums text-right ${v.adminProfit < 0 ? "text-red-300" : "text-emerald-300"}`}>
+                                  ৳{v.adminProfit.toFixed(2)}
+                                </span>
+                              </div>
+                            ))}
+                            {integrityData.violations.length > 10 && (
+                              <div className="px-3 py-2 text-center text-[11px] text-slate-500" style={{ borderTop: "1px solid rgba(239,68,68,0.08)" }}>
+                                +{integrityData.violations.length - 10} more records affected
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ) : (
+                /* ── ALL CLEAR state ── */
+                <div
+                  className="rounded-xl px-4 py-3 flex items-center justify-between gap-3"
+                  style={{ background: "rgba(16,185,129,0.06)", border: "1px solid rgba(16,185,129,0.2)" }}
+                >
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: "rgba(16,185,129,0.15)", border: "1px solid rgba(16,185,129,0.3)" }}>
+                      <ShieldCheck size={13} className="text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="text-sm font-semibold text-emerald-300">Data Integrity: All Clear</p>
+                      <p className="text-[11px] text-emerald-400/60 mt-0.5">
+                        All {integrityData.totalRecords} records verified · Revenue = Partner Share + Admin Profit ✓
+                      </p>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0 hidden sm:block">
+                    <p className="text-[10px] text-emerald-400/50 font-medium tabular-nums">
+                      ৳{integrityData.grandTotalRevenue.toFixed(2)} = ৳{integrityData.grandTotalPartnerShare.toFixed(2)} + ৳{integrityData.grandTotalAdminProfit.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              )
+            ) : null}
+          </div>
+        )}
 
         {activeTab === "partners" && (
           <div className="space-y-4">
