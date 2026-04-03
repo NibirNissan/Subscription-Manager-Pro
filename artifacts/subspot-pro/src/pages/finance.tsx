@@ -15,7 +15,8 @@ import { Label } from "@/components/ui/label";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -27,6 +28,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer,
   PieChart, Pie, Cell, Legend,
+  LineChart, Line, AreaChart, Area,
 } from "recharts";
 
 const RECORDS_PER_PAGE = 20;
@@ -241,6 +243,40 @@ const PieTooltip = ({ active, payload }: any) => {
   return null;
 };
 
+const MONTH_NAMES = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+function parseImportCSV(text: string): { rows: any[]; errors: string[] } {
+  const lines = text.split(/\r?\n/).filter(l => l.trim());
+  if (lines.length < 2) return { rows: [], errors: ["CSV must have at least a header row and one data row."] };
+  const headers = lines[0].split(",").map(h => h.trim().toLowerCase().replace(/\s+/g, "").replace(/[^a-z0-9]/g, ""));
+  const rows: any[] = [];
+  const errors: string[] = [];
+  for (let i = 1; i < lines.length; i++) {
+    const raw = lines[i];
+    if (!raw.trim()) continue;
+    const vals: string[] = [];
+    let inQuote = false, cur = "";
+    for (let c = 0; c < raw.length; c++) {
+      const ch = raw[c];
+      if (ch === '"') { inQuote = !inQuote; }
+      else if (ch === "," && !inQuote) { vals.push(cur.trim()); cur = ""; }
+      else { cur += ch; }
+    }
+    vals.push(cur.trim());
+    const row: any = {};
+    headers.forEach((h, idx) => { row[h] = (vals[idx] || "").replace(/^"|"$/g, "").trim(); });
+    row.date = row.date || row.saledate || row.transactiondate || row.invoicedate || "";
+    row.customerName = row.customername || row.customer || row.name || row.clientname || "";
+    row.amount = row.amount || row.saleamount || row.price || row.revenue || row.total || "";
+    row.product = row.product || row.productname || row.service || row.item || "Netflix";
+    if (!row.date) { errors.push(`Row ${i + 1}: missing date`); continue; }
+    if (!row.customerName) { errors.push(`Row ${i + 1}: missing customer name`); continue; }
+    if (!row.amount || isNaN(parseFloat(row.amount))) { errors.push(`Row ${i + 1}: invalid amount "${row.amount}"`); continue; }
+    rows.push(row);
+  }
+  return { rows, errors };
+}
+
 export default function Finance() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const [, setLocation] = useLocation();
@@ -298,6 +334,15 @@ export default function Finance() {
   const [invoiceDownloading, setInvoiceDownloading] = useState(false);
 
   const [syncLoading, setSyncLoading]               = useState(false);
+
+  const [filterYear, setFilterYear]                 = useState("all");
+  const [filterMonth, setFilterMonth]               = useState("all");
+
+  const [isImportOpen, setIsImportOpen]             = useState(false);
+  const [importCsvText, setImportCsvText]           = useState("");
+  const [importParsed, setImportParsed]             = useState<any[]>([]);
+  const [importErrors, setImportErrors]             = useState<string[]>([]);
+  const [importLoading, setImportLoading]           = useState(false);
 
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -502,6 +547,37 @@ export default function Finance() {
     }
   };
 
+  const handleImportCSV = async () => {
+    if (importParsed.length === 0) return;
+    setImportLoading(true);
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/import-history`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ records: importParsed }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        toast({ title: "Import failed", description: json.error, variant: "destructive" });
+        return;
+      }
+      toast({
+        title: `${json.imported} record${json.imported !== 1 ? "s" : ""} imported`,
+        description: json.skipped > 0 ? `${json.skipped} rows skipped (bad format). Existing records unchanged.` : "All records saved as historical data. Dashboard updated.",
+      });
+      setIsImportOpen(false);
+      setImportCsvText("");
+      setImportParsed([]);
+      setImportErrors([]);
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+    } catch {
+      toast({ title: "Import failed", variant: "destructive" });
+    } finally {
+      setImportLoading(false);
+    }
+  };
+
   const handleViewReport = async (id: string) => {
     setIsReportOpen(true); setReportLoading(true); setPartnerReport(null);
     const token = getAuthToken();
@@ -658,6 +734,85 @@ export default function Finance() {
     return Array.from(new Set(((data as any)?.productRevenueChart || []).map((x: any) => x.product as string)));
   }, [data, categoryNames]);
 
+  // ── All-records analytics (computed client-side for instant filter response) ──
+  const allRecords = useMemo(() => (data as any)?.records || [], [data]);
+  const allExpenses = useMemo(() => (data as any)?.expenses || [], [data]);
+
+  const isFilterActive = filterYear !== "all" || filterMonth !== "all";
+
+  const periodRecords = useMemo(() => {
+    if (!isFilterActive) return allRecords;
+    return allRecords.filter((r: any) => {
+      const d = new Date(r.date);
+      if (filterYear !== "all" && d.getFullYear() !== parseInt(filterYear)) return false;
+      if (filterMonth !== "all" && (d.getMonth() + 1) !== parseInt(filterMonth)) return false;
+      return true;
+    });
+  }, [allRecords, filterYear, filterMonth, isFilterActive]);
+
+  const periodExpenses = useMemo(() => {
+    if (!isFilterActive) return allExpenses;
+    return allExpenses.filter((e: any) => {
+      const d = new Date(e.date);
+      if (filterYear !== "all" && d.getFullYear() !== parseInt(filterYear)) return false;
+      if (filterMonth !== "all" && (d.getMonth() + 1) !== parseInt(filterMonth)) return false;
+      return true;
+    });
+  }, [allExpenses, filterYear, filterMonth, isFilterActive]);
+
+  const filteredRevenue = useMemo(() => periodRecords.reduce((s: number, r: any) => s + r.price, 0), [periodRecords]);
+  const filteredExpensesTotal = useMemo(() => periodExpenses.reduce((s: number, e: any) => s + e.amount, 0), [periodExpenses]);
+
+  const allTimeGrossRevenue = useMemo(() => allRecords.reduce((s: number, r: any) => s + r.price, 0), [allRecords]);
+
+  // 24-month revenue line chart
+  const lineChartData = useMemo(() => {
+    const now = new Date();
+    return Array.from({ length: 24 }, (_, i) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (23 - i), 1);
+      const y = d.getFullYear();
+      const m = d.getMonth();
+      const label = d.toLocaleDateString("en-US", { month: "short", year: "2-digit" });
+      const revenue = allRecords
+        .filter((r: any) => { const rd = new Date(r.date); return rd.getFullYear() === y && rd.getMonth() === m; })
+        .reduce((s: number, r: any) => s + r.price, 0);
+      return { month: label, revenue };
+    });
+  }, [allRecords]);
+
+  // Year-over-Year: current month vs same month last year
+  const yoyNow = new Date();
+  const yoyYear = yoyNow.getFullYear();
+  const yoyMonth = yoyNow.getMonth() + 1;
+  const yoyCurrentRevenue = useMemo(() =>
+    allRecords.filter((r: any) => { const d = new Date(r.date); return d.getFullYear() === yoyYear && (d.getMonth() + 1) === yoyMonth; })
+      .reduce((s: number, r: any) => s + r.price, 0),
+  [allRecords, yoyYear, yoyMonth]);
+  const yoyPrevRevenue = useMemo(() =>
+    allRecords.filter((r: any) => { const d = new Date(r.date); return d.getFullYear() === (yoyYear - 1) && (d.getMonth() + 1) === yoyMonth; })
+      .reduce((s: number, r: any) => s + r.price, 0),
+  [allRecords, yoyYear, yoyMonth]);
+  const yoyGrowthPct = yoyPrevRevenue > 0 ? ((yoyCurrentRevenue - yoyPrevRevenue) / yoyPrevRevenue) * 100 : null;
+
+  // All-time product revenue (for 2-year pie chart)
+  const allTimeProductRevenue = useMemo(() => {
+    const byProduct: Record<string, number> = {};
+    for (const r of allRecords) {
+      const p = r.product || "Netflix";
+      byProduct[p] = (byProduct[p] || 0) + r.price;
+    }
+    return Object.entries(byProduct)
+      .map(([product, revenue], i) => ({ product, revenue, fill: CHART_COLORS[i % CHART_COLORS.length] }))
+      .sort((a, b) => b.revenue - a.revenue);
+  }, [allRecords]);
+
+  // Available years in the dataset for the filter dropdown
+  const availableYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const r of allRecords) years.add(String(new Date(r.date).getFullYear()));
+    return Array.from(years).sort((a, b) => Number(b) - Number(a));
+  }, [allRecords]);
+
   if (isAuthLoading || (user && user.role !== "admin")) return null;
 
   const isPro = (user as any)?.planStatus === "active" || (user as any)?.isSuperAdmin;
@@ -692,11 +847,19 @@ export default function Finance() {
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Finance</h1>
             <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in ৳ BDT.</p>
           </div>
-          <div className="flex gap-2 w-full sm:w-auto">
+          <div className="flex gap-2 w-full sm:w-auto flex-wrap">
             {activeTab === "overview" && (
               <>
                 <Button variant="outline" className="gap-2 flex-1 sm:flex-none" onClick={handleExportCSV}>
                   <Download size={16} /> Export CSV
+                </Button>
+                <Button
+                  variant="outline"
+                  className="gap-2 flex-1 sm:flex-none"
+                  onClick={() => setIsImportOpen(true)}
+                  style={{ borderColor: "rgba(99,102,241,0.4)", color: "#a5b4fc" }}
+                >
+                  <ArrowUpRight size={16} /> Import History
                 </Button>
               </>
             )}
@@ -754,38 +917,79 @@ export default function Finance() {
           </div>
         </div>
 
-        {/* Tab switcher */}
-        <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
-          {(["overview", "partners"] as const).map((tab) => (
-            <button
-              key={tab}
-              onClick={() => setActiveTab(tab)}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
-              style={activeTab === tab
-                ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
-                : { color: "rgba(148,163,184,0.8)" }}
-            >
-              {tab === "overview" ? <TrendingUp size={14} /> : <Users size={14} />}
-              {tab === "overview" ? "Overview" : "Business Partners"}
-              {tab === "partners" && !isPro && <Lock size={11} className="opacity-60" />}
-            </button>
-          ))}
+        {/* Tab switcher + Date filter */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+          <div className="flex gap-1 p-1 rounded-xl w-fit" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.08)" }}>
+            {(["overview", "partners"] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+                style={activeTab === tab
+                  ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
+                  : { color: "rgba(148,163,184,0.8)" }}
+              >
+                {tab === "overview" ? <TrendingUp size={14} /> : <Users size={14} />}
+                {tab === "overview" ? "Overview" : "Business Partners"}
+                {tab === "partners" && !isPro && <Lock size={11} className="opacity-60" />}
+              </button>
+            ))}
+          </div>
+
+          {activeTab === "overview" && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <Select value={filterYear} onValueChange={(v) => { setFilterYear(v); if (v === "all") setFilterMonth("all"); }}>
+                <SelectTrigger className="h-8 text-xs w-[110px]" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                  <SelectValue placeholder="All Years" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Years</SelectItem>
+                  {availableYears.map(y => <SelectItem key={y} value={y}>{y}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Select value={filterMonth} onValueChange={setFilterMonth} disabled={filterYear === "all"}>
+                <SelectTrigger className="h-8 text-xs w-[120px]" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}>
+                  <SelectValue placeholder="All Months" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Months</SelectItem>
+                  {MONTH_NAMES.map((m, i) => <SelectItem key={i + 1} value={String(i + 1)}>{m}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              {isFilterActive && (
+                <button
+                  onClick={() => { setFilterYear("all"); setFilterMonth("all"); }}
+                  className="flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white transition-colors"
+                  style={{ background: "rgba(255,255,255,0.05)", border: "1px solid rgba(255,255,255,0.1)" }}
+                >
+                  <X size={11} /> Clear
+                </button>
+              )}
+              {isFilterActive && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                  {filterYear !== "all" ? filterYear : ""}{filterMonth !== "all" ? ` ${MONTH_NAMES[parseInt(filterMonth) - 1]}` : " (full year)"} · ৳{filteredRevenue.toFixed(2)}
+                </span>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {/* Revenue card — shows filtered period when filter active */}
           <Card className="bg-primary text-primary-foreground border-none shadow-lg shadow-primary/20">
             <CardContent className="p-4 sm:p-5">
               <div className="flex items-center gap-1.5 mb-1">
                 <TrendingUp size={14} className="text-primary-foreground/80 shrink-0" />
-                <p className="text-primary-foreground/80 font-medium text-xs sm:text-sm">Monthly Revenue</p>
+                <p className="text-primary-foreground/80 font-medium text-xs sm:text-sm">
+                  {isFilterActive ? "Period Revenue" : "Monthly Revenue"}
+                </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold">৳{data?.monthlyRevenue?.toFixed(2) || "0.00"}</h2>
-              {monthlyRevenueByProduct.length > 0 && (
+              <h2 className="text-xl sm:text-3xl font-bold">৳{isFilterActive ? filteredRevenue.toFixed(2) : (data?.monthlyRevenue?.toFixed(2) || "0.00")}</h2>
+              {isFilterActive ? (
+                <p className="text-[10px] text-primary-foreground/60 mt-1">{periodRecords.length} records in selected period</p>
+              ) : monthlyRevenueByProduct.length > 0 && (
                 <div className="mt-2.5 border-t border-white/10 pt-2">
-                  <div
-                    className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto"
-                    style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(99,102,241,0.4) transparent" }}
-                  >
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(99,102,241,0.4) transparent" }}>
                     {monthlyRevenueByProduct.map(([product, amount]) => (
                       <div key={product} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-primary-foreground/65 truncate leading-tight">{product}</span>
@@ -797,19 +1001,20 @@ export default function Finance() {
               )}
             </CardContent>
           </Card>
+
+          {/* Expenses card — filter-aware */}
           <Card>
             <CardContent className="p-4 sm:p-5">
               <div className="flex items-center gap-1.5 mb-1">
                 <TrendingDown size={14} className="text-destructive shrink-0" />
-                <p className="text-muted-foreground font-medium text-xs sm:text-sm">Monthly Expenses</p>
+                <p className="text-muted-foreground font-medium text-xs sm:text-sm">
+                  {isFilterActive ? "Period Expenses" : "Monthly Expenses"}
+                </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold text-destructive">৳{data?.monthlyExpenses?.toFixed(2) || "0.00"}</h2>
-              {monthlyExpensesByCategory.length > 0 && (
+              <h2 className="text-xl sm:text-3xl font-bold text-destructive">৳{isFilterActive ? filteredExpensesTotal.toFixed(2) : (data?.monthlyExpenses?.toFixed(2) || "0.00")}</h2>
+              {!isFilterActive && monthlyExpensesByCategory.length > 0 && (
                 <div className="mt-2.5 border-t border-border pt-2">
-                  <div
-                    className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto"
-                    style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(239,68,68,0.35) transparent" }}
-                  >
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(239,68,68,0.35) transparent" }}>
                     {monthlyExpensesByCategory.map(([cat, amount]) => (
                       <div key={cat} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-muted-foreground truncate leading-tight">{CATEGORY_LABELS[cat] || cat}</span>
@@ -821,15 +1026,24 @@ export default function Finance() {
               )}
             </CardContent>
           </Card>
-          <Card className={`border-2 ${netProfit >= 0 ? 'border-emerald-200 bg-emerald-50/50' : 'border-destructive/20 bg-destructive/5'}`}>
-            <CardContent className="p-4 sm:p-6">
-              <div className="flex items-center gap-1.5 mb-1">
-                <DollarSign size={14} className={`shrink-0 ${netProfit >= 0 ? 'text-emerald-600' : 'text-destructive'}`} />
-                <p className="text-muted-foreground font-medium text-xs sm:text-sm">Monthly Net Profit</p>
-              </div>
-              <h2 className={`text-xl sm:text-3xl font-bold ${netProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>৳{netProfit.toFixed(2)}</h2>
-            </CardContent>
-          </Card>
+
+          {/* Net Profit — filter-aware */}
+          {(() => {
+            const displayProfit = isFilterActive ? (filteredRevenue - filteredExpensesTotal) : netProfit;
+            return (
+              <Card className={`border-2 ${displayProfit >= 0 ? 'border-emerald-200 bg-emerald-50/50' : 'border-destructive/20 bg-destructive/5'}`}>
+                <CardContent className="p-4 sm:p-6">
+                  <div className="flex items-center gap-1.5 mb-1">
+                    <DollarSign size={14} className={`shrink-0 ${displayProfit >= 0 ? 'text-emerald-600' : 'text-destructive'}`} />
+                    <p className="text-muted-foreground font-medium text-xs sm:text-sm">{isFilterActive ? "Period Net Profit" : "Monthly Net Profit"}</p>
+                  </div>
+                  <h2 className={`text-xl sm:text-3xl font-bold ${displayProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>৳{displayProfit.toFixed(2)}</h2>
+                </CardContent>
+              </Card>
+            );
+          })()}
+
+          {/* All-Time Net Profit */}
           <Card>
             <CardContent className="p-4 sm:p-6">
               <div className="flex items-center gap-1.5 mb-1">
@@ -838,6 +1052,50 @@ export default function Finance() {
               </div>
               <h2 className={`text-xl sm:text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>৳{totalNetProfit.toFixed(2)}</h2>
               <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">Rev: ৳{data?.totalRevenue?.toFixed(2) || "0.00"} − Exp: ৳{data?.totalExpenses?.toFixed(2) || "0.00"}</p>
+            </CardContent>
+          </Card>
+
+          {/* All-Time Gross Revenue (historical + current) */}
+          <Card
+            className="col-span-2 lg:col-span-2"
+            style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.12) 0%, rgba(5,150,105,0.07) 100%)", border: "1px solid rgba(16,185,129,0.25)" }}
+          >
+            <CardContent className="p-4 sm:p-5 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(16,185,129,0.18)", border: "1px solid rgba(16,185,129,0.3)" }}>
+                <TrendingUp size={20} className="text-emerald-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-emerald-400/80">All-Time Gross Revenue</p>
+                <h2 className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums">৳{allTimeGrossRevenue.toFixed(2)}</h2>
+                <p className="text-[10px] text-emerald-400/50 mt-0.5">Historical + current · {allRecords.length} total records</p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Year-over-Year comparison */}
+          <Card
+            className="col-span-2 lg:col-span-2"
+            style={{ background: "linear-gradient(135deg, rgba(245,158,11,0.1) 0%, rgba(234,179,8,0.06) 100%)", border: "1px solid rgba(245,158,11,0.2)" }}
+          >
+            <CardContent className="p-4 sm:p-5 flex items-center gap-4">
+              <div className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(245,158,11,0.15)", border: "1px solid rgba(245,158,11,0.25)" }}>
+                <ArrowUpRight size={20} className={yoyGrowthPct !== null && yoyGrowthPct >= 0 ? "text-amber-400" : "text-rose-400"} />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-xs font-medium text-amber-400/80">Year-over-Year · {MONTH_NAMES[yoyMonth - 1]}</p>
+                <div className="flex items-baseline gap-2 flex-wrap">
+                  <h2 className="text-2xl sm:text-3xl font-black text-amber-300 tabular-nums">৳{yoyCurrentRevenue.toFixed(0)}</h2>
+                  {yoyGrowthPct !== null ? (
+                    <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${yoyGrowthPct >= 0 ? "text-emerald-300" : "text-rose-300"}`}
+                      style={{ background: yoyGrowthPct >= 0 ? "rgba(16,185,129,0.15)" : "rgba(239,68,68,0.12)" }}>
+                      {yoyGrowthPct >= 0 ? "+" : ""}{yoyGrowthPct.toFixed(1)}% YoY
+                    </span>
+                  ) : (
+                    <span className="text-xs text-amber-400/50">No {yoyYear - 1} data</span>
+                  )}
+                </div>
+                <p className="text-[10px] text-amber-400/50 mt-0.5">{MONTH_NAMES[yoyMonth - 1]} {yoyYear} vs {MONTH_NAMES[yoyMonth - 1]} {yoyYear - 1} (৳{yoyPrevRevenue.toFixed(0)})</p>
+              </div>
             </CardContent>
           </Card>
           <Card
@@ -1227,19 +1485,51 @@ export default function Finance() {
         {activeTab === "overview" && (
         <>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* 24-Month Revenue Growth Line Chart */}
+          <Card className="lg:col-span-2">
+            <CardHeader className="border-b border-border bg-muted/20 pb-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="text-base">Revenue Growth — Last 24 Months</CardTitle>
+                <span className="text-xs text-muted-foreground">Historical + current records</span>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-6 pb-2 px-2">
+              {lineChartData.some(d => d.revenue > 0) ? (
+                <ResponsiveContainer width="100%" height={260}>
+                  <AreaChart data={lineChartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
+                    <defs>
+                      <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} interval={2} />
+                    <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v: number) => `৳${v >= 1000 ? `${(v/1000).toFixed(1)}k` : v}`} />
+                    <RechartsTooltip content={<BDTTooltip />} />
+                    <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2.5} fill="url(#revenueGrad)" dot={false} activeDot={{ r: 5, fill: "#6366f1" }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              ) : (
+                <div className="h-[260px] flex items-center justify-center text-muted-foreground text-sm">No data yet — import history to see the growth curve</div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Last 6 Months Bar Chart */}
           <Card>
             <CardHeader className="border-b border-border bg-muted/20 pb-4">
-              <CardTitle className="text-base">Revenue Overview (Last 6 Months)</CardTitle>
+              <CardTitle className="text-base">Last 6 Months Breakdown</CardTitle>
             </CardHeader>
             <CardContent className="pt-6 pb-2 px-2">
               {monthlyRevenueChart.length > 0 ? (
                 <ResponsiveContainer width="100%" height={260}>
                   <BarChart data={monthlyRevenueChart} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
-                    <XAxis dataKey="month" tick={{ fontSize: 12 }} />
-                    <YAxis tick={{ fontSize: 12 }} tickFormatter={(v: number) => `৳${v}`} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#94a3b8" }} />
+                    <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} tickFormatter={(v: number) => `৳${v}`} />
                     <RechartsTooltip content={<BDTTooltip />} />
-                    <Bar dataKey="revenue" fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" fill="#6366f1" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
@@ -1248,16 +1538,17 @@ export default function Finance() {
             </CardContent>
           </Card>
 
+          {/* All-Time Product Performance Pie */}
           <Card>
             <CardHeader className="border-b border-border bg-muted/20 pb-4">
-              <CardTitle className="text-base">Revenue by Product</CardTitle>
+              <CardTitle className="text-base">Product Performance — All Time</CardTitle>
             </CardHeader>
             <CardContent className="pt-6 pb-2 px-2">
-              {productRevenueChart.length > 0 ? (
+              {allTimeProductRevenue.length > 0 ? (
                 <ResponsiveContainer width="100%" height={260}>
                   <PieChart>
                     <Pie
-                      data={productRevenueChart}
+                      data={allTimeProductRevenue}
                       dataKey="revenue"
                       nameKey="product"
                       cx="50%"
@@ -1266,7 +1557,7 @@ export default function Finance() {
                       label={({ product, percent }: any) => `${product} ${(percent * 100).toFixed(0)}%`}
                       labelLine={false}
                     >
-                      {productRevenueChart.map((entry: any, index: number) => (
+                      {allTimeProductRevenue.map((entry: any, index: number) => (
                         <Cell key={`cell-${index}`} fill={entry.fill} />
                       ))}
                     </Pie>
@@ -1931,6 +2222,138 @@ export default function Finance() {
           </div>
         </div>
       )}
+
+      {/* CSV Import History Dialog */}
+      <Dialog open={isImportOpen} onOpenChange={(v) => { setIsImportOpen(v); if (!v) { setImportCsvText(""); setImportParsed([]); setImportErrors([]); } }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" style={{ background: "#0f1629", border: "1px solid rgba(99,102,241,0.25)" }}>
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ArrowUpRight size={18} className="text-indigo-400" />
+              Import Historical Records
+            </DialogTitle>
+            <DialogDescription className="text-slate-400">
+              Paste or upload a CSV file. Rows are stored as historical data and included in All-Time analytics. Max 5,000 rows per import.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4 mt-2">
+            {/* Format hint */}
+            <div className="rounded-xl p-3 text-xs font-mono" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
+              <p className="text-indigo-300 font-semibold mb-1 not-italic font-sans">Expected CSV format:</p>
+              <p className="text-slate-400">date, customerName, amount, product</p>
+              <p className="text-slate-500 mt-1">2024-03-15, John Doe, 450, Netflix</p>
+              <p className="text-slate-500 mt-0.5 font-sans text-[10px]">Column aliases also accepted: customer / name, price / revenue, productName / service</p>
+            </div>
+
+            {/* File upload */}
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Upload CSV file</label>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = (ev) => {
+                    const text = ev.target?.result as string || "";
+                    setImportCsvText(text);
+                    const { rows, errors } = parseImportCSV(text);
+                    setImportParsed(rows);
+                    setImportErrors(errors);
+                  };
+                  reader.readAsText(file);
+                }}
+                className="block w-full text-sm text-slate-400 file:mr-3 file:px-3 file:py-1.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-500/20 file:text-indigo-300 hover:file:bg-indigo-500/30 cursor-pointer"
+              />
+            </div>
+
+            {/* Or paste textarea */}
+            <div>
+              <label className="block text-xs font-medium text-slate-400 mb-1.5">Or paste CSV text directly</label>
+              <Textarea
+                rows={8}
+                placeholder={"date,customerName,amount,product\n2024-01-10,Alice,450,Netflix\n2024-01-12,Bob,500,Spotify"}
+                value={importCsvText}
+                onChange={(e) => {
+                  setImportCsvText(e.target.value);
+                  const { rows, errors } = parseImportCSV(e.target.value);
+                  setImportParsed(rows);
+                  setImportErrors(errors);
+                }}
+                className="font-mono text-xs resize-none"
+                style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.1)" }}
+              />
+            </div>
+
+            {/* Parse results */}
+            {importCsvText.trim().length > 0 && (
+              <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
+                <div className="flex items-center gap-3 flex-wrap">
+                  <span className="flex items-center gap-1.5 text-xs font-semibold text-emerald-300">
+                    <div className="w-2 h-2 rounded-full bg-emerald-400" />{importParsed.length} rows ready to import
+                  </span>
+                  {importErrors.length > 0 && (
+                    <span className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
+                      <div className="w-2 h-2 rounded-full bg-rose-400" />{importErrors.length} rows with errors (will be skipped)
+                    </span>
+                  )}
+                </div>
+                {importErrors.length > 0 && (
+                  <ul className="space-y-0.5 max-h-24 overflow-y-auto">
+                    {importErrors.map((err, i) => (
+                      <li key={i} className="text-[10px] text-rose-400/70">{err}</li>
+                    ))}
+                  </ul>
+                )}
+                {importParsed.length > 0 && (
+                  <div className="overflow-x-auto mt-1">
+                    <table className="text-[10px] text-slate-400 w-full">
+                      <thead>
+                        <tr className="text-slate-500 border-b border-white/5">
+                          <th className="text-left pb-1 pr-3">Date</th>
+                          <th className="text-left pb-1 pr-3">Customer</th>
+                          <th className="text-right pb-1 pr-3">Amount</th>
+                          <th className="text-left pb-1">Product</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {importParsed.slice(0, 5).map((row, i) => (
+                          <tr key={i} className="border-b border-white/5">
+                            <td className="py-1 pr-3">{row.date}</td>
+                            <td className="py-1 pr-3">{row.customerName}</td>
+                            <td className="py-1 pr-3 text-right text-emerald-400">৳{parseFloat(row.amount).toFixed(2)}</td>
+                            <td className="py-1">{row.product}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {importParsed.length > 5 && (
+                      <p className="text-[10px] text-slate-500 mt-1">…and {importParsed.length - 5} more rows</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          <DialogFooter className="gap-2 mt-4">
+            <Button variant="outline" onClick={() => { setIsImportOpen(false); setImportCsvText(""); setImportParsed([]); setImportErrors([]); }}>
+              Cancel
+            </Button>
+            <Button
+              disabled={importParsed.length === 0 || importLoading}
+              onClick={handleImportCSV}
+              style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+            >
+              {importLoading
+                ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2" />Importing…</>
+                : `Import ${importParsed.length} Record${importParsed.length !== 1 ? "s" : ""}`
+              }
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <FinanceCalculator />
     </Layout>

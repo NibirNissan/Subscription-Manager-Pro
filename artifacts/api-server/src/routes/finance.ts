@@ -53,12 +53,31 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     revenueByMonth[mk] = 0;
   }
 
+  // Build 24-month chart window
+  const last24Months: string[] = [];
+  for (let i = 23; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    last24Months.push(getMonthKey(d));
+  }
+  const revenueByMonth24: Record<string, number> = {};
+  for (const mk of last24Months) revenueByMonth24[mk] = 0;
+
+  // Yearly breakdown for YoY cards
+  const revenueByYear: Record<string, number> = {};
+
+  let allTimeGrossRevenue = 0;
+
   const formatted = records.map((r: any) => {
+    allTimeGrossRevenue += r.price;
     totalRevenue += r.price;
     if (new Date(r.date) >= startOfMonth) monthlyRevenue += r.price;
 
     const mk = getMonthKey(new Date(r.date));
     if (mk in revenueByMonth) revenueByMonth[mk] += r.price;
+    if (mk in revenueByMonth24) revenueByMonth24[mk] += r.price;
+
+    const yr = String(new Date(r.date).getFullYear());
+    revenueByYear[yr] = (revenueByYear[yr] || 0) + r.price;
 
     const product = r.product || "Netflix";
     revenueByProduct[product] = (revenueByProduct[product] || 0) + r.price;
@@ -75,6 +94,7 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
       product,
       price: r.price,
       type: r.type,
+      isHistorical: (r as any).isHistorical ?? false,
     };
   });
 
@@ -102,6 +122,15 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     month: getMonthLabel(mk),
     revenue: revenueByMonth[mk],
   }));
+
+  const monthlyRevenueAllTimeChart = last24Months.map((mk) => ({
+    month: getMonthLabel(mk),
+    revenue: revenueByMonth24[mk],
+  }));
+
+  const yearlyRevenueBreakdown = Object.entries(revenueByYear)
+    .map(([year, revenue]) => ({ year, revenue: parseFloat(revenue.toFixed(2)) }))
+    .sort((a, b) => Number(a.year) - Number(b.year));
 
   const productRevenueChart = Object.entries(revenueByProduct)
     .map(([product, revenue]) => ({ product, revenue }))
@@ -146,17 +175,72 @@ router.get("/finance", requireAuth, requireAdmin, async (req, res): Promise<void
     expenses: formattedExpenses,
     monthlyRevenue,
     totalRevenue,
+    allTimeGrossRevenue: parseFloat(allTimeGrossRevenue.toFixed(2)),
     monthlyExpenses,
     totalExpenses,
     monthlyNetProfit: monthlyRevenue - monthlyExpenses,
     totalNetProfit: totalRevenue - totalExpenses,
     monthlyRevenueChart,
+    monthlyRevenueAllTimeChart,
+    yearlyRevenueBreakdown,
     productRevenueChart,
     monthlyRevenueByProduct,
     monthlyExpensesByCategory,
     partnerPayoutsThisMonth,
     allTimePartnerBalance,
   });
+});
+
+// Bulk import historical finance records from CSV (parsed client-side → sent as JSON)
+router.post("/finance/import-history", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+
+  const { records: incoming } = req.body;
+  if (!Array.isArray(incoming) || incoming.length === 0) {
+    res.status(400).json({ error: "No records provided" });
+    return;
+  }
+  if (incoming.length > 5000) {
+    res.status(400).json({ error: "Max 5,000 records per import" });
+    return;
+  }
+
+  const toInsert: any[] = [];
+  const errors: string[] = [];
+
+  for (let i = 0; i < incoming.length; i++) {
+    const row = incoming[i];
+    const rowNum = i + 1;
+    const date = row.date ? new Date(row.date) : null;
+    if (!date || isNaN(date.getTime())) { errors.push(`Row ${rowNum}: invalid date "${row.date}"`); continue; }
+
+    const price = parseFloat(row.amount ?? row.price ?? "");
+    if (isNaN(price) || price < 0) { errors.push(`Row ${rowNum}: invalid amount "${row.amount ?? row.price}"`); continue; }
+
+    const customerName = String(row.customerName || row.customer || row.name || "").trim();
+    if (!customerName) { errors.push(`Row ${rowNum}: customerName is required`); continue; }
+
+    toInsert.push({
+      date,
+      customerName,
+      gmail: String(row.gmail || "").trim(),
+      profileName: String(row.profileName || row.profile || "").trim(),
+      product: String(row.product || "Netflix").trim(),
+      price,
+      type: String(row.type || "historical").trim(),
+      isHistorical: true,
+      isDeleted: false,
+    });
+  }
+
+  if (toInsert.length === 0) {
+    res.status(400).json({ error: "No valid records to import", errors });
+    return;
+  }
+
+  await FinanceRecord.insertMany(toInsert);
+  res.status(201).json({ imported: toInsert.length, skipped: incoming.length - toInsert.length, errors });
 });
 
 router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, res): Promise<void> => {
