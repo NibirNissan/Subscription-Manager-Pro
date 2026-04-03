@@ -2,6 +2,7 @@ import { useGetCustomers, getGetCustomersQueryKey, useDeleteCustomer } from "@wo
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { getAuthToken } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { useLocation } from "wouter";
 import { useEffect, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -59,7 +60,8 @@ export default function Customers() {
   const [expiryMonths, setExpiryMonths] = useState("1");
   const [bulkLoading, setBulkLoading] = useState(false);
 
-  const hasCustomersAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("customers"));
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const hasCustomersAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("customers")));
 
   useEffect(() => {
     if (!isAuthLoading && user && !hasCustomersAccess) setLocation("/");
@@ -89,7 +91,9 @@ export default function Customers() {
   const handleDelete = async (id: string) => {
     if (!window.confirm("Delete this customer from the master list?")) return;
     try {
+      const customerName = (customers || []).find((c: any) => c.id === id)?.name || "";
       await deleteMutation.mutateAsync({ id });
+      logActivity("Deleted Customer", customerName);
       toast({ title: "Customer deleted" });
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
     } catch (error: any) {
@@ -312,9 +316,11 @@ export default function Customers() {
                               }}>
                                 <MessageCircle size={14} />
                               </Button>
-                              <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
-                                <Trash2 size={14} />
-                              </Button>
+                              {!isViewOnly && (
+                                <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
+                                  <Trash2 size={14} />
+                                </Button>
+                              )}
                             </div>
                           </TableCell>
                         </TableRow>
@@ -332,7 +338,7 @@ export default function Customers() {
         count={selection.count}
         onClear={selection.clear}
         actions={[
-          {
+          ...(!isViewOnly ? [{
             label: "Bulk Delete",
             icon: <Trash2 size={14} />,
             className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
@@ -343,7 +349,7 @@ export default function Customers() {
               confirmLabel: `Delete ${selection.count}`,
               confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
             },
-          },
+          }] : []),
           {
             label: "Update Expiry",
             icon: <CalendarDays size={14} />,

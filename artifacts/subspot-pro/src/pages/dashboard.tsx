@@ -53,6 +53,7 @@ function exportCSV(records: any[], filename: string) {
 
 export default function Dashboard() {
   const { user } = useAuth();
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const isTrial = (user as any)?.planStatus === "trial" && !(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
@@ -520,17 +521,19 @@ export default function Dashboard() {
                 <Upload size={16} /> Import CSV
               </Button>
             )}
-            <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-              <DialogTrigger asChild>
-                <Button className="gap-2 shadow-md w-full sm:w-auto">
-                  <Plus size={16} /> Add Customer
-                </Button>
-              </DialogTrigger>
-              <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-                <DialogHeader><DialogTitle>Add New Customer</DialogTitle></DialogHeader>
-                <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
-              </DialogContent>
-            </Dialog>
+            {!isViewOnly && (
+              <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
+                <DialogTrigger asChild>
+                  <Button className="gap-2 shadow-md w-full sm:w-auto">
+                    <Plus size={16} /> Add Customer
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+                  <DialogHeader><DialogTitle>Add New Customer</DialogTitle></DialogHeader>
+                  <AddSubscriptionForm onSuccess={() => setIsAddOpen(false)} />
+                </DialogContent>
+              </Dialog>
+            )}
           </div>
         </div>
 

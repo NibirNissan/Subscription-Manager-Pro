@@ -14,6 +14,7 @@ import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import { BulkActionBar } from "@/components/bulk-action-bar";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthToken } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { useLocation } from "wouter";
 
 interface Product {
@@ -76,7 +77,8 @@ export default function ShopManager() {
 
   const [form, setForm] = useState({ productName: "", description: "", price: "", category: "General" });
 
-  const hasShopAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("shop"));
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const hasShopAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("shop")));
 
   useEffect(() => {
     if (user && !hasShopAccess) setLocation("/");
@@ -133,6 +135,7 @@ export default function ShopManager() {
         : await fetch(`${base}/api/products`, { method: "POST", headers: authHeaders(), body });
 
       if (!res.ok) throw new Error();
+      logActivity(editingItem ? "Edited Shop Product" : "Added Shop Product", form.productName.trim());
       toast({ title: editingItem ? "Product updated" : "Product added" });
       setDialogOpen(false);
       fetchProducts();
@@ -149,6 +152,7 @@ export default function ShopManager() {
     try {
       const res = await fetch(`${getApiBase()}/api/products/${id}`, { method: "DELETE", headers: authHeaders() });
       if (!res.ok) throw new Error();
+      logActivity("Deleted Shop Product", products.find((p) => p.id === id)?.productName || "");
       toast({ title: "Product deleted" });
       setProducts((prev) => prev.filter((p) => p.id !== id));
     } catch {
@@ -192,9 +196,11 @@ export default function ShopManager() {
             </h1>
             <p className="text-slate-400 text-sm mt-0.5">Products shown to customers on their portal as "Available Offers"</p>
           </div>
-          <Button onClick={openAdd} className="gap-2 shrink-0">
-            <Plus size={16} /> Add Product
-          </Button>
+          {!isViewOnly && (
+            <Button onClick={openAdd} className="gap-2 shrink-0">
+              <Plus size={16} /> Add Product
+            </Button>
+          )}
         </div>
 
         {/* Stats bar */}
@@ -277,23 +283,25 @@ export default function ShopManager() {
                           <p className="text-slate-500 text-xs leading-relaxed line-clamp-2 mb-3">{item.description}</p>
                         )}
 
-                        <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity pt-1">
-                          <Button
-                            variant="outline" size="sm"
-                            className="gap-1.5 flex-1 border-slate-700 text-slate-300 hover:text-white hover:border-indigo-500/50 text-xs"
-                            onClick={() => openEdit(item)}
-                          >
-                            <Pencil size={12} /> Edit
-                          </Button>
-                          <Button
-                            variant="outline" size="sm"
-                            className="gap-1.5 flex-1 border-slate-700 text-slate-400 hover:text-red-400 hover:border-red-500/40 text-xs"
-                            onClick={() => handleDelete(item.id)}
-                            disabled={deleting === item.id}
-                          >
-                            {deleting === item.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Delete
-                          </Button>
-                        </div>
+                        {!isViewOnly && (
+                          <div className="flex gap-2 opacity-0 group-hover:opacity-100 transition-opacity pt-1">
+                            <Button
+                              variant="outline" size="sm"
+                              className="gap-1.5 flex-1 border-slate-700 text-slate-300 hover:text-white hover:border-indigo-500/50 text-xs"
+                              onClick={() => openEdit(item)}
+                            >
+                              <Pencil size={12} /> Edit
+                            </Button>
+                            <Button
+                              variant="outline" size="sm"
+                              className="gap-1.5 flex-1 border-slate-700 text-slate-400 hover:text-red-400 hover:border-red-500/40 text-xs"
+                              onClick={() => handleDelete(item.id)}
+                              disabled={deleting === item.id}
+                            >
+                              {deleting === item.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} />} Delete
+                            </Button>
+                          </div>
+                        )}
                       </CardContent>
                     </Card>
                   ); })}

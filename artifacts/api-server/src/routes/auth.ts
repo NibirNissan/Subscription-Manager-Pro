@@ -3,6 +3,7 @@ import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
+import { ActivityLog } from "../models/ActivityLog";
 import { createToken, deleteToken, getSessionFromToken } from "../lib/tokens";
 import { getTenantConnection } from "../lib/tenantDb";
 import { sendOtpEmail } from "../lib/mailer";
@@ -46,6 +47,21 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   const employee = await Employee.findOne({ username });
   if (employee && (employee as any).password === password) {
     const token = await createToken(employee._id.toString(), "employee");
+
+    const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || (req as any).socket?.remoteAddress || "";
+    const ua = req.headers["user-agent"] || "";
+    const device = /mobile|android|iphone|ipad|tablet/i.test(ua) ? "Mobile" : "Desktop";
+    ActivityLog.create({
+      sellerId: (employee as any).sellerId,
+      employeeId: employee._id.toString(),
+      employeeName: (employee as any).displayName || (employee as any).username,
+      role: "employee",
+      action: "Login",
+      details: `${device} • ${ip || "Unknown IP"}`,
+      ip,
+      device,
+    }).catch(() => {});
+
     res.json({
       user: {
         id: employee._id,
@@ -57,6 +73,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
         phone: "",
         isSuperAdmin: false,
         permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],
+        isViewOnly: (employee as any).isViewOnly || false,
       },
       token,
       message: "Login successful",
@@ -276,6 +293,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       phone: "",
       isSuperAdmin: false,
       permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],
+      isViewOnly: (employee as any).isViewOnly || false,
     });
   }
 });

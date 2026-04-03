@@ -57,6 +57,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
       displayName: (employee as any).displayName,
       sellerId: (employee as any).sellerId.toString(),
       permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],
+      isViewOnly: (employee as any).isViewOnly || false,
     };
     (req as any).tenantDb = tenantDb;
   }
@@ -78,6 +79,7 @@ export function requirePermission(permission: string) {
     const user = (req as any).currentUser;
     if (!user) { res.status(401).json({ error: "Not authenticated" }); return; }
     if (user.role === "admin") { next(); return; }
+    if (user.role === "employee" && user.isViewOnly) { next(); return; }
     if (user.role === "employee" && Array.isArray(user.permissions) && user.permissions.includes(permission)) { next(); return; }
     res.status(403).json({ error: "You don't have permission to access this feature.", permission });
   };

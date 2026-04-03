@@ -589,7 +589,8 @@ export default function Finance() {
     } finally { setReportLoading(false); }
   };
 
-  const hasFinanceAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("finance"));
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const hasFinanceAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("finance")));
 
   useEffect(() => {
     if (!isAuthLoading && user && user.role !== "admin" && !hasFinanceAccess) setLocation("/");
@@ -896,9 +897,11 @@ export default function Finance() {
               </Button>
             )}
             <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
-              <DialogTrigger asChild>
-                <Button variant="outline" className="gap-2 flex-1 sm:flex-none"><Plus size={16} /> Add Expense</Button>
-              </DialogTrigger>
+              {!isViewOnly && (
+                <DialogTrigger asChild>
+                  <Button variant="outline" className="gap-2 flex-1 sm:flex-none"><Plus size={16} /> Add Expense</Button>
+                </DialogTrigger>
+              )}
               <DialogContent className="max-w-sm">
                 <DialogHeader><DialogTitle>Add Expense</DialogTitle></DialogHeader>
                 <div className="space-y-4">
@@ -1690,9 +1693,11 @@ export default function Finance() {
                       </TableCell>
                       <TableCell className="text-right font-bold text-foreground whitespace-nowrap">৳{record.price.toFixed(2)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
-                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0" onClick={() => handleDeleteRecord(record.id)}>
-                          <Trash2 size={14} />
-                        </Button>
+                        {!isViewOnly && (
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0" onClick={() => handleDeleteRecord(record.id)}>
+                            <Trash2 size={14} />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                     );
@@ -1722,7 +1727,7 @@ export default function Finance() {
           count={financeSelection.count}
           onClear={financeSelection.clear}
           actions={[
-            {
+            ...(!isViewOnly ? [{
               label: "Bulk Delete",
               icon: <Trash2 size={14} />,
               className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
@@ -1733,7 +1738,7 @@ export default function Finance() {
                 confirmLabel: `Delete ${financeSelection.count}`,
                 confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
               },
-            },
+            }] : []),
           ]}
         />
 
@@ -1762,9 +1767,11 @@ export default function Finance() {
                       <TableCell className="hidden sm:table-cell"><Badge variant="outline" className="capitalize">{expense.category.replace(/_/g, ' ')}</Badge></TableCell>
                       <TableCell className="text-right font-bold text-destructive whitespace-nowrap">−৳{expense.amount.toFixed(2)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
-                        <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
-                          <Trash2 size={14} />
-                        </Button>
+                        {!isViewOnly && (
+                          <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
+                            <Trash2 size={14} />
+                          </Button>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

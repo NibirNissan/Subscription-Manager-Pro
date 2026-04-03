@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Plus, Pencil, Trash2, Tag, Loader2, ShieldOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { getAuthToken } from "@/lib/auth";
+import { logActivity } from "@/lib/activity";
 import { useLocation } from "wouter";
 
 interface PriceItem {
@@ -46,7 +47,8 @@ export default function ManagePricing() {
 
   const [form, setForm] = useState({ productName: "", price: "", details: "" });
 
-  const hasPricingAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("pricing"));
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const hasPricingAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("pricing")));
 
   useEffect(() => {
     if (user && !hasPricingAccess) setLocation("/");
@@ -98,6 +100,7 @@ export default function ManagePricing() {
         : await fetch(`${base}/api/pricelist`, { method: "POST", headers: authHeaders(), body });
 
       if (!res.ok) throw new Error();
+      logActivity(editingItem ? "Edited Price Item" : "Added Price Item", form.productName.trim());
       toast({ title: editingItem ? "Updated successfully" : "Added successfully" });
       setDialogOpen(false);
       fetchItems();
@@ -113,6 +116,7 @@ export default function ManagePricing() {
     try {
       const res = await fetch(`${getApiBase()}/api/pricelist/${id}`, { method: "DELETE", headers: authHeaders() });
       if (!res.ok) throw new Error();
+      logActivity("Deleted Price Item", items.find((i) => i.id === id)?.productName || "");
       toast({ title: "Deleted successfully" });
       setItems((prev) => prev.filter((i) => i.id !== id));
     } catch {
@@ -146,9 +150,11 @@ export default function ManagePricing() {
             <h1 className="text-xl sm:text-2xl font-bold text-white">Manage Pricing</h1>
             <p className="text-slate-400 text-sm mt-0.5">Add, edit or remove products shown on the public status page</p>
           </div>
-          <Button onClick={openAdd} className="gap-2 shrink-0">
-            <Plus size={16} /> Add Product
-          </Button>
+          {!isViewOnly && (
+            <Button onClick={openAdd} className="gap-2 shrink-0">
+              <Plus size={16} /> Add Product
+            </Button>
+          )}
         </div>
 
         {loading ? (
@@ -181,20 +187,22 @@ export default function ManagePricing() {
                       ৳{item.price}
                     </Badge>
                   </div>
-                  <div className="flex gap-2 mt-4 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <Button variant="outline" size="sm" className="gap-1.5 flex-1 border-slate-700 text-slate-300 hover:text-white hover:border-indigo-500/50" onClick={() => openEdit(item)}>
-                      <Pencil size={13} /> Edit
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="gap-1.5 flex-1 border-slate-700 text-slate-400 hover:text-red-400 hover:border-red-500/40"
-                      onClick={() => handleDelete(item.id)}
-                      disabled={deleting === item.id}
-                    >
-                      {deleting === item.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Delete
-                    </Button>
-                  </div>
+                  {!isViewOnly && (
+                    <div className="flex gap-2 mt-4 opacity-0 group-hover:opacity-100 transition-opacity">
+                      <Button variant="outline" size="sm" className="gap-1.5 flex-1 border-slate-700 text-slate-300 hover:text-white hover:border-indigo-500/50" onClick={() => openEdit(item)}>
+                        <Pencil size={13} /> Edit
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5 flex-1 border-slate-700 text-slate-400 hover:text-red-400 hover:border-red-500/40"
+                        onClick={() => handleDelete(item.id)}
+                        disabled={deleting === item.id}
+                      >
+                        {deleting === item.id ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />} Delete
+                      </Button>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             ))}

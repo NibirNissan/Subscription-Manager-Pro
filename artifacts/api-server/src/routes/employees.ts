@@ -15,6 +15,7 @@ router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<vo
       username: e.username,
       displayName: e.displayName,
       permissions: Array.isArray(e.permissions) ? e.permissions : [],
+      isViewOnly: e.isViewOnly || false,
       createdAt: e.createdAt.toISOString(),
     }))
   );
@@ -22,7 +23,7 @@ router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<vo
 
 router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.id;
-  const { username, password, displayName, permissions } = req.body;
+  const { username, password, displayName, permissions, isViewOnly } = req.body;
 
   if (!username || !password || !displayName) {
     res.status(400).json({ error: "username, password, and displayName are required" });
@@ -39,12 +40,20 @@ router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<v
     ? permissions.filter((p: string) => VALID_PERMISSIONS.includes(p))
     : [];
 
-  const employee = await Employee.create({ username, password, displayName, sellerId, permissions: sanitizedPerms });
+  const employee = await Employee.create({
+    username,
+    password,
+    displayName,
+    sellerId,
+    permissions: sanitizedPerms,
+    isViewOnly: Boolean(isViewOnly),
+  });
   res.status(201).json({
     id: employee._id,
     username: (employee as any).username,
     displayName: (employee as any).displayName,
     permissions: (employee as any).permissions || [],
+    isViewOnly: (employee as any).isViewOnly || false,
     createdAt: (employee as any).createdAt.toISOString(),
   });
 });
@@ -52,7 +61,7 @@ router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<v
 router.patch("/employees/:id/permissions", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.id;
   const { id } = req.params;
-  const { permissions } = req.body;
+  const { permissions, isViewOnly } = req.body;
 
   if (!Array.isArray(permissions)) {
     res.status(400).json({ error: "permissions must be an array" });
@@ -66,13 +75,17 @@ router.patch("/employees/:id/permissions", requireAuth, requireAdmin, async (req
   }
 
   const sanitized = permissions.filter((p: string) => VALID_PERMISSIONS.includes(p));
-  const updated = await Employee.findByIdAndUpdate(id, { $set: { permissions: sanitized } }, { new: true });
+  const updateFields: any = { permissions: sanitized };
+  if (typeof isViewOnly === "boolean") updateFields.isViewOnly = isViewOnly;
+
+  const updated = await Employee.findByIdAndUpdate(id, { $set: updateFields }, { new: true });
 
   res.json({
     id: (updated as any)._id,
     username: (updated as any).username,
     displayName: (updated as any).displayName,
     permissions: (updated as any).permissions || [],
+    isViewOnly: (updated as any).isViewOnly || false,
     createdAt: (updated as any).createdAt.toISOString(),
   });
 });

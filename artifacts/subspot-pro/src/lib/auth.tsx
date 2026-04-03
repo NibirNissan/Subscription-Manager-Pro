@@ -19,6 +19,7 @@ interface User {
   paymentStatus: "none" | "pending" | "denied";
   paymentDenialReason: string;
   permissions: string[];
+  isViewOnly?: boolean;
 }
 
 interface AuthContextType {

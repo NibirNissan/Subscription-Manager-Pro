@@ -29,7 +29,8 @@ export default function BrandingSettings() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const hasSettingsAccess = user?.role === "admin" || (user?.role === "employee" && (user?.permissions || []).includes("settings"));
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const hasSettingsAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("settings")));
 
   useEffect(() => {
     if (user && !hasSettingsAccess) setLocation("/");

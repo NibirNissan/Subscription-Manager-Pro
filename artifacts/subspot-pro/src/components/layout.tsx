@@ -84,6 +84,7 @@ export function Layout({ children }: LayoutProps) {
   const planNearExpiry = planStatus === "active" && daysLeft <= 7;
 
   const empPerms: string[] = (user?.permissions as string[]) || [];
+  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
 
   const navItems = [
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false, permission: null },
@@ -146,7 +147,7 @@ export function Layout({ children }: LayoutProps) {
 
         <div className="flex-1 px-3 py-4 flex flex-col gap-0.5 overflow-y-auto">
           {navItems
-            .filter((item) => item.roles.includes(user.role) || (user.role === "employee" && item.permission && empPerms.includes(item.permission)))
+            .filter((item) => item.roles.includes(user.role) || (user.role === "employee" && (isViewOnly || (item.permission && empPerms.includes(item.permission)))))
             .map((item) => {
               const isActive = location === item.href;
               const Icon = item.icon;
