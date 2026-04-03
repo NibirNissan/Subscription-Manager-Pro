@@ -33,6 +33,7 @@ const formSchema = z.object({
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().optional(),
+  customerEmail: z.string().email("Invalid email").or(z.literal("")).optional(),
   startDate: z.string().optional(),
   price: z.coerce.number().min(0, "Price must be a positive number"),
   durationMonths: z.coerce.number().min(1).max(12),
@@ -68,6 +69,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       pin: "",
       customerName: "",
       whatsappNumber: "",
+      customerEmail: "",
       startDate: format(new Date(), "yyyy-MM-dd"),
       price: 0,
       durationMonths: 1,
@@ -125,6 +127,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           pin: data.pin || "",
           customerName: data.customerName,
           whatsappNumber: data.whatsappNumber || "",
+          customerEmail: data.customerEmail || "",
           startDate: data.startDate || new Date().toISOString().split("T")[0],
           price: data.price,
           durationMonths: data.durationMonths,
@@ -207,6 +210,23 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             )}
           />
         )}
+
+        {/* Customer Email (optional) */}
+        <FormField
+          control={form.control}
+          name="customerEmail"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="flex items-center gap-1.5">
+                Customer Email <span className="text-slate-500 text-xs font-normal">(optional — for automated invoices)</span>
+              </FormLabel>
+              <FormControl>
+                <Input type="email" placeholder="customer@example.com" {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
 
         {/* Shared Account fields */}
         {isShared && showEmail && (

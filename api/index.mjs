@@ -118527,6 +118527,7 @@ var sellerSchema = new import_mongoose.default.Schema({
   planEndsAt: { type: Date, default: null },
   paymentStatus: { type: String, enum: ["none", "pending", "denied"], default: "none" },
   paymentDenialReason: { type: String, default: "" },
+  autoInvoiceEnabled: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -123503,6 +123504,127 @@ function getResend() {
   }
   return new Resend(apiKey);
 }
+async function sendInvoiceEmail(to, data) {
+  const resend = getResend();
+  const { customerName, product, profileName, expiryDate, price, businessName, logoUrl } = data;
+  const subject = `Invoice: Subscription Renewed for ${product}`;
+  const formattedExpiry = new Date(expiryDate).toLocaleDateString("en-US", {
+    weekday: "long",
+    year: "numeric",
+    month: "long",
+    day: "numeric"
+  });
+  const logoHtml = logoUrl ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:48px;max-width:160px;object-fit:contain;display:block;margin:0 auto 12px;" />` : `<div style="display:inline-block;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);border-radius:14px;padding:10px 18px;margin-bottom:16px;"><span style="font-size:20px;font-weight:900;color:#a5b4fc;letter-spacing:-0.5px;">${businessName}</span></div>`;
+  const html = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Subscription Invoice</title>
+    </head>
+    <body style="margin:0;padding:0;background:#080c1a;font-family:'Segoe UI',Arial,sans-serif;">
+      <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;padding:48px 16px;">
+        <tr>
+          <td align="center">
+            <table width="480" cellpadding="0" cellspacing="0" style="background:#0f1629;border-radius:20px;border:1px solid rgba(99,102,241,0.2);overflow:hidden;max-width:480px;width:100%;">
+
+              <!-- Header -->
+              <tr>
+                <td style="background:linear-gradient(135deg,#1e1b4b,#1a1035);padding:36px 40px 28px;text-align:center;border-bottom:1px solid rgba(99,102,241,0.15);">
+                  ${logoHtml}
+                  <p style="margin:0;color:#6366f1;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">Subscription Invoice</p>
+                </td>
+              </tr>
+
+              <!-- Thank You -->
+              <tr>
+                <td style="padding:32px 40px 0;">
+                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
+                    Hi <strong style="color:#e2e8f0;">${customerName}</strong>,
+                  </p>
+                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
+                    Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. Thank you for staying with <strong style="color:#e2e8f0;">${businessName}</strong>!
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Details Card -->
+              <tr>
+                <td style="padding:0 40px 32px;">
+                  <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.2);border-radius:16px;overflow:hidden;">
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Product</p>
+                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${product}</p>
+                      </td>
+                    </tr>
+                    ${profileName ? `
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Profile</p>
+                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${profileName}</p>
+                      </td>
+                    </tr>` : ""}
+                    ${price !== void 0 && price > 0 ? `
+                    <tr>
+                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Amount Paid</p>
+                        <p style="color:#34d399;font-size:18px;font-weight:700;margin:0;">\u09F3${price.toFixed(2)}</p>
+                      </td>
+                    </tr>` : ""}
+                    <tr>
+                      <td style="padding:20px 24px;">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Valid Until</p>
+                        <p style="color:#a5b4fc;font-size:15px;font-weight:600;margin:0;">${formattedExpiry}</p>
+                      </td>
+                    </tr>
+                  </table>
+                </td>
+              </tr>
+
+              <!-- CTA -->
+              <tr>
+                <td style="padding:0 40px 32px;text-align:center;">
+                  <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
+                    Enjoy your <strong style="color:#a5b4fc;">${product}</strong> until <strong style="color:#e2e8f0;">${formattedExpiry}</strong>.<br/>
+                    If you have any questions, just reply to this email.
+                  </p>
+                </td>
+              </tr>
+
+              <!-- Footer -->
+              <tr>
+                <td style="background:#080c1a;border-top:1px solid rgba(255,255,255,0.05);padding:20px 40px;text-align:center;">
+                  <p style="color:#334155;font-size:11px;margin:0;">
+                    &copy; ${(/* @__PURE__ */ new Date()).getFullYear()} ${businessName} &nbsp;&bull;&nbsp; support@thesubspot.com
+                  </p>
+                </td>
+              </tr>
+
+            </table>
+          </td>
+        </tr>
+      </table>
+    </body>
+    </html>
+  `;
+  try {
+    const { data: resData, error } = await resend.emails.send({
+      from: FROM_ADDRESS,
+      to,
+      subject,
+      html
+    });
+    if (error) {
+      console.error("[Resend] Invoice email error:", error);
+      return;
+    }
+    console.log(`[Resend] \u2705 Invoice email sent to ${to} \u2014 ID: ${resData?.id}`);
+  } catch (err) {
+    console.error("[Resend] Invoice email exception:", err);
+  }
+}
 async function sendOtpEmail(to, otp, businessName) {
   const resend = getResend();
   console.log("[Resend] FROM address:", FROM_ADDRESS);
@@ -123840,7 +123962,8 @@ router3.get("/auth/me", async (req, res) => {
       trialEndsAt: s2.trialEndsAt ? s2.trialEndsAt.toISOString() : null,
       planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
       paymentStatus: s2.paymentStatus || "none",
-      paymentDenialReason: s2.paymentDenialReason || ""
+      paymentDenialReason: s2.paymentDenialReason || "",
+      autoInvoiceEnabled: s2.autoInvoiceEnabled || false
     });
   } else {
     const employee = await Employee.findById(session.userId);
@@ -123883,6 +124006,7 @@ var subscriptionSchema2 = new import_mongoose5.default.Schema({
   price: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
   followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  customerEmail: { type: String, default: "" },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
@@ -124095,13 +124219,15 @@ function formatSubscription(sub) {
     isOneTime,
     followUpStatus: sub.followUpStatus || "Pending",
     reminderNote: sub.reminderNote || "",
+    customerEmail: sub.customerEmail || "",
     price: sub.price,
     durationMonths: sub.durationMonths || 1
   };
 }
-async function upsertCustomer(tenantDb, whatsappNumber, customerName, product) {
+async function upsertCustomer(tenantDb, whatsappNumber, customerName, product, customerEmail) {
   const Customer = getCustomerModel(tenantDb);
   const existing = await Customer.findOne({ whatsappNumber });
+  const emailUpdate = customerEmail ? { email: customerEmail } : {};
   if (!existing) {
     await Customer.create({
       name: customerName,
@@ -124110,7 +124236,8 @@ async function upsertCustomer(tenantDb, whatsappNumber, customerName, product) {
       status: "active",
       lastSeen: /* @__PURE__ */ new Date(),
       purchaseCount: 1,
-      lastProduct: product
+      lastProduct: product,
+      ...emailUpdate
     });
   } else {
     await Customer.updateOne(
@@ -124121,7 +124248,8 @@ async function upsertCustomer(tenantDb, whatsappNumber, customerName, product) {
         status: "active",
         lastSeen: /* @__PURE__ */ new Date(),
         purchaseCount: existing.purchaseCount + 1,
-        lastProduct: product
+        lastProduct: product,
+        ...emailUpdate
       }
     );
   }
@@ -124197,7 +124325,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
-  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
   if (!customerName) {
     res.status(400).json({ error: "Customer name is required" });
     return;
@@ -124240,6 +124368,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
       return;
     }
   }
+  const cleanEmail = (customerEmail || "").trim().toLowerCase();
   const sub = await Sub.create({
     product: productName,
     gmail: gmail || "",
@@ -124249,6 +124378,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     pin: pin || "",
     customerName,
     whatsappNumber: whatsappNumber || "",
+    customerEmail: cleanEmail,
     startDate: start,
     expiryDate: expiry,
     durationMonths: months,
@@ -124265,7 +124395,25 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     date: /* @__PURE__ */ new Date()
   });
   if (whatsappNumber) {
-    await upsertCustomer(db, whatsappNumber, customerName, productName);
+    await upsertCustomer(db, whatsappNumber, customerName, productName, cleanEmail || void 0);
+  }
+  if (cleanEmail) {
+    try {
+      const seller = await Seller.findById(sellerId);
+      if (seller && seller.autoInvoiceEnabled) {
+        await sendInvoiceEmail(cleanEmail, {
+          customerName,
+          product: productName,
+          profileName: profileName || "",
+          expiryDate: expiry.toISOString(),
+          price: price || 0,
+          businessName: seller.businessName || "The Subspot Pro",
+          logoUrl: seller.logoUrl || ""
+        });
+      }
+    } catch (err) {
+      console.error("[Invoice] Failed to send welcome invoice:", err);
+    }
   }
   res.status(201).json(formatSubscription(sub));
 });
@@ -124298,7 +124446,7 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
   const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
@@ -124309,6 +124457,7 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
   if (deviceName !== void 0) updateData.deviceName = deviceName;
   if (customerName !== void 0) updateData.customerName = customerName;
   if (whatsappNumber !== void 0) updateData.whatsappNumber = whatsappNumber;
+  if (customerEmail !== void 0) updateData.customerEmail = customerEmail.trim().toLowerCase();
   if (price !== void 0) updateData.price = price;
   if (gmail !== void 0) updateData.gmail = gmail;
   if (product !== void 0) updateData.product = product;
@@ -124440,6 +124589,26 @@ router4.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
     date: /* @__PURE__ */ new Date()
   });
   await upsertCustomer(db, existing.whatsappNumber, existing.customerName, existing.product);
+  const renewEmail = existing.customerEmail || "";
+  if (renewEmail) {
+    try {
+      const sellerId = req.currentUser.sellerId;
+      const seller = await Seller.findById(sellerId);
+      if (seller && seller.autoInvoiceEnabled) {
+        await sendInvoiceEmail(renewEmail, {
+          customerName: existing.customerName,
+          product: existing.product,
+          profileName: existing.profileName || "",
+          expiryDate: newExpiry.toISOString(),
+          price,
+          businessName: seller.businessName || "The Subspot Pro",
+          logoUrl: seller.logoUrl || ""
+        });
+      }
+    } catch (err) {
+      console.error("[Invoice] Failed to send renewal invoice:", err);
+    }
+  }
   res.json(formatSubscription(sub));
 });
 router4.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res) => {
@@ -125274,11 +125443,13 @@ router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
   for (const sub of subs) {
     const key = sub.whatsappNumber;
     const isActive = calcDaysLeft2(new Date(sub.expiryDate)) > 0;
+    const subEmail = sub.customerEmail || "";
     if (!customerMap[key]) {
       customerMap[key] = {
         id: sub._id.toString(),
         name: sub.customerName,
         whatsappNumber: sub.whatsappNumber,
+        email: subEmail,
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
         status: isActive ? "active" : "expired",
@@ -125288,6 +125459,7 @@ router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
     } else {
       const existing = customerMap[key];
       existing.purchaseCount += 1;
+      if (subEmail && !existing.email) existing.email = subEmail;
       if (new Date(sub.startDate) < existing.firstSeen) {
         existing.firstSeen = new Date(sub.startDate);
       }
@@ -125304,6 +125476,7 @@ router6.get("/customers", requireAuth, requireAdmin, async (req, res) => {
     id: c.id,
     name: c.name,
     whatsappNumber: c.whatsappNumber,
+    email: c.email,
     firstSeen: c.firstSeen.toISOString(),
     lastSeen: c.lastSeen.toISOString(),
     status: c.status,
@@ -125688,7 +125861,7 @@ router11.patch("/sellers/branding", requireAuth, async (req, res) => {
     res.status(403).json({ error: "Only admin accounts can update branding" });
     return;
   }
-  const { businessName, logoUrl, phone, email, publicBrandName } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -125712,6 +125885,7 @@ router11.patch("/sellers/branding", requireAuth, async (req, res) => {
     phone: (phone || "").trim()
   };
   if (email !== void 0) updateData.email = email.trim().toLowerCase();
+  if (autoInvoiceEnabled !== void 0) updateData.autoInvoiceEnabled = Boolean(autoInvoiceEnabled);
   if (publicBrandName !== void 0) {
     const trimmedBrandName = (publicBrandName || "").trim();
     const generatedSlug = trimmedBrandName.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -125748,7 +125922,8 @@ router11.patch("/sellers/branding", requireAuth, async (req, res) => {
     email: seller.email || "",
     isSuperAdmin: seller.isSuperAdmin || false,
     publicBrandName: seller.publicBrandName || "",
-    brandSlug: seller.brandSlug || ""
+    brandSlug: seller.brandSlug || "",
+    autoInvoiceEnabled: seller.autoInvoiceEnabled || false
   });
 });
 router11.patch("/sellers/password", requireAuth, async (req, res) => {

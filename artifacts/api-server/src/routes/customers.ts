@@ -18,6 +18,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     id: string;
     name: string;
     whatsappNumber: string;
+    email: string;
     firstSeen: Date;
     lastSeen: Date;
     status: string;
@@ -28,12 +29,14 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
   for (const sub of subs) {
     const key = sub.whatsappNumber;
     const isActive = calcDaysLeft(new Date(sub.expiryDate)) > 0;
+    const subEmail = (sub as any).customerEmail || "";
 
     if (!customerMap[key]) {
       customerMap[key] = {
         id: (sub as any)._id.toString(),
         name: sub.customerName,
         whatsappNumber: sub.whatsappNumber,
+        email: subEmail,
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
         status: isActive ? "active" : "expired",
@@ -43,6 +46,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     } else {
       const existing = customerMap[key];
       existing.purchaseCount += 1;
+      if (subEmail && !existing.email) existing.email = subEmail;
       if (new Date(sub.startDate) < existing.firstSeen) {
         existing.firstSeen = new Date(sub.startDate);
       }
@@ -60,6 +64,7 @@ router.get("/customers", requireAuth, requireAdmin, async (req, res): Promise<vo
     id: c.id,
     name: c.name,
     whatsappNumber: c.whatsappNumber,
+    email: c.email,
     firstSeen: c.firstSeen.toISOString(),
     lastSeen: c.lastSeen.toISOString(),
     status: c.status,

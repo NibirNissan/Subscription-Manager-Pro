@@ -4,6 +4,7 @@ import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
+import { sendInvoiceEmail } from "../lib/mailer";
 
 const router: IRouter = Router();
 
@@ -86,14 +87,17 @@ function formatSubscription(sub: any) {
     isOneTime,
     followUpStatus: sub.followUpStatus || "Pending",
     reminderNote: sub.reminderNote || "",
+    customerEmail: sub.customerEmail || "",
     price: sub.price,
     durationMonths: sub.durationMonths || 1,
   };
 }
 
-async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerName: string, product: string) {
+async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerName: string, product: string, customerEmail?: string) {
   const Customer = getCustomerModel(tenantDb);
   const existing = await Customer.findOne({ whatsappNumber });
+
+  const emailUpdate = customerEmail ? { email: customerEmail } : {};
 
   if (!existing) {
     await Customer.create({
@@ -104,6 +108,7 @@ async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerNam
       lastSeen: new Date(),
       purchaseCount: 1,
       lastProduct: product,
+      ...emailUpdate,
     });
   } else {
     await Customer.updateOne(
@@ -115,6 +120,7 @@ async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerNam
         lastSeen: new Date(),
         purchaseCount: (existing as any).purchaseCount + 1,
         lastProduct: product,
+        ...emailUpdate,
       }
     );
   }
@@ -202,7 +208,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
 
-  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
 
   if (!customerName) {
     res.status(400).json({ error: "Customer name is required" });
@@ -252,6 +258,8 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     }
   }
 
+  const cleanEmail = (customerEmail || "").trim().toLowerCase();
+
   const sub = await Sub.create({
     product: productName,
     gmail: gmail || "",
@@ -261,6 +269,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     pin: pin || "",
     customerName,
     whatsappNumber: whatsappNumber || "",
+    customerEmail: cleanEmail,
     startDate: start,
     expiryDate: expiry,
     durationMonths: months,
@@ -279,7 +288,26 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   });
 
   if (whatsappNumber) {
-    await upsertCustomer(db, whatsappNumber, customerName, productName);
+    await upsertCustomer(db, whatsappNumber, customerName, productName, cleanEmail || undefined);
+  }
+
+  if (cleanEmail) {
+    try {
+      const seller = await Seller.findById(sellerId);
+      if (seller && (seller as any).autoInvoiceEnabled) {
+        await sendInvoiceEmail(cleanEmail, {
+          customerName,
+          product: productName,
+          profileName: profileName || "",
+          expiryDate: expiry.toISOString(),
+          price: price || 0,
+          businessName: (seller as any).businessName || "The Subspot Pro",
+          logoUrl: (seller as any).logoUrl || "",
+        });
+      }
+    } catch (err) {
+      console.error("[Invoice] Failed to send welcome invoice:", err);
+    }
   }
 
   res.status(201).json(formatSubscription(sub));
@@ -312,7 +340,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
 
   const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -322,6 +350,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (deviceName !== undefined) updateData.deviceName = deviceName;
   if (customerName !== undefined) updateData.customerName = customerName;
   if (whatsappNumber !== undefined) updateData.whatsappNumber = whatsappNumber;
+  if (customerEmail !== undefined) updateData.customerEmail = customerEmail.trim().toLowerCase();
   if (price !== undefined) updateData.price = price;
   if (gmail !== undefined) updateData.gmail = gmail;
   if (product !== undefined) updateData.product = product;
@@ -451,6 +480,27 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
   });
 
   await upsertCustomer(db, (existing as any).whatsappNumber, (existing as any).customerName, (existing as any).product);
+
+  const renewEmail = (existing as any).customerEmail || "";
+  if (renewEmail) {
+    try {
+      const sellerId = (req as any).currentUser.sellerId;
+      const seller = await Seller.findById(sellerId);
+      if (seller && (seller as any).autoInvoiceEnabled) {
+        await sendInvoiceEmail(renewEmail, {
+          customerName: (existing as any).customerName,
+          product: (existing as any).product,
+          profileName: (existing as any).profileName || "",
+          expiryDate: newExpiry.toISOString(),
+          price,
+          businessName: (seller as any).businessName || "The Subspot Pro",
+          logoUrl: (seller as any).logoUrl || "",
+        });
+      }
+    } catch (err) {
+      console.error("[Invoice] Failed to send renewal invoice:", err);
+    }
+  }
 
   res.json(formatSubscription(sub));
 });

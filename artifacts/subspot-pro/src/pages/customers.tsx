@@ -14,7 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock } from "lucide-react";
+import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -251,7 +251,16 @@ export default function Customers() {
                               aria-label={`Select ${customer.name}`}
                             />
                           </TableCell>
-                          <TableCell className="font-medium text-foreground text-sm">{customer.name}</TableCell>
+                          <TableCell className="font-medium text-foreground text-sm">
+                            <div className="flex items-center gap-1.5">
+                              {customer.name}
+                              {customer.email && (
+                                <span title={customer.email} className="inline-flex items-center justify-center w-5 h-5 rounded-full bg-indigo-500/15 border border-indigo-500/25 shrink-0">
+                                  <Mail size={10} className="text-indigo-400" />
+                                </span>
+                              )}
+                            </div>
+                          </TableCell>
                           <TableCell className="font-mono text-xs sm:text-sm text-muted-foreground whitespace-nowrap">{customer.whatsappNumber}</TableCell>
                           <TableCell className="hidden sm:table-cell">
                             <Badge variant="secondary" className="font-mono">{customer.purchaseCount}x</Badge>

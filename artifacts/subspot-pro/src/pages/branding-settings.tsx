@@ -9,8 +9,9 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Palette, Building2, Phone, Image, Save, CheckCircle2,
   Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
-  Tag, Link, Copy, Upload, X,
+  Tag, Link, Copy, Upload, X, Bell,
 } from "lucide-react";
+import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 
@@ -33,6 +34,7 @@ export default function BrandingSettings() {
   const [logoUrl, setLogoUrl] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [autoInvoiceEnabled, setAutoInvoiceEnabled] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
@@ -57,6 +59,7 @@ export default function BrandingSettings() {
       setLogoUrl((user as any).logoUrl || "");
       setPhone((user as any).phone || "");
       setEmail((user as any).email || "");
+      setAutoInvoiceEnabled((user as any).autoInvoiceEnabled || false);
     }
   }, [user]);
 
@@ -79,6 +82,7 @@ export default function BrandingSettings() {
           logoUrl: logoUrl.trim(),
           phone: phone.trim(),
           email: email.trim(),
+          autoInvoiceEnabled,
         }),
       });
       const data = await res.json();
@@ -419,6 +423,38 @@ export default function BrandingSettings() {
                 </span>
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Email Notifications */}
+        <Card className="border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+              <Bell size={16} className="text-amber-400" /> Email Notifications
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start justify-between gap-4 p-4 rounded-xl bg-amber-500/5 border border-amber-500/15">
+              <div className="space-y-1">
+                <p className="text-sm font-medium text-white">Enable Automated Email Invoices</p>
+                <p className="text-xs text-slate-500 leading-relaxed max-w-sm">
+                  When enabled, a professional invoice email is automatically sent to the customer whenever a subscription is added or renewed — if they have an email address saved.
+                </p>
+              </div>
+              <Switch
+                checked={autoInvoiceEnabled}
+                onCheckedChange={setAutoInvoiceEnabled}
+              />
+            </div>
+            {autoInvoiceEnabled && (
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-emerald-500/8 border border-emerald-500/20">
+                <Bell size={13} className="text-emerald-400 mt-0.5 shrink-0" />
+                <p className="text-emerald-300 text-xs leading-relaxed">
+                  Invoices are active. Customers with a saved email will receive an invoice on every renewal.
+                  Click <strong>Save Changes</strong> above to apply any toggle changes.
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 

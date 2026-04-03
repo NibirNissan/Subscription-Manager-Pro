@@ -24,6 +24,7 @@ const formSchema = z.object({
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().optional(),
+  customerEmail: z.string().email("Invalid email").or(z.literal("")).optional(),
   price: z.coerce.number().min(0, "Price must be positive"),
   expiryDate: z.string().optional(),
 });
@@ -40,6 +41,7 @@ interface EditSubscriptionFormProps {
     pin?: string;
     customerName: string;
     whatsappNumber: string;
+    customerEmail?: string;
     price: number;
     isOneTime?: boolean;
     expiryDate?: string;
@@ -83,6 +85,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
       pin: subscription.pin || "",
       customerName: subscription.customerName,
       whatsappNumber: subscription.whatsappNumber || "",
+      customerEmail: subscription.customerEmail || "",
       price: subscription.price,
       expiryDate: toLocalDateValue(subscription.expiryDate),
     },
@@ -138,6 +141,21 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             )}
           />
         )}
+        <FormField
+          control={form.control}
+          name="customerEmail"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel className="flex items-center gap-1.5">
+                Customer Email <span className="text-slate-500 text-xs font-normal">(optional — for automated invoices)</span>
+              </FormLabel>
+              <FormControl>
+                <Input type="email" placeholder="customer@example.com" {...field} />
+              </FormControl>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
         {showProfileName && (
           <FormField
             control={form.control}
