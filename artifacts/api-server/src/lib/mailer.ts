@@ -92,8 +92,8 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
     });
 
     console.log("[Resend] ✅ Email sent — API Response:", JSON.stringify(response));
-  } catch (err: any) {
-    console.error("[Resend] ❌ Send failed:", err?.message || err);
+  } catch (err: unknown) {
+    console.error("[Resend] ❌ Send failed — full error object:", err);
     throw err;
   }
 }
