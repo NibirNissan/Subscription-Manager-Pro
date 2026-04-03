@@ -108459,14 +108459,17 @@ var Resend = class {
 var FROM_ADDRESS = "The Subspot Pro <support@thesubspot.com>";
 function getResend() {
   const apiKey = process.env.RESEND_API_KEY;
+  console.log("[Resend] API Key exists:", !!apiKey);
   if (!apiKey) {
-    console.error("[Resend] Missing RESEND_API_KEY environment variable.");
+    console.error("[Resend] \u274C RESEND_API_KEY is missing from environment variables.");
     throw new Error("RESEND_API_KEY environment variable is required.");
   }
   return new Resend(apiKey);
 }
 async function sendOtpEmail(to, otp, businessName) {
   const resend = getResend();
+  console.log("[Resend] FROM address:", FROM_ADDRESS);
+  console.log("[Resend] TO address:", to);
   const subject = `${otp} is your verification code`;
   const html = `
     <!DOCTYPE html>
@@ -108510,7 +108513,7 @@ async function sendOtpEmail(to, otp, businessName) {
                   </div>
 
                   <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
-                    If you did not request a password reset, you can safely ignore this email. Your account remains secure.
+                    Your password reset code is <strong>${otp}</strong>. This code will expire in 10 minutes. If you didn't request this, please ignore this email.
                   </p>
                 </td>
               </tr>
@@ -108532,17 +108535,22 @@ async function sendOtpEmail(to, otp, businessName) {
     </body>
     </html>
   `;
-  console.log(`[Resend] Sending OTP email to: ${to}`);
+  console.log("[Resend] Attempting to send OTP email...");
   try {
-    const response = await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from: FROM_ADDRESS,
       to,
       subject,
       html
     });
-    console.log("[Resend] \u2705 Email sent \u2014 API Response:", JSON.stringify(response));
+    if (error) {
+      console.error("RESEND_ERROR:", error);
+      throw new Error(error.message || "Resend API returned an error.");
+    }
+    console.log("[Resend] \u2705 Email sent successfully \u2014 Response data:", JSON.stringify(data));
+    console.log("[Resend] \u2705 Email ID:", data?.id);
   } catch (err) {
-    console.error("[Resend] \u274C Send failed \u2014 full error object:", err);
+    console.error("RESEND_ERROR:", err);
     throw err;
   }
 }
@@ -108683,8 +108691,9 @@ router2.post("/auth/forgot-password", async (req, res) => {
   try {
     await sendOtpEmail(email.trim().toLowerCase(), otp, seller.businessName);
   } catch (err) {
-    console.error("Failed to send OTP email:", err);
-    res.status(500).json({ error: "Failed to send OTP email. Please verify your SMTP configuration." });
+    console.error("RESEND_ERROR (caught in forgot-password route):", err);
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: `Failed to send OTP email: ${message}` });
     return;
   }
   res.json({ message: "OTP sent successfully." });

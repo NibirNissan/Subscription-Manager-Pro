@@ -153,8 +153,9 @@ router.post("/auth/forgot-password", async (req, res): Promise<void> => {
   try {
     await sendOtpEmail(email.trim().toLowerCase(), otp, (seller as any).businessName);
   } catch (err) {
-    console.error("Failed to send OTP email:", err);
-    res.status(500).json({ error: "Failed to send OTP email. Please verify your SMTP configuration." });
+    console.error("RESEND_ERROR (caught in forgot-password route):", err);
+    const message = err instanceof Error ? err.message : String(err);
+    res.status(500).json({ error: `Failed to send OTP email: ${message}` });
     return;
   }
 

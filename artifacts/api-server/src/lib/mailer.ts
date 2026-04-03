@@ -4,8 +4,9 @@ const FROM_ADDRESS = "The Subspot Pro <support@thesubspot.com>";
 
 function getResend(): Resend {
   const apiKey = process.env.RESEND_API_KEY;
+  console.log("[Resend] API Key exists:", !!apiKey);
   if (!apiKey) {
-    console.error("[Resend] Missing RESEND_API_KEY environment variable.");
+    console.error("[Resend] ❌ RESEND_API_KEY is missing from environment variables.");
     throw new Error("RESEND_API_KEY environment variable is required.");
   }
   return new Resend(apiKey);
@@ -13,6 +14,9 @@ function getResend(): Resend {
 
 export async function sendOtpEmail(to: string, otp: string, businessName?: string): Promise<void> {
   const resend = getResend();
+
+  console.log("[Resend] FROM address:", FROM_ADDRESS);
+  console.log("[Resend] TO address:", to);
 
   const subject = `${otp} is your verification code`;
 
@@ -58,7 +62,7 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
                   </div>
 
                   <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
-                    If you did not request a password reset, you can safely ignore this email. Your account remains secure.
+                    Your password reset code is <strong>${otp}</strong>. This code will expire in 10 minutes. If you didn't request this, please ignore this email.
                   </p>
                 </td>
               </tr>
@@ -81,19 +85,25 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
     </html>
   `;
 
-  console.log(`[Resend] Sending OTP email to: ${to}`);
+  console.log("[Resend] Attempting to send OTP email...");
 
   try {
-    const response = await resend.emails.send({
+    const { data, error } = await resend.emails.send({
       from: FROM_ADDRESS,
       to,
       subject,
       html,
     });
 
-    console.log("[Resend] ✅ Email sent — API Response:", JSON.stringify(response));
+    if (error) {
+      console.error("RESEND_ERROR:", error);
+      throw new Error(error.message || "Resend API returned an error.");
+    }
+
+    console.log("[Resend] ✅ Email sent successfully — Response data:", JSON.stringify(data));
+    console.log("[Resend] ✅ Email ID:", data?.id);
   } catch (err: unknown) {
-    console.error("[Resend] ❌ Send failed — full error object:", err);
+    console.error("RESEND_ERROR:", err);
     throw err;
   }
 }
