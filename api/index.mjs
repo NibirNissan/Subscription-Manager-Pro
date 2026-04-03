@@ -125795,9 +125795,13 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
   const financeRecords = await Finance.find();
   let monthlyRevenue = 0;
+  let collectedMonthlyRevenue = 0;
   for (const record of financeRecords) {
     if (new Date(record.date) >= startOfMonth) {
       monthlyRevenue += record.price;
+      if (record.customerPaymentStatus !== "Unpaid") {
+        collectedMonthlyRevenue += record.price;
+      }
     }
   }
   res.json({
@@ -125806,6 +125810,7 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
     monthlyRevenue,
+    collectedMonthlyRevenue,
     productCounts
   });
 });

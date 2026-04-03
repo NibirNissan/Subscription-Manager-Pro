@@ -550,7 +550,7 @@ export default function Dashboard() {
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
           <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
             <CardContent className="p-4 sm:p-6">
               <p className="text-xs sm:text-sm font-medium text-slate-400">Total Active</p>
@@ -573,12 +573,36 @@ export default function Dashboard() {
             </CardContent>
           </Card>
           {user.role === "admin" && (
-            <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-600/20 to-violet-600/10 shadow-lg shadow-indigo-500/10">
-              <CardContent className="p-4 sm:p-6">
-                <p className="text-xs sm:text-sm font-medium text-indigo-300/80">Monthly Revenue</p>
-                <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-white">৳{summary?.monthlyRevenue?.toFixed(2) ?? "0.00"}</h3>
-              </CardContent>
-            </Card>
+            <>
+              <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-600/20 to-violet-600/10 shadow-lg shadow-indigo-500/10">
+                <CardContent className="p-4 sm:p-6">
+                  <p className="text-xs sm:text-sm font-medium text-indigo-300/80">Expected Revenue</p>
+                  <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-white">৳{(summary?.monthlyRevenue ?? 0).toFixed(2)}</h3>
+                  <p className="text-[10px] text-indigo-400/60 mt-1 leading-tight">Total billed this month (incl. unpaid)</p>
+                </CardContent>
+              </Card>
+              <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-600/10 to-green-600/5 shadow-lg shadow-emerald-500/10">
+                <CardContent className="p-4 sm:p-6">
+                  <p className="text-xs sm:text-sm font-medium text-emerald-300/80">Collected Revenue</p>
+                  <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-300">৳{(summary?.collectedMonthlyRevenue ?? 0).toFixed(2)}</h3>
+                  <p className="text-[10px] text-emerald-400/50 mt-1 leading-tight">Payments received this month</p>
+                </CardContent>
+              </Card>
+              {(() => {
+                const pending = (summary?.monthlyRevenue ?? 0) - (summary?.collectedMonthlyRevenue ?? 0);
+                return (
+                  <Card className="border-amber-500/25 bg-gradient-to-br from-amber-600/10 to-orange-600/5 shadow-lg shadow-amber-500/10">
+                    <CardContent className="p-4 sm:p-6">
+                      <p className="text-xs sm:text-sm font-medium text-amber-300/80">Pending Balance</p>
+                      <h3 className={`text-2xl sm:text-3xl font-bold mt-1 ${pending > 0 ? "text-amber-300" : "text-slate-500"}`}>
+                        ৳{pending.toFixed(2)}
+                      </h3>
+                      <p className="text-[10px] text-amber-400/50 mt-1 leading-tight">Still to be collected</p>
+                    </CardContent>
+                  </Card>
+                );
+              })()}
+            </>
           )}
         </div>
 

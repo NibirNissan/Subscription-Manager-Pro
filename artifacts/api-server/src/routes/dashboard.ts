@@ -42,9 +42,13 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const financeRecords = await Finance.find();
 
   let monthlyRevenue = 0;
+  let collectedMonthlyRevenue = 0;
   for (const record of financeRecords) {
     if (new Date((record as any).date) >= startOfMonth) {
       monthlyRevenue += (record as any).price;
+      if ((record as any).customerPaymentStatus !== "Unpaid") {
+        collectedMonthlyRevenue += (record as any).price;
+      }
     }
   }
 
@@ -54,6 +58,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
     monthlyRevenue,
+    collectedMonthlyRevenue,
     productCounts,
   });
 });
