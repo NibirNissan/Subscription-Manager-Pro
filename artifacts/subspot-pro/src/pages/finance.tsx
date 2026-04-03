@@ -16,7 +16,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
@@ -593,6 +593,9 @@ export default function Finance() {
 
   if (isAuthLoading || (user && user.role !== "admin")) return null;
 
+  const isPro = (user as any)?.planStatus === "active" || (user as any)?.isSuperAdmin;
+  const planStatus = (user as any)?.planStatus ?? "trial";
+
   const netProfit = data?.monthlyNetProfit ?? 0;
   const totalNetProfit = data?.totalNetProfit ?? 0;
   const monthlyRevenueChart = (data as any)?.monthlyRevenueChart || [];
@@ -628,8 +631,15 @@ export default function Finance() {
               </>
             )}
             {activeTab === "partners" && (
-              <Button className="gap-2 flex-1 sm:flex-none" onClick={openAddPartner}>
-                <Plus size={16} /> Add Partner
+              <Button
+                className="gap-2 flex-1 sm:flex-none"
+                onClick={isPro ? openAddPartner : undefined}
+                disabled={!isPro}
+                title={!isPro ? "Upgrade to Pro to add partners" : undefined}
+                style={!isPro ? { opacity: 0.45, cursor: "not-allowed", pointerEvents: "all" } : {}}
+              >
+                {!isPro ? <Lock size={14} /> : <Plus size={16} />}
+                {isPro ? "Add Partner" : "Pro Feature"}
               </Button>
             )}
             <Dialog open={isExpenseOpen} onOpenChange={setIsExpenseOpen}>
@@ -687,6 +697,7 @@ export default function Finance() {
             >
               {tab === "overview" ? <TrendingUp size={14} /> : <Users size={14} />}
               {tab === "overview" ? "Overview" : "Business Partners"}
+              {tab === "partners" && !isPro && <Lock size={11} className="opacity-60" />}
             </button>
           ))}
         </div>
@@ -760,24 +771,39 @@ export default function Finance() {
             </CardContent>
           </Card>
           <Card
-            className="col-span-2 lg:col-span-4 cursor-pointer transition-all hover:opacity-90 active:scale-[0.995]"
-            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(124,58,237,0.09) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}
-            onClick={openPayoutsSheet}
+            className={`col-span-2 lg:col-span-4 transition-all ${isPro ? "cursor-pointer hover:opacity-90 active:scale-[0.995]" : "cursor-not-allowed"}`}
+            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(124,58,237,0.09) 100%)", border: "1px solid rgba(99,102,241,0.3)", opacity: isPro ? 1 : 0.55 }}
+            onClick={isPro ? openPayoutsSheet : undefined}
           >
             <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(99,102,241,0.2)" }}>
-                  <Banknote size={18} className="text-indigo-400" />
+                  {isPro ? <Banknote size={18} className="text-indigo-400" /> : <Lock size={16} className="text-indigo-400" />}
                 </div>
                 <div>
                   <p className="text-xs font-medium text-indigo-300/70">Partner Balance Due</p>
-                  <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{partnerPayoutsThisMonth.toFixed(2)}</h2>
-                  <p className="text-[10px] text-indigo-400/50 mt-0.5">Click to view payouts &amp; record payments</p>
+                  {isPro ? (
+                    <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{partnerPayoutsThisMonth.toFixed(2)}</h2>
+                  ) : (
+                    <p className="text-sm font-semibold text-indigo-300/60 mt-0.5">Pro feature — upgrade to unlock</p>
+                  )}
+                  <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "Click to view payouts & record payments" : "Available on Monthly Starter and above"}</p>
                 </div>
               </div>
               <div className="flex items-center gap-1.5 text-indigo-400/60 text-xs font-medium shrink-0">
-                <Users size={13} />
-                <span>{partners.length > 0 ? `${partners.length} partner${partners.length > 1 ? "s" : ""}` : "Manage →"}</span>
+                {isPro ? (
+                  <>
+                    <Users size={13} />
+                    <span>{partners.length > 0 ? `${partners.length} partner${partners.length > 1 ? "s" : ""}` : "Manage →"}</span>
+                  </>
+                ) : (
+                  <span
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold"
+                    style={{ background: "rgba(99,102,241,0.2)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.3)" }}
+                  >
+                    <Zap size={11} /> Upgrade
+                  </span>
+                )}
               </div>
             </CardContent>
           </Card>
@@ -785,7 +811,112 @@ export default function Finance() {
 
         {activeTab === "partners" && (
           <div className="space-y-4">
-            {partnersLoading ? (
+            {!isPro ? (
+              /* ── Pro Feature Lock Overlay ── */
+              <div className="relative rounded-2xl overflow-hidden" style={{ minHeight: 480 }}>
+                {/* Blurred fake content behind */}
+                <div className="absolute inset-0 pointer-events-none select-none" style={{ filter: "blur(6px)", opacity: 0.25 }}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 p-2">
+                    {[1, 2, 3].map((i) => (
+                      <div key={i} className="rounded-2xl p-5 space-y-3 h-48" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.09)" }}>
+                        <div className="flex items-center gap-3">
+                          <div className="w-10 h-10 rounded-xl" style={{ background: "rgba(99,102,241,0.2)" }} />
+                          <div className="space-y-1.5 flex-1">
+                            <div className="h-3 rounded-full w-24" style={{ background: "rgba(255,255,255,0.15)" }} />
+                            <div className="h-2 rounded-full w-16" style={{ background: "rgba(255,255,255,0.08)" }} />
+                          </div>
+                        </div>
+                        <div className="flex gap-2">
+                          <div className="h-5 w-20 rounded-full" style={{ background: "rgba(99,102,241,0.15)" }} />
+                          <div className="h-5 w-16 rounded-full" style={{ background: "rgba(99,102,241,0.1)" }} />
+                        </div>
+                        <div className="h-8 rounded-lg w-full" style={{ background: "rgba(255,255,255,0.05)" }} />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Lock overlay */}
+                <div
+                  className="relative z-10 flex flex-col items-center justify-center py-16 px-6 text-center"
+                  style={{ minHeight: 480 }}
+                >
+                  {/* Glow ring + lock icon */}
+                  <div className="relative mb-8">
+                    <div
+                      className="absolute inset-0 rounded-full animate-ping"
+                      style={{ background: "rgba(99,102,241,0.2)", animationDuration: "2.5s", transform: "scale(1.6)" }}
+                    />
+                    <div
+                      className="relative w-24 h-24 rounded-full flex items-center justify-center"
+                      style={{
+                        background: "linear-gradient(135deg, rgba(99,102,241,0.25), rgba(124,58,237,0.15))",
+                        border: "2px solid rgba(99,102,241,0.45)",
+                        boxShadow: "0 0 60px -10px rgba(99,102,241,0.6), 0 0 120px -30px rgba(124,58,237,0.4)",
+                      }}
+                    >
+                      <Lock size={36} className="text-indigo-300" />
+                    </div>
+                  </div>
+
+                  {/* Text */}
+                  <div
+                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest mb-4"
+                    style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.3)" }}
+                  >
+                    <Crown size={10} /> Pro Feature
+                  </div>
+
+                  <h2 className="text-2xl sm:text-3xl font-bold text-foreground mb-3">Business Partners</h2>
+                  <p className="text-muted-foreground text-sm sm:text-base max-w-md mb-8 leading-relaxed">
+                    Track profit-sharing with your business partners, record payouts, and generate payment receipts — all in one place.
+                  </p>
+
+                  {/* Feature bullets */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-10 w-full max-w-lg text-left">
+                    {[
+                      { icon: Handshake, label: "Partner revenue sharing", desc: "Set % splits per product" },
+                      { icon: Banknote, label: "Payout tracking", desc: "Log cash, bKash, bank transfers" },
+                      { icon: Receipt, label: "Payment receipts", desc: "Download PNG receipts instantly" },
+                      { icon: History, label: "Transaction history", desc: "Full ledger per partner" },
+                    ].map(({ icon: Icon, label, desc }) => (
+                      <div
+                        key={label}
+                        className="flex items-start gap-3 p-3 rounded-xl"
+                        style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}
+                      >
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ background: "rgba(99,102,241,0.18)" }}>
+                          <Icon size={14} className="text-indigo-400" />
+                        </div>
+                        <div>
+                          <p className="text-sm font-semibold text-foreground leading-tight">{label}</p>
+                          <p className="text-xs text-muted-foreground mt-0.5">{desc}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* CTA */}
+                  <button
+                    onClick={() => (window.location.href = "/pricing")}
+                    className="group flex items-center gap-2.5 px-8 py-3.5 rounded-xl font-bold text-white text-base transition-all hover:scale-105 active:scale-95"
+                    style={{
+                      background: "linear-gradient(135deg, #4f46e5, #7c3aed)",
+                      boxShadow: "0 0 40px -8px rgba(99,102,241,0.7), 0 8px 32px -8px rgba(0,0,0,0.4)",
+                    }}
+                  >
+                    <Zap size={18} className="group-hover:animate-bounce" />
+                    Upgrade to Pro — Access Partner Sharing
+                  </button>
+
+                  {planStatus === "trial" && (
+                    <p className="text-xs text-muted-foreground mt-4">
+                      You&apos;re on a Free Trial. Upgrade anytime to unlock all Pro features.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : partnersLoading ? (
               <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading partners…</div>
             ) : partners.length === 0 ? (
               <Card style={{ background: "rgba(99,102,241,0.06)", border: "1px dashed rgba(99,102,241,0.25)" }}>
