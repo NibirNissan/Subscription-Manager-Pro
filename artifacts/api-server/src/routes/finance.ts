@@ -197,7 +197,7 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
   const FinanceRecord = getFinanceRecordModel(db);
   const Customer = getCustomerModel(db);
 
-  const { records: incoming } = req.body;
+  const { records: incoming, settleHistoricalShares = true, settledCutoffDate } = req.body;
   if (!Array.isArray(incoming) || incoming.length === 0) {
     res.status(400).json({ error: "No records provided" });
     return;
@@ -206,6 +206,10 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
     res.status(400).json({ error: "Max 5,000 records per import" });
     return;
   }
+
+  // Cutoff: any record dated before this will have its partner share auto-settled
+  const cutoff = settledCutoffDate ? new Date(settledCutoffDate) : new Date();
+  cutoff.setHours(23, 59, 59, 999); // include full cutoff day
 
   const toInsert: any[] = [];
   const errors: string[] = [];
@@ -225,6 +229,9 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
     const whatsappNumber = String(row.whatsappNumber || row.whatsapp || row.phone || row.mobile || "").trim();
     const facebookId = String(row.facebookId || row.facebook || row.fbid || row.facebooklink || row.fblink || "").trim();
 
+    // Auto-settle partner share for records before the cutoff date
+    const autoSettle = settleHistoricalShares && date <= cutoff;
+
     toInsert.push({
       date,
       customerName,
@@ -236,6 +243,7 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
       whatsappNumber,
       facebookId,
       isHistorical: true,
+      partnerShareSettled: autoSettle,
       isDeleted: false,
     });
   }
@@ -470,11 +478,18 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
 
   const partnerList = partners.map((partner: any) => {
     const shares = partner.productShares as Map<string, number>;
-    let earnedAllTime = 0;
+    let earnedAllTime = 0;       // active (non-settled) partner share — contributes to Balance Due
+    let settledAllTime = 0;      // auto-settled from historical records — already "paid"
     for (const record of records) {
       const product = (record as any).product || "Netflix";
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) earnedAllTime += ((record as any).price * pct) / 100;
+      if (pct <= 0) continue;
+      const share = ((record as any).price * pct) / 100;
+      if ((record as any).partnerShareSettled) {
+        settledAllTime += share;  // historical auto-settled — NOT added to Balance Due
+      } else {
+        earnedAllTime += share;   // normal records — counted toward Balance Due
+      }
     }
     const paidAllTime = allPayments
       .filter((p: any) => String(p.partnerId) === String(partner._id))
@@ -486,6 +501,7 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
       contact: partner.contact,
       productShares: Object.fromEntries(shares || new Map()),
       earnedAllTime,
+      settledAllTime,
       paidAllTime,
       balance,
     };
@@ -678,6 +694,7 @@ router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req
     const partnerShare = (revenue * pct) / 100;
     totalRevenue += revenue;
     totalPartnerShare += partnerShare;
+    const settled = Boolean((r as any).partnerShareSettled);
     transactions.push({
       id: r._id,
       date: (r as any).date.toISOString(),
@@ -686,6 +703,7 @@ router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req
       revenue,
       sharePercent: pct,
       partnerShare,
+      partnerShareSettled: settled,
     });
   }
 
@@ -699,6 +717,32 @@ router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req
     totalRevenue,
     totalPartnerShare,
     transactions,
+  });
+});
+
+// Retroactive fix: mark partner shares for historical records as settled
+// so they don't inflate the current Partner Balance Due.
+router.post("/finance/mark-historical-settled", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+
+  // Default cutoff: end of 2025. Caller can override with ISO date string.
+  const rawCutoff = req.body?.cutoffDate;
+  const cutoff = rawCutoff ? new Date(rawCutoff) : new Date("2025-12-31T23:59:59.999Z");
+
+  if (isNaN(cutoff.getTime())) {
+    res.status(400).json({ error: "Invalid cutoffDate" });
+    return;
+  }
+
+  const result = await FinanceRecord.updateMany(
+    { isHistorical: true, date: { $lte: cutoff }, isDeleted: { $ne: true }, partnerShareSettled: { $ne: true } },
+    { $set: { partnerShareSettled: true } }
+  );
+
+  res.json({
+    marked: result.modifiedCount,
+    message: `${result.modifiedCount} historical record(s) marked as settled (partner share won't count toward Balance Due).`,
   });
 });
 

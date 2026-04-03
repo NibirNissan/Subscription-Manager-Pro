@@ -17,9 +17,10 @@ import {
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown, CircleDollarSign } from "lucide-react";
+import { ArrowUpRight, RefreshCcw, TrendingUp, TrendingDown, DollarSign, Plus, Trash2, Search, Download, ChevronLeft, ChevronRight, Calculator, X, Delete, Users, Phone, Edit2, Eye, Handshake, Banknote, Receipt, History, ShieldCheck, CreditCard, CheckCircle2, AlertTriangle, ImageDown, Lock, Zap, Crown, CircleDollarSign, Loader2 } from "lucide-react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Switch } from "@/components/ui/switch";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import { BulkActionBar } from "@/components/bulk-action-bar";
@@ -45,13 +46,13 @@ type PartnerReport = {
   partner: { id: string; name: string; contact: string; productShares: Record<string, number> };
   totalRevenue: number;
   totalPartnerShare: number;
-  transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number }>;
+  transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number; partnerShareSettled?: boolean }>;
 };
 
 type PayoutPartner = {
   id: string; name: string; contact: string;
   productShares: Record<string, number>;
-  earnedAllTime: number; paidAllTime: number; balance: number;
+  earnedAllTime: number; settledAllTime?: number; paidAllTime: number; balance: number;
 };
 
 type PartnerPayment = {
@@ -345,6 +346,11 @@ export default function Finance() {
   const [importParsed, setImportParsed]             = useState<any[]>([]);
   const [importErrors, setImportErrors]             = useState<string[]>([]);
   const [importLoading, setImportLoading]           = useState(false);
+  const [settleHistoricalShares, setSettleHistoricalShares] = useState(true);
+  const [settledCutoffDate, setSettledCutoffDate]   = useState(() => new Date().toISOString().split("T")[0]);
+  const [retroactiveLoading, setRetroactiveLoading] = useState(false);
+  const [retroactiveResult, setRetroactiveResult]   = useState<{ marked: number; message: string } | null>(null);
+  const [retroactiveCutoff, setRetroactiveCutoff]   = useState("2025-12-31");
 
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -557,7 +563,11 @@ export default function Finance() {
       const res = await fetch(`${apiBase}/api/finance/import-history`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ records: importParsed }),
+        body: JSON.stringify({
+          records: importParsed,
+          settleHistoricalShares,
+          settledCutoffDate: settleHistoricalShares ? settledCutoffDate : undefined,
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -587,6 +597,32 @@ export default function Finance() {
       const res = await fetch(`${apiBase}/api/finance/partners/${id}/report`, { headers: { Authorization: `Bearer ${token}` } });
       if (res.ok) setPartnerReport(await res.json());
     } finally { setReportLoading(false); }
+  };
+
+  const handleRetroactiveFix = async () => {
+    if (!window.confirm(`Mark all historical records on or before ${retroactiveCutoff} as "Settled (Historical)"?\n\nThis will remove their partner share from Balance Due and move it to Auto-Settled. This action is safe and can be re-run.`)) return;
+    setRetroactiveLoading(true);
+    setRetroactiveResult(null);
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/mark-historical-settled`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ cutoffDate: retroactiveCutoff }),
+      });
+      const json = await res.json();
+      if (res.ok) {
+        setRetroactiveResult(json);
+        fetchPayoutsSummary();
+        toast({ title: "Retroactive fix applied", description: json.message });
+      } else {
+        toast({ title: "Fix failed", description: json.error, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Network error", variant: "destructive" });
+    } finally {
+      setRetroactiveLoading(false);
+    }
   };
 
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
@@ -1502,6 +1538,47 @@ export default function Finance() {
                 })}
               </div>
             )}
+
+            {/* Retroactive Fix for Historical Data */}
+            {partners.length > 0 && (
+              <div className="rounded-xl p-4 space-y-3 mt-2" style={{ background: "rgba(14,165,233,0.06)", border: "1px solid rgba(14,165,233,0.18)" }}>
+                <div className="flex items-start gap-3">
+                  <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ background: "rgba(14,165,233,0.15)" }}>
+                    <History size={15} className="text-sky-400" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold text-white">Fix Historical Partner Balances</p>
+                    <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">Already-imported historical records may have inflated your Partner Balance Due. This tool marks their partner share as <span className="text-sky-400 font-semibold">Settled (Historical)</span> so they don't count toward what you owe. Revenue and profit totals are not affected.</p>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-wrap pl-11">
+                  <label className="text-xs text-slate-400 shrink-0">Records on or before:</label>
+                  <Input
+                    type="date"
+                    value={retroactiveCutoff}
+                    onChange={(e) => setRetroactiveCutoff(e.target.value)}
+                    className="h-8 text-xs px-2 bg-slate-800/60 border-slate-700 text-white w-40"
+                  />
+                  <Button
+                    size="sm"
+                    onClick={handleRetroactiveFix}
+                    disabled={retroactiveLoading}
+                    className="gap-1.5 h-8 text-xs"
+                    style={{ background: "rgba(14,165,233,0.2)", border: "1px solid rgba(14,165,233,0.35)", color: "#7dd3fc" }}
+                  >
+                    {retroactiveLoading ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                    Apply Fix
+                  </Button>
+                </div>
+                {retroactiveResult && (
+                  <div className="pl-11">
+                    <p className="text-xs text-sky-400 font-medium">
+                      ✓ {retroactiveResult.marked} record{retroactiveResult.marked !== 1 ? "s" : ""} marked as settled. Partner Balance Due has been corrected.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
@@ -1876,16 +1953,23 @@ export default function Finance() {
                 ) : (
                   <div className="space-y-2 max-h-96 overflow-y-auto">
                     {partnerReport.transactions.map((tx) => (
-                      <div key={tx.id} className="rounded-lg p-3 flex items-center justify-between gap-2" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}>
+                      <div key={tx.id} className={`rounded-lg p-3 flex items-center justify-between gap-2 ${tx.partnerShareSettled ? "opacity-70" : ""}`} style={{ background: tx.partnerShareSettled ? "rgba(14,165,233,0.05)" : "rgba(255,255,255,0.03)", border: tx.partnerShareSettled ? "1px solid rgba(14,165,233,0.15)" : "1px solid rgba(255,255,255,0.07)" }}>
                         <div className="min-w-0">
-                          <p className="text-sm font-medium truncate">{tx.customerName}</p>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <p className="text-sm font-medium truncate">{tx.customerName}</p>
+                            {tx.partnerShareSettled && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "rgba(14,165,233,0.15)", color: "#7dd3fc", border: "1px solid rgba(14,165,233,0.25)" }}>
+                                Settled (Historical)
+                              </span>
+                            )}
+                          </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {format(new Date(tx.date), "MMM d, yyyy")} · {tx.product} · {tx.sharePercent}%
                           </p>
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-xs text-muted-foreground">৳{tx.revenue.toFixed(0)}</p>
-                          <p className="text-sm font-bold text-indigo-400">৳{tx.partnerShare.toFixed(2)}</p>
+                          <p className={`text-sm font-bold ${tx.partnerShareSettled ? "text-sky-400/70 line-through" : "text-indigo-400"}`}>৳{tx.partnerShare.toFixed(2)}</p>
                         </div>
                       </div>
                     ))}
@@ -1943,11 +2027,17 @@ export default function Finance() {
                       </Button>
                     </div>
                   </div>
-                  <div className="grid grid-cols-3 gap-2 text-center">
+                  <div className={`grid gap-2 text-center ${(partner.settledAllTime ?? 0) > 0 ? "grid-cols-4" : "grid-cols-3"}`}>
                     <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
                       <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">Earned</p>
                       <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
                     </div>
+                    {(partner.settledAllTime ?? 0) > 0 && (
+                      <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(14,165,233,0.07)", border: "1px solid rgba(14,165,233,0.18)" }}>
+                        <p className="text-[10px] text-sky-400/70 font-medium uppercase tracking-wider">Settled</p>
+                        <p className="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">৳{(partner.settledAllTime ?? 0).toFixed(0)}</p>
+                      </div>
+                    )}
                     <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.18)" }}>
                       <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
                       <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{partner.paidAllTime.toFixed(0)}</p>
@@ -2385,6 +2475,33 @@ export default function Finance() {
                     )}
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* Partner Share Settle Options */}
+          <div className="rounded-xl p-3 space-y-3 mt-1" style={{ background: "rgba(14,165,233,0.07)", border: "1px solid rgba(14,165,233,0.2)" }}>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0" style={{ background: settleHistoricalShares ? "rgba(14,165,233,0.2)" : "rgba(255,255,255,0.05)", border: "1px solid rgba(14,165,233,0.25)" }}>
+                  <CheckCircle2 size={13} className={settleHistoricalShares ? "text-sky-400" : "text-slate-500"} />
+                </div>
+                <div>
+                  <p className="text-xs font-semibold text-white">Auto-Settle Partner Shares</p>
+                  <p className="text-[10px] text-slate-400 leading-tight">Records before the cutoff date won't add to Partner Balance Due — their share is marked as already paid (historical).</p>
+                </div>
+              </div>
+              <Switch checked={settleHistoricalShares} onCheckedChange={setSettleHistoricalShares} />
+            </div>
+            {settleHistoricalShares && (
+              <div className="flex items-center gap-2 pl-9">
+                <label className="text-[10px] text-slate-400 shrink-0">Settle records before:</label>
+                <Input
+                  type="date"
+                  value={settledCutoffDate}
+                  onChange={(e) => setSettledCutoffDate(e.target.value)}
+                  className="h-7 text-xs px-2 bg-slate-800/60 border-slate-700 text-white"
+                />
               </div>
             )}
           </div>

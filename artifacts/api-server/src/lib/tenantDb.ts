@@ -63,6 +63,7 @@ const financeRecordSchema = new mongoose.Schema({
   whatsappNumber: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
+  partnerShareSettled: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },

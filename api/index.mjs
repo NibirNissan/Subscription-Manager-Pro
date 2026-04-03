@@ -118651,6 +118651,7 @@ var financeRecordSchema = new import_mongoose5.default.Schema({
   whatsappNumber: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
+  partnerShareSettled: { type: Boolean, default: false },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
@@ -125050,7 +125051,7 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
   const db = req.tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Customer = getCustomerModel(db);
-  const { records: incoming } = req.body;
+  const { records: incoming, settleHistoricalShares = true, settledCutoffDate } = req.body;
   if (!Array.isArray(incoming) || incoming.length === 0) {
     res.status(400).json({ error: "No records provided" });
     return;
@@ -125059,6 +125060,8 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
     res.status(400).json({ error: "Max 5,000 records per import" });
     return;
   }
+  const cutoff = settledCutoffDate ? new Date(settledCutoffDate) : /* @__PURE__ */ new Date();
+  cutoff.setHours(23, 59, 59, 999);
   const toInsert = [];
   const errors = [];
   for (let i2 = 0; i2 < incoming.length; i2++) {
@@ -125081,6 +125084,7 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
     }
     const whatsappNumber = String(row.whatsappNumber || row.whatsapp || row.phone || row.mobile || "").trim();
     const facebookId = String(row.facebookId || row.facebook || row.fbid || row.facebooklink || row.fblink || "").trim();
+    const autoSettle = settleHistoricalShares && date <= cutoff;
     toInsert.push({
       date,
       customerName,
@@ -125092,6 +125096,7 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
       whatsappNumber,
       facebookId,
       isHistorical: true,
+      partnerShareSettled: autoSettle,
       isDeleted: false
     });
   }
@@ -125294,10 +125299,17 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
   const partnerList = partners.map((partner) => {
     const shares = partner.productShares;
     let earnedAllTime = 0;
+    let settledAllTime = 0;
     for (const record of records) {
       const product = record.product || "Netflix";
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) earnedAllTime += record.price * pct / 100;
+      if (pct <= 0) continue;
+      const share = record.price * pct / 100;
+      if (record.partnerShareSettled) {
+        settledAllTime += share;
+      } else {
+        earnedAllTime += share;
+      }
     }
     const paidAllTime = allPayments.filter((p) => String(p.partnerId) === String(partner._id)).reduce((sum, p) => sum + (p.amount || 0), 0);
     const balance = Math.max(0, earnedAllTime - paidAllTime);
@@ -125307,6 +125319,7 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
       contact: partner.contact,
       productShares: Object.fromEntries(shares || /* @__PURE__ */ new Map()),
       earnedAllTime,
+      settledAllTime,
       paidAllTime,
       balance
     };
@@ -125500,6 +125513,7 @@ router5.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (re
     const partnerShare = revenue * pct / 100;
     totalRevenue += revenue;
     totalPartnerShare += partnerShare;
+    const settled = Boolean(r2.partnerShareSettled);
     transactions.push({
       id: r2._id,
       date: r2.date.toISOString(),
@@ -125507,7 +125521,8 @@ router5.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (re
       product,
       revenue,
       sharePercent: pct,
-      partnerShare
+      partnerShare,
+      partnerShareSettled: settled
     });
   }
   res.json({
@@ -125520,6 +125535,24 @@ router5.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (re
     totalRevenue,
     totalPartnerShare,
     transactions
+  });
+});
+router5.post("/finance/mark-historical-settled", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const rawCutoff = req.body?.cutoffDate;
+  const cutoff = rawCutoff ? new Date(rawCutoff) : /* @__PURE__ */ new Date("2025-12-31T23:59:59.999Z");
+  if (isNaN(cutoff.getTime())) {
+    res.status(400).json({ error: "Invalid cutoffDate" });
+    return;
+  }
+  const result = await FinanceRecord.updateMany(
+    { isHistorical: true, date: { $lte: cutoff }, isDeleted: { $ne: true }, partnerShareSettled: { $ne: true } },
+    { $set: { partnerShareSettled: true } }
+  );
+  res.json({
+    marked: result.modifiedCount,
+    message: `${result.modifiedCount} historical record(s) marked as settled (partner share won't count toward Balance Due).`
   });
 });
 var finance_default = router5;
