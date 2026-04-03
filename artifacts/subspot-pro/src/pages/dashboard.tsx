@@ -577,8 +577,8 @@ export default function Dashboard() {
               <Card className="border-indigo-500/30 bg-gradient-to-br from-indigo-600/20 to-violet-600/10 shadow-lg shadow-indigo-500/10">
                 <CardContent className="p-4 sm:p-6">
                   <p className="text-xs sm:text-sm font-medium text-indigo-300/80">Expected Revenue</p>
-                  <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-white">৳{(summary?.monthlyRevenue ?? 0).toFixed(2)}</h3>
-                  <p className="text-[10px] text-indigo-400/60 mt-1 leading-tight">Total billed this month (incl. unpaid)</p>
+                  <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-white">৳{(summary?.expectedRevenue ?? 0).toFixed(2)}</h3>
+                  <p className="text-[10px] text-indigo-400/60 mt-1 leading-tight">Based on each renewal customer's last payment</p>
                 </CardContent>
               </Card>
               <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-600/10 to-green-600/5 shadow-lg shadow-emerald-500/10">
@@ -589,7 +589,7 @@ export default function Dashboard() {
                 </CardContent>
               </Card>
               {(() => {
-                const pending = (summary?.monthlyRevenue ?? 0) - (summary?.collectedMonthlyRevenue ?? 0);
+                const pending = (summary?.expectedRevenue ?? 0) - (summary?.collectedMonthlyRevenue ?? 0);
                 return (
                   <Card className="border-amber-500/25 bg-gradient-to-br from-amber-600/10 to-orange-600/5 shadow-lg shadow-amber-500/10">
                     <CardContent className="p-4 sm:p-6">

@@ -14,22 +14,29 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
 
-  const subs = await Sub.find();
+  const [subs, financeRecords] = await Promise.all([
+    Sub.find().lean(),
+    Finance.find().sort({ date: -1 }).lean(),
+  ]);
 
   let totalActive = 0;
   let totalExpired = 0;
   let expiringIn3Days = 0;
   const gmailSet = new Set<string>();
   const productCounts: Record<string, { active: number; expired: number }> = {};
+  const expiredSubs: any[] = [];
 
   for (const sub of subs) {
-    const daysLeft = calcDaysLeft(new Date((sub as any).expiryDate));
-    if ((sub as any).gmail) gmailSet.add((sub as any).gmail);
-    const product = (sub as any).product || "Netflix";
+    const s = sub as any;
+    const isOneTime = Boolean(s.isOneTime);
+    const daysLeft = isOneTime ? 99999 : calcDaysLeft(new Date(s.expiryDate));
+    if (s.gmail) gmailSet.add(s.gmail);
+    const product = s.product || "Netflix";
     if (!productCounts[product]) productCounts[product] = { active: 0, expired: 0 };
     if (daysLeft <= 0) {
       totalExpired++;
       productCounts[product].expired++;
+      expiredSubs.push(s);
     } else {
       totalActive++;
       productCounts[product].active++;
@@ -39,17 +46,41 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
 
   const now = new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const financeRecords = await Finance.find();
 
-  let monthlyRevenue = 0;
   let collectedMonthlyRevenue = 0;
+  const lastPriceByCustomerProduct = new Map<string, number>();
+  const lastPriceByCustomer = new Map<string, number>();
+
   for (const record of financeRecords) {
-    if (new Date((record as any).date) >= startOfMonth) {
-      monthlyRevenue += (record as any).price;
-      if ((record as any).customerPaymentStatus !== "Unpaid") {
-        collectedMonthlyRevenue += (record as any).price;
-      }
+    const r = record as any;
+    const cn: string = r.customerName || "";
+    const prod: string = r.product || "";
+    const cpKey = `${cn}||${prod}`;
+
+    if (new Date(r.date) >= startOfMonth && r.customerPaymentStatus !== "Unpaid") {
+      collectedMonthlyRevenue += r.price || 0;
     }
+
+    if (!lastPriceByCustomerProduct.has(cpKey)) {
+      lastPriceByCustomerProduct.set(cpKey, r.price || 0);
+    }
+    if (!lastPriceByCustomer.has(cn)) {
+      lastPriceByCustomer.set(cn, r.price || 0);
+    }
+  }
+
+  let expectedRevenue = 0;
+  for (const s of expiredSubs) {
+    const cn: string = s.customerName || "";
+    const prod: string = s.product || "";
+    const cpKey = `${cn}||${prod}`;
+
+    const lastPrice =
+      lastPriceByCustomerProduct.get(cpKey) ??
+      lastPriceByCustomer.get(cn) ??
+      (s.price || 0);
+
+    expectedRevenue += lastPrice;
   }
 
   res.json({
@@ -57,7 +88,7 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
     totalExpired,
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
-    monthlyRevenue,
+    expectedRevenue,
     collectedMonthlyRevenue,
     productCounts,
   });

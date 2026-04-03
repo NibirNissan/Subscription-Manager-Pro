@@ -125771,20 +125771,27 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
   const db = req.tenantDb;
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
-  const subs = await Sub.find();
+  const [subs, financeRecords] = await Promise.all([
+    Sub.find().lean(),
+    Finance.find().sort({ date: -1 }).lean()
+  ]);
   let totalActive = 0;
   let totalExpired = 0;
   let expiringIn3Days = 0;
   const gmailSet = /* @__PURE__ */ new Set();
   const productCounts = {};
+  const expiredSubs = [];
   for (const sub of subs) {
-    const daysLeft = calcDaysLeft3(new Date(sub.expiryDate));
-    if (sub.gmail) gmailSet.add(sub.gmail);
-    const product = sub.product || "Netflix";
+    const s2 = sub;
+    const isOneTime = Boolean(s2.isOneTime);
+    const daysLeft = isOneTime ? 99999 : calcDaysLeft3(new Date(s2.expiryDate));
+    if (s2.gmail) gmailSet.add(s2.gmail);
+    const product = s2.product || "Netflix";
     if (!productCounts[product]) productCounts[product] = { active: 0, expired: 0 };
     if (daysLeft <= 0) {
       totalExpired++;
       productCounts[product].expired++;
+      expiredSubs.push(s2);
     } else {
       totalActive++;
       productCounts[product].active++;
@@ -125793,23 +125800,38 @@ router7.get("/dashboard/summary", requireAuth, async (req, res) => {
   }
   const now = /* @__PURE__ */ new Date();
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-  const financeRecords = await Finance.find();
-  let monthlyRevenue = 0;
   let collectedMonthlyRevenue = 0;
+  const lastPriceByCustomerProduct = /* @__PURE__ */ new Map();
+  const lastPriceByCustomer = /* @__PURE__ */ new Map();
   for (const record of financeRecords) {
-    if (new Date(record.date) >= startOfMonth) {
-      monthlyRevenue += record.price;
-      if (record.customerPaymentStatus !== "Unpaid") {
-        collectedMonthlyRevenue += record.price;
-      }
+    const r2 = record;
+    const cn = r2.customerName || "";
+    const prod = r2.product || "";
+    const cpKey = `${cn}||${prod}`;
+    if (new Date(r2.date) >= startOfMonth && r2.customerPaymentStatus !== "Unpaid") {
+      collectedMonthlyRevenue += r2.price || 0;
     }
+    if (!lastPriceByCustomerProduct.has(cpKey)) {
+      lastPriceByCustomerProduct.set(cpKey, r2.price || 0);
+    }
+    if (!lastPriceByCustomer.has(cn)) {
+      lastPriceByCustomer.set(cn, r2.price || 0);
+    }
+  }
+  let expectedRevenue = 0;
+  for (const s2 of expiredSubs) {
+    const cn = s2.customerName || "";
+    const prod = s2.product || "";
+    const cpKey = `${cn}||${prod}`;
+    const lastPrice = lastPriceByCustomerProduct.get(cpKey) ?? lastPriceByCustomer.get(cn) ?? (s2.price || 0);
+    expectedRevenue += lastPrice;
   }
   res.json({
     totalActive,
     totalExpired,
     expiringIn3Days,
     totalFamilyAccounts: gmailSet.size,
-    monthlyRevenue,
+    expectedRevenue,
     collectedMonthlyRevenue,
     productCounts
   });
