@@ -64,6 +64,8 @@ const financeRecordSchema = new mongoose.Schema({
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   partnerShareSettled: { type: Boolean, default: false },
+  // "Paid" = customer has paid; "Unpaid" = customer owes money (partner share not yet earned)
+  customerPaymentStatus: { type: String, default: "Paid", enum: ["Paid", "Unpaid"] },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },

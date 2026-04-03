@@ -118652,6 +118652,8 @@ var financeRecordSchema = new import_mongoose5.default.Schema({
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   partnerShareSettled: { type: Boolean, default: false },
+  // "Paid" = customer has paid; "Unpaid" = customer owes money (partner share not yet earned)
+  customerPaymentStatus: { type: String, default: "Paid", enum: ["Paid", "Unpaid"] },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now }
@@ -125010,6 +125012,7 @@ router5.get("/finance", requireAuth, requirePermission("finance"), async (req, r
   let partnerEarnedAllTime = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
+    if (record.customerPaymentStatus === "Unpaid") continue;
     const product = record.product || "Netflix";
     for (const partner of partners) {
       const shares = partner.productShares;
@@ -125086,6 +125089,9 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
     const whatsappNumber = String(row.whatsappNumber || row.whatsapp || row.phone || row.mobile || "").trim();
     const facebookId = String(row.facebookId || row.facebook || row.fbid || row.facebooklink || row.fblink || "").trim();
     const autoSettle = settleHistoricalShares && date <= cutoff;
+    const rawPayStatus = String(row.paymentStatus ?? row.paid ?? row.customerPaid ?? row.payment_status ?? "Paid").trim();
+    const customerPaymentStatus = rawPayStatus.toLowerCase() === "unpaid" ? "Unpaid" : "Paid";
+    const shouldSettle = autoSettle && customerPaymentStatus === "Paid";
     toInsert.push({
       date,
       customerName,
@@ -125097,7 +125103,8 @@ router5.post("/finance/import-history", requireAuth, requireAdmin, async (req, r
       whatsappNumber,
       facebookId,
       isHistorical: true,
-      partnerShareSettled: autoSettle,
+      customerPaymentStatus,
+      partnerShareSettled: shouldSettle,
       isDeleted: false
     });
   }
@@ -125211,6 +125218,7 @@ router5.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, r
     let earnedNonSettled = 0;
     for (const record of records) {
       if (record.partnerShareSettled) continue;
+      if (record.customerPaymentStatus === "Unpaid") continue;
       const product = record.product || "Netflix";
       const pct = shares?.get(product) ?? 0;
       if (pct > 0) earnedNonSettled += record.price * pct / 100;
@@ -125221,6 +125229,7 @@ router5.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, r
   let globalEarned = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
+    if (record.customerPaymentStatus === "Unpaid") continue;
     const product = record.product || "Netflix";
     for (const partner of partners) {
       const shares = partner.productShares;
@@ -125332,6 +125341,7 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
     const shares = partner.productShares;
     let earnedAllTime = 0;
     let settledAllTime = 0;
+    let pendingAllTime = 0;
     for (const record of records) {
       const product = record.product || "Netflix";
       const pct = shares?.get(product) ?? 0;
@@ -125339,6 +125349,8 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
       const share = record.price * pct / 100;
       if (record.partnerShareSettled) {
         settledAllTime += share;
+      } else if (record.customerPaymentStatus === "Unpaid") {
+        pendingAllTime += share;
       } else {
         earnedAllTime += share;
       }
@@ -125352,6 +125364,7 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
       productShares: Object.fromEntries(shares || /* @__PURE__ */ new Map()),
       earnedAllTime,
       settledAllTime,
+      pendingAllTime,
       paidAllTime,
       balance
     };
@@ -125546,6 +125559,7 @@ router5.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (re
     totalRevenue += revenue;
     totalPartnerShare += partnerShare;
     const settled = Boolean(r2.partnerShareSettled);
+    const customerPaymentStatus = r2.customerPaymentStatus || "Paid";
     transactions.push({
       id: r2._id,
       date: r2.date.toISOString(),
@@ -125554,7 +125568,8 @@ router5.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (re
       revenue,
       sharePercent: pct,
       partnerShare,
-      partnerShareSettled: settled
+      partnerShareSettled: settled,
+      customerPaymentStatus
     });
   }
   res.json({
@@ -125574,18 +125589,54 @@ router5.post("/finance/mark-historical-settled", requireAuth, requireAdmin, asyn
   const FinanceRecord = getFinanceRecordModel(db);
   const rawCutoff = req.body?.cutoffDate;
   const cutoff = rawCutoff ? new Date(rawCutoff) : /* @__PURE__ */ new Date("2025-12-31T23:59:59.999Z");
+  const dryRun = Boolean(req.body?.dryRun);
   if (isNaN(cutoff.getTime())) {
     res.status(400).json({ error: "Invalid cutoffDate" });
     return;
   }
+  const baseFilter = { isHistorical: true, date: { $lte: cutoff }, isDeleted: { $ne: true }, partnerShareSettled: { $ne: true } };
+  if (dryRun) {
+    const [wouldSettle, wouldSkip] = await Promise.all([
+      FinanceRecord.countDocuments({ ...baseFilter, customerPaymentStatus: { $ne: "Unpaid" } }),
+      FinanceRecord.countDocuments({ ...baseFilter, customerPaymentStatus: "Unpaid" })
+    ]);
+    res.json({ dryRun: true, wouldSettle, wouldSkip });
+    return;
+  }
   const result = await FinanceRecord.updateMany(
-    { isHistorical: true, date: { $lte: cutoff }, isDeleted: { $ne: true }, partnerShareSettled: { $ne: true } },
+    { ...baseFilter, customerPaymentStatus: { $ne: "Unpaid" } },
     { $set: { partnerShareSettled: true } }
   );
+  const skipped = await FinanceRecord.countDocuments({ ...baseFilter, customerPaymentStatus: "Unpaid" });
   res.json({
     marked: result.modifiedCount,
-    message: `${result.modifiedCount} historical record(s) marked as settled (partner share won't count toward Balance Due).`
+    skipped,
+    message: `${result.modifiedCount} record(s) settled. ${skipped} skipped (customer payment pending \u2014 partner share stays Due).`
   });
+});
+router5.patch("/finance/records/:id/payment-status", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const FinanceRecord = getFinanceRecordModel(db);
+  const { id } = req.params;
+  const { customerPaymentStatus } = req.body;
+  if (!import_mongoose8.default.Types.ObjectId.isValid(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  if (!["Paid", "Unpaid"].includes(customerPaymentStatus)) {
+    res.status(400).json({ error: "customerPaymentStatus must be 'Paid' or 'Unpaid'" });
+    return;
+  }
+  const record = await FinanceRecord.findOneAndUpdate(
+    { _id: id, isDeleted: { $ne: true } },
+    { $set: { customerPaymentStatus } },
+    { new: true }
+  );
+  if (!record) {
+    res.status(404).json({ error: "Record not found" });
+    return;
+  }
+  res.json({ id: record._id, customerPaymentStatus: record.customerPaymentStatus });
 });
 var finance_default = router5;
 

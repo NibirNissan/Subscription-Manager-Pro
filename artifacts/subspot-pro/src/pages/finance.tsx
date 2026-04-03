@@ -46,13 +46,13 @@ type PartnerReport = {
   partner: { id: string; name: string; contact: string; productShares: Record<string, number> };
   totalRevenue: number;
   totalPartnerShare: number;
-  transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number; partnerShareSettled?: boolean }>;
+  transactions: Array<{ id: string; date: string; customerName: string; product: string; revenue: number; sharePercent: number; partnerShare: number; partnerShareSettled?: boolean; customerPaymentStatus?: "Paid" | "Unpaid" }>;
 };
 
 type PayoutPartner = {
   id: string; name: string; contact: string;
   productShares: Record<string, number>;
-  earnedAllTime: number; settledAllTime?: number; paidAllTime: number; balance: number;
+  earnedAllTime: number; settledAllTime?: number; pendingAllTime?: number; paidAllTime: number; balance: number;
 };
 
 type PartnerPayment = {
@@ -349,9 +349,11 @@ export default function Finance() {
   const [importLoading, setImportLoading]           = useState(false);
   const [settleHistoricalShares, setSettleHistoricalShares] = useState(true);
   const [settledCutoffDate, setSettledCutoffDate]   = useState(() => new Date().toISOString().split("T")[0]);
-  const [retroactiveLoading, setRetroactiveLoading] = useState(false);
-  const [retroactiveResult, setRetroactiveResult]   = useState<{ marked: number; message: string } | null>(null);
-  const [retroactiveCutoff, setRetroactiveCutoff]   = useState("2025-12-31");
+  const [retroactiveLoading, setRetroactiveLoading]   = useState(false);
+  const [retroactivePreviewLoading, setRetroactivePreviewLoading] = useState(false);
+  const [retroactiveResult, setRetroactiveResult]     = useState<{ marked: number; skipped?: number; message: string } | null>(null);
+  const [retroactivePreview, setRetroactivePreview]   = useState<{ wouldSettle: number; wouldSkip: number } | null>(null);
+  const [retroactiveCutoff, setRetroactiveCutoff]     = useState("2025-12-31");
 
   const apiBase = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -600,8 +602,28 @@ export default function Finance() {
     } finally { setReportLoading(false); }
   };
 
+  const handleRetroactivePreview = async () => {
+    setRetroactivePreviewLoading(true);
+    setRetroactivePreview(null);
+    setRetroactiveResult(null);
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/mark-historical-settled`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ cutoffDate: retroactiveCutoff, dryRun: true }),
+      });
+      const json = await res.json();
+      if (res.ok) setRetroactivePreview(json);
+      else toast({ title: "Preview failed", description: json.error, variant: "destructive" });
+    } catch {
+      toast({ title: "Network error", variant: "destructive" });
+    } finally {
+      setRetroactivePreviewLoading(false);
+    }
+  };
+
   const handleRetroactiveFix = async () => {
-    if (!window.confirm(`Mark all historical records on or before ${retroactiveCutoff} as "Settled (Historical)"?\n\nThis will remove their partner share from Balance Due and move it to Auto-Settled. This action is safe and can be re-run.`)) return;
     setRetroactiveLoading(true);
     setRetroactiveResult(null);
     const token = getAuthToken();
@@ -614,6 +636,7 @@ export default function Finance() {
       const json = await res.json();
       if (res.ok) {
         setRetroactiveResult(json);
+        setRetroactivePreview(null);
         fetchPayoutsSummary();
         toast({ title: "Retroactive fix applied", description: json.message });
       } else {
@@ -623,6 +646,28 @@ export default function Finance() {
       toast({ title: "Network error", variant: "destructive" });
     } finally {
       setRetroactiveLoading(false);
+    }
+  };
+
+  const handleMarkCustomerPaid = async (recordId: string) => {
+    const token = getAuthToken();
+    try {
+      const res = await fetch(`${apiBase}/api/finance/records/${recordId}/payment-status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ customerPaymentStatus: "Paid" }),
+      });
+      if (res.ok) {
+        // Refresh the partner report and payouts summary
+        if (partnerReport) handleViewReport(partnerReport.partner.id);
+        fetchPayoutsSummary();
+        toast({ title: "Marked as Paid", description: "Partner share now counts toward Balance Due." });
+      } else {
+        const json = await res.json();
+        toast({ title: "Update failed", description: json.error, variant: "destructive" });
+      }
+    } catch {
+      toast({ title: "Network error", variant: "destructive" });
     }
   };
 
@@ -1582,7 +1627,9 @@ export default function Finance() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-white">Fix Historical Partner Balances</p>
-                    <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">Already-imported historical records may have inflated your Partner Balance Due. This tool marks their partner share as <span className="text-sky-400 font-semibold">Settled (Historical)</span> so they don't count toward what you owe. Revenue and profit totals are not affected.</p>
+                    <p className="text-xs text-slate-400 mt-0.5 leading-relaxed">
+                      Marks partner shares as <span className="text-sky-400 font-semibold">Settled (Historical)</span> — but only for records where the <span className="text-white font-semibold">customer has already paid</span>. Records with pending customer payments are skipped and stay as <span className="text-amber-400 font-semibold">Pending</span> in the partner ledger.
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center gap-2 flex-wrap pl-11">
@@ -1590,24 +1637,67 @@ export default function Finance() {
                   <Input
                     type="date"
                     value={retroactiveCutoff}
-                    onChange={(e) => setRetroactiveCutoff(e.target.value)}
+                    onChange={(e) => { setRetroactiveCutoff(e.target.value); setRetroactivePreview(null); setRetroactiveResult(null); }}
                     className="h-8 text-xs px-2 bg-slate-800/60 border-slate-700 text-white w-40"
                   />
                   <Button
                     size="sm"
-                    onClick={handleRetroactiveFix}
-                    disabled={retroactiveLoading}
+                    onClick={handleRetroactivePreview}
+                    disabled={retroactivePreviewLoading || retroactiveLoading}
                     className="gap-1.5 h-8 text-xs"
-                    style={{ background: "rgba(14,165,233,0.2)", border: "1px solid rgba(14,165,233,0.35)", color: "#7dd3fc" }}
+                    style={{ background: "rgba(99,102,241,0.18)", border: "1px solid rgba(99,102,241,0.35)", color: "#a5b4fc" }}
                   >
-                    {retroactiveLoading ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
-                    Apply Fix
+                    {retroactivePreviewLoading ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />}
+                    Preview
                   </Button>
                 </div>
+
+                {/* Dry-run preview summary */}
+                {retroactivePreview && !retroactiveResult && (
+                  <div className="ml-11 rounded-lg p-3 space-y-2" style={{ background: "rgba(0,0,0,0.25)", border: "1px solid rgba(14,165,233,0.2)" }}>
+                    <p className="text-xs font-semibold text-sky-300">Safety Check — What will happen:</p>
+                    <div className="flex gap-3 flex-wrap">
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
+                        <p className="text-xs text-white">
+                          <span className="font-bold text-sky-300">{retroactivePreview.wouldSettle}</span> record{retroactivePreview.wouldSettle !== 1 ? "s" : ""} will be settled
+                          <span className="text-slate-500 ml-1">(customer paid ✓)</span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="w-2 h-2 rounded-full bg-amber-400 shrink-0" />
+                        <p className="text-xs text-white">
+                          <span className="font-bold text-amber-300">{retroactivePreview.wouldSkip}</span> record{retroactivePreview.wouldSkip !== 1 ? "s" : ""} will be skipped
+                          <span className="text-slate-500 ml-1">(customer payment pending)</span>
+                        </p>
+                      </div>
+                    </div>
+                    {retroactivePreview.wouldSettle === 0 ? (
+                      <p className="text-xs text-slate-500">No eligible records found — nothing to settle in this date range.</p>
+                    ) : (
+                      <Button
+                        size="sm"
+                        onClick={handleRetroactiveFix}
+                        disabled={retroactiveLoading}
+                        className="gap-1.5 h-8 text-xs mt-1"
+                        style={{ background: "rgba(14,165,233,0.22)", border: "1px solid rgba(14,165,233,0.4)", color: "#7dd3fc" }}
+                      >
+                        {retroactiveLoading ? <Loader2 size={12} className="animate-spin" /> : <CheckCircle2 size={12} />}
+                        Apply Fix ({retroactivePreview.wouldSettle} records)
+                      </Button>
+                    )}
+                  </div>
+                )}
+
+                {/* Applied result */}
                 {retroactiveResult && (
-                  <div className="pl-11">
-                    <p className="text-xs text-sky-400 font-medium">
-                      ✓ {retroactiveResult.marked} record{retroactiveResult.marked !== 1 ? "s" : ""} marked as settled. Partner Balance Due has been corrected.
+                  <div className="ml-11 rounded-lg p-3 space-y-1" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.2)" }}>
+                    <p className="text-xs font-semibold text-emerald-300">✓ Fix Applied</p>
+                    <p className="text-xs text-slate-400">
+                      <span className="text-white font-semibold">{retroactiveResult.marked}</span> record{retroactiveResult.marked !== 1 ? "s" : ""} marked as Settled (Historical)
+                      {(retroactiveResult.skipped ?? 0) > 0 && (
+                        <> · <span className="text-amber-300 font-semibold">{retroactiveResult.skipped}</span> skipped (customer payment still pending)</>
+                      )}
                     </p>
                   </div>
                 )}
@@ -1986,27 +2076,59 @@ export default function Finance() {
                   <p className="text-sm text-muted-foreground py-4 text-center">No transactions found for this partner.</p>
                 ) : (
                   <div className="space-y-2 max-h-96 overflow-y-auto">
-                    {partnerReport.transactions.map((tx) => (
-                      <div key={tx.id} className={`rounded-lg p-3 flex items-center justify-between gap-2 ${tx.partnerShareSettled ? "opacity-70" : ""}`} style={{ background: tx.partnerShareSettled ? "rgba(14,165,233,0.05)" : "rgba(255,255,255,0.03)", border: tx.partnerShareSettled ? "1px solid rgba(14,165,233,0.15)" : "1px solid rgba(255,255,255,0.07)" }}>
-                        <div className="min-w-0">
+                    {partnerReport.transactions.map((tx) => {
+                      const isSettled = tx.partnerShareSettled;
+                      const isPending = !isSettled && tx.customerPaymentStatus === "Unpaid";
+                      const isDue = !isSettled && !isPending;
+                      return (
+                      <div key={tx.id}
+                        className={`rounded-lg p-3 flex items-center justify-between gap-2 ${isSettled ? "opacity-70" : ""}`}
+                        style={{
+                          background: isSettled ? "rgba(14,165,233,0.05)" : isPending ? "rgba(245,158,11,0.05)" : "rgba(255,255,255,0.03)",
+                          border: isSettled ? "1px solid rgba(14,165,233,0.15)" : isPending ? "1px solid rgba(245,158,11,0.18)" : "1px solid rgba(255,255,255,0.07)",
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 flex-wrap">
                             <p className="text-sm font-medium truncate">{tx.customerName}</p>
-                            {tx.partnerShareSettled && (
+                            {isSettled && (
                               <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "rgba(14,165,233,0.15)", color: "#7dd3fc", border: "1px solid rgba(14,165,233,0.25)" }}>
-                                Settled (Historical)
+                                Settled (Old)
+                              </span>
+                            )}
+                            {isPending && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "rgba(245,158,11,0.15)", color: "#fcd34d", border: "1px solid rgba(245,158,11,0.3)" }}>
+                                Pending (Customer hasn't paid)
+                              </span>
+                            )}
+                            {isDue && (
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                                Due (New)
                               </span>
                             )}
                           </div>
                           <p className="text-xs text-muted-foreground mt-0.5">
                             {format(new Date(tx.date), "MMM d, yyyy")} · {tx.product} · {tx.sharePercent}%
                           </p>
+                          {isPending && !isViewOnly && (
+                            <button
+                              onClick={() => handleMarkCustomerPaid(tx.id)}
+                              className="mt-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-md transition-colors"
+                              style={{ background: "rgba(245,158,11,0.15)", color: "#fcd34d", border: "1px solid rgba(245,158,11,0.25)" }}
+                            >
+                              ✓ Mark Customer as Paid
+                            </button>
+                          )}
                         </div>
                         <div className="text-right shrink-0">
                           <p className="text-xs text-muted-foreground">৳{tx.revenue.toFixed(0)}</p>
-                          <p className={`text-sm font-bold ${tx.partnerShareSettled ? "text-sky-400/70 line-through" : "text-indigo-400"}`}>৳{tx.partnerShare.toFixed(2)}</p>
+                          <p className={`text-sm font-bold ${isSettled ? "text-sky-400/70 line-through" : isPending ? "text-amber-400/60 italic" : "text-indigo-400"}`}>
+                            ৳{tx.partnerShare.toFixed(2)}
+                          </p>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -2061,26 +2183,39 @@ export default function Finance() {
                       </Button>
                     </div>
                   </div>
-                  <div className={`grid gap-2 text-center ${(partner.settledAllTime ?? 0) > 0 ? "grid-cols-4" : "grid-cols-3"}`}>
-                    <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
-                      <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">Earned</p>
-                      <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
-                    </div>
-                    {(partner.settledAllTime ?? 0) > 0 && (
-                      <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(14,165,233,0.07)", border: "1px solid rgba(14,165,233,0.18)" }}>
-                        <p className="text-[10px] text-sky-400/70 font-medium uppercase tracking-wider">Settled</p>
-                        <p className="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">৳{(partner.settledAllTime ?? 0).toFixed(0)}</p>
+                  {(() => {
+                    const hasSettled = (partner.settledAllTime ?? 0) > 0;
+                    const hasPending = (partner.pendingAllTime ?? 0) > 0;
+                    const extraCols = (hasSettled ? 1 : 0) + (hasPending ? 1 : 0);
+                    return (
+                    <div className="grid gap-2 text-center" style={{ gridTemplateColumns: `repeat(${3 + extraCols}, minmax(0, 1fr))` }}>
+                      <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
+                        <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">Earned</p>
+                        <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
                       </div>
-                    )}
-                    <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.18)" }}>
-                      <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
-                      <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{partner.paidAllTime.toFixed(0)}</p>
+                      {hasSettled && (
+                        <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(14,165,233,0.07)", border: "1px solid rgba(14,165,233,0.18)" }}>
+                          <p className="text-[10px] text-sky-400/70 font-medium uppercase tracking-wider">Settled</p>
+                          <p className="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">৳{(partner.settledAllTime ?? 0).toFixed(0)}</p>
+                        </div>
+                      )}
+                      {hasPending && (
+                        <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(245,158,11,0.07)", border: "1px solid rgba(245,158,11,0.2)" }}>
+                          <p className="text-[10px] text-amber-400/70 font-medium uppercase tracking-wider">Pending</p>
+                          <p className="text-sm font-bold text-amber-300 mt-0.5 tabular-nums">৳{(partner.pendingAllTime ?? 0).toFixed(0)}</p>
+                        </div>
+                      )}
+                      <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.18)" }}>
+                        <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
+                        <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{partner.paidAllTime.toFixed(0)}</p>
+                      </div>
+                      <div className="rounded-xl py-2.5 px-2" style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
+                        <p className={`text-[10px] font-medium uppercase tracking-wider ${partner.balance > 0 ? "text-red-400/70" : "text-muted-foreground"}`}>Balance</p>
+                        <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>৳{partner.balance.toFixed(0)}</p>
+                      </div>
                     </div>
-                    <div className="rounded-xl py-2.5 px-2" style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
-                      <p className={`text-[10px] font-medium uppercase tracking-wider ${partner.balance > 0 ? "text-red-400/70" : "text-muted-foreground"}`}>Balance</p>
-                      <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>৳{partner.balance.toFixed(0)}</p>
-                    </div>
-                  </div>
+                    );
+                  })()}
                 </div>
               ))}
             </div>
