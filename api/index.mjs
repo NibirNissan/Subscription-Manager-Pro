@@ -139226,67 +139226,159 @@ var import_express22 = __toESM(require_express2(), 1);
 import { google as google3 } from "googleapis";
 var router22 = (0, import_express22.Router)();
 var GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
-var REDIRECT_PATH = "/api/admin/gmail-callback";
+var REDIRECT_URI = "https://developers.google.com/oauthplayground";
 function getOAuth2Client() {
   return new google3.auth.OAuth2(
     process.env.GMAIL_CLIENT_ID,
     process.env.GMAIL_CLIENT_SECRET,
-    `https://${process.env.REPLIT_DEV_DOMAIN}${REDIRECT_PATH}`
+    REDIRECT_URI
   );
 }
 router22.get("/admin/gmail-setup", (req, res) => {
-  if (!process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET) {
-    res.status(503).send("GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET not set.");
+  const clientId = process.env.GMAIL_CLIENT_ID || "";
+  const clientSecret = process.env.GMAIL_CLIENT_SECRET || "";
+  if (!clientId || !clientSecret) {
+    res.status(503).send("<h2>GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET not set in secrets.</h2>");
     return;
   }
   const oauth2 = getOAuth2Client();
-  const url = oauth2.generateAuthUrl({
+  const authUrl = oauth2.generateAuthUrl({
     access_type: "offline",
     prompt: "consent",
     scope: [GMAIL_SCOPE]
   });
-  res.redirect(url);
+  res.send(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Gmail Setup \u2014 Subspot Pro</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; max-width: 680px; margin: 50px auto; padding: 0 24px; color: #1e293b; }
+    h1 { font-size: 22px; margin-bottom: 4px; }
+    .sub { color: #64748b; margin-bottom: 32px; }
+    .step { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px 24px; margin-bottom: 16px; }
+    .step h2 { font-size: 15px; margin: 0 0 10px; }
+    .btn { display: inline-block; background: #2563eb; color: #fff; text-decoration: none;
+           padding: 10px 20px; border-radius: 7px; font-size: 14px; font-weight: 600; border: none; cursor: pointer; }
+    .btn:hover { background: #1d4ed8; }
+    textarea { width: 100%; height: 70px; font-family: monospace; font-size: 13px;
+               border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; resize: vertical; }
+    #result { background: #f0fdf4; border: 1px solid #86efac; border-radius: 8px;
+              padding: 16px; margin-top: 16px; display: none; }
+    #token { font-family: monospace; font-size: 13px; word-break: break-all;
+             background: #fff; border: 1px solid #d1fae5; border-radius: 6px; padding: 10px; margin: 8px 0; }
+    #error { background: #fef2f2; border: 1px solid #fca5a5; border-radius: 8px;
+             padding: 14px; margin-top: 12px; display: none; color: #b91c1c; font-size: 13px; }
+    .copy-btn { background: #16a34a; color: #fff; border: none; padding: 7px 14px;
+                border-radius: 6px; cursor: pointer; font-size: 13px; margin-top: 4px; }
+  </style>
+</head>
+<body>
+  <h1>Gmail OAuth Setup</h1>
+  <p class="sub">Two quick steps to connect Gmail with the correct scope \u2014 no Playground config needed.</p>
+
+  <div class="step">
+    <h2>Step 1 \u2014 Authorise Gmail access</h2>
+    <p style="font-size:14px;color:#475569;margin:0 0 12px">
+      Click the button below. Sign in with your <strong>master Gmail account</strong> and click <strong>Allow</strong>.
+      The scope is locked to <code>gmail.readonly</code> \u2014 nothing else.
+    </p>
+    <a href="${authUrl}" target="_blank" class="btn">\u{1F510} Authorise Gmail</a>
+  </div>
+
+  <div class="step">
+    <h2>Step 2 \u2014 Paste the redirect URL</h2>
+    <p style="font-size:14px;color:#475569;margin:0 0 12px">
+      After clicking Allow, your browser will land on the Google OAuth Playground page.
+      Copy the <strong>full URL</strong> from your browser's address bar (it starts with
+      <code>https://developers.google.com/oauthplayground?code=\u2026</code>) and paste it here:
+    </p>
+    <textarea id="callbackUrl" placeholder="https://developers.google.com/oauthplayground?code=4/0A..."></textarea>
+    <br><br>
+    <button class="btn" onclick="exchangeCode()">Get Refresh Token</button>
+    <div id="error"></div>
+    <div id="result">
+      <p style="margin:0 0 6px;font-weight:600;color:#15803d">\u2705 gmail.readonly scope confirmed \u2014 token ready!</p>
+      <div id="token"></div>
+      <button class="copy-btn" onclick="copyToken()">Copy Token</button>
+      <p style="font-size:13px;color:#64748b;margin:10px 0 0">
+        Paste this value into your Replit Secret named <strong>GMAIL_REFRESH_TOKEN</strong>, then save.
+      </p>
+    </div>
+  </div>
+
+  <script>
+    async function exchangeCode() {
+      const url = document.getElementById('callbackUrl').value.trim();
+      const errEl = document.getElementById('error');
+      const resultEl = document.getElementById('result');
+      errEl.style.display = 'none';
+      resultEl.style.display = 'none';
+      if (!url) { errEl.textContent = 'Please paste the redirect URL first.'; errEl.style.display='block'; return; }
+      try {
+        const res = await fetch('/api/admin/gmail-exchange', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ callbackUrl: url }),
+        });
+        const data = await res.json();
+        if (!res.ok) { errEl.textContent = data.error || 'Exchange failed.'; errEl.style.display='block'; return; }
+        document.getElementById('token').textContent = data.refreshToken;
+        resultEl.style.display = 'block';
+      } catch (e) {
+        errEl.textContent = 'Network error \u2014 is the server running?';
+        errEl.style.display = 'block';
+      }
+    }
+    function copyToken() {
+      const t = document.getElementById('token').textContent;
+      navigator.clipboard.writeText(t).then(() => {
+        event.target.textContent = 'Copied!';
+        setTimeout(() => event.target.textContent = 'Copy Token', 2000);
+      });
+    }
+  </script>
+</body>
+</html>`);
 });
-router22.get("/admin/gmail-callback", async (req, res) => {
-  const code = req.query.code;
+router22.post("/admin/gmail-exchange", async (req, res) => {
+  const { callbackUrl } = req.body;
+  if (!callbackUrl) {
+    res.status(400).json({ error: "callbackUrl is required." });
+    return;
+  }
+  let code = null;
+  try {
+    const parsed = new URL(callbackUrl);
+    code = parsed.searchParams.get("code");
+  } catch {
+    code = callbackUrl.trim();
+  }
   if (!code) {
-    res.status(400).send("Missing authorization code.");
+    res.status(400).json({ error: "Could not find an authorization code in that URL. Make sure you copied the full URL from your browser." });
     return;
   }
   try {
     const oauth2 = getOAuth2Client();
     const { tokens } = await oauth2.getToken(code);
-    const refreshToken = tokens.refresh_token || "";
+    if (!tokens.refresh_token) {
+      res.status(400).json({
+        error: "Google returned an access token but no refresh token. This usually means you already authorised this app before. Go to https://myaccount.google.com/permissions, revoke access for your app, then try again."
+      });
+      return;
+    }
     const scope = tokens.scope || "";
-    const hasCorrectScope = scope.includes("gmail.readonly");
-    res.send(`<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="UTF-8">
-  <title>Gmail Setup</title>
-  <style>
-    body { font-family: sans-serif; max-width: 700px; margin: 60px auto; padding: 0 20px; }
-    .ok  { color: #16a34a; font-weight: bold; }
-    .bad { color: #dc2626; font-weight: bold; }
-    .box { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px;
-           padding: 16px; font-family: monospace; word-break: break-all; font-size: 14px; }
-    button { margin-top: 10px; padding: 8px 16px; cursor: pointer; }
-    h2 { margin-top: 0; }
-  </style>
-</head>
-<body>
-  <h2>Gmail OAuth Setup</h2>
-  ${hasCorrectScope ? `<p class="ok">\u2705 gmail.readonly scope confirmed!</p>` : `<p class="bad">\u274C Wrong scope: ${scope}</p>`}
-  <p><strong>Scopes granted:</strong> ${scope || "(none)"}</p>
-  ${refreshToken ? `<p>Copy the refresh token below and save it as <code>GMAIL_REFRESH_TOKEN</code> in your Replit Secrets:</p>
-       <div class="box" id="token">${refreshToken}</div>
-       <button onclick="navigator.clipboard.writeText(document.getElementById('token').innerText).then(()=>this.innerText='Copied!')">Copy Token</button>` : `<p style="color:#dc2626">\u26A0\uFE0F No refresh token returned. This usually means the token already exists for this client \u2014 try revoking access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> and then re-authorising.</p>`}
-  <hr>
-  <p style="color:#64748b;font-size:13px">You can close this tab after copying the token.</p>
-</body>
-</html>`);
+    const hasGmail = scope.includes("gmail.readonly");
+    console.log(`[OTP] New token exchanged \u2014 scope: ${scope}, has gmail.readonly: ${hasGmail}`);
+    res.json({
+      refreshToken: tokens.refresh_token,
+      scope,
+      hasGmail
+    });
   } catch (err) {
-    res.status(500).send(`Error exchanging code: ${err?.message || err}`);
+    console.error("[OTP] Code exchange failed:", err?.message || err);
+    res.status(500).json({ error: `Exchange failed: ${err?.message || "Unknown error"}` });
   }
 });
 var gmail_setup_default = router22;
