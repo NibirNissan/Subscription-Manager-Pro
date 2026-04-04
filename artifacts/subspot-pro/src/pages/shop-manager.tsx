@@ -133,7 +133,15 @@ export default function ShopManager() {
   }, []);
 
   useEffect(() => { fetchProducts(); }, []);
-  useEffect(() => { if (activeTab === "inventory") fetchInventory(); }, [activeTab]);
+  useEffect(() => {
+    if (activeTab !== "inventory") return;
+    // Silently backfill deviceType="TV" on first inventory load for records that
+    // pre-date the deviceType field (those with "TV" in deviceName only).
+    fetch(`${getApiBase()}/api/subscriptions/backfill-device-types`, {
+      method: "POST",
+      headers: authHeaders(),
+    }).catch(() => {}).finally(() => fetchInventory());
+  }, [activeTab]);
 
   const handleBulkDeleteProducts = async () => {
     const ids = [...productSelection.selectedIds];
@@ -278,6 +286,16 @@ export default function ShopManager() {
 
   const handleRefreshSlots = async () => {
     setRefreshing(true);
+    try {
+      // Backfill deviceType="TV" for any subscriptions where deviceName contains "TV"
+      // (covers records created before the deviceType field existed)
+      await fetch(`${getApiBase()}/api/subscriptions/backfill-device-types`, {
+        method: "POST",
+        headers: authHeaders(),
+      });
+    } catch {
+      // non-fatal — inventory refresh still proceeds
+    }
     await fetchInventory();
     setRefreshing(false);
     toast({ title: "Slot counts refreshed from active customers" });

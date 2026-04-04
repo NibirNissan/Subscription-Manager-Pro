@@ -125000,6 +125000,23 @@ router4.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req
       res.status(400).json({ error: "Invalid action" });
   }
 });
+router4.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const result = await Sub.updateMany(
+    {
+      isDeleted: { $ne: true },
+      isCancelled: { $ne: true },
+      deviceType: { $ne: "TV" },
+      deviceName: { $regex: /tv/i }
+    },
+    { $set: { deviceType: "TV", updatedAt: /* @__PURE__ */ new Date() } }
+  );
+  res.json({
+    updated: result.modifiedCount,
+    message: `Backfill complete \u2014 ${result.modifiedCount} subscription(s) updated to deviceType="TV".`
+  });
+});
 var subscriptions_default = router4;
 
 // src/routes/finance.ts
@@ -134729,7 +134746,22 @@ async function enrichWithSlots(accounts, Sub) {
         count: { $sum: 1 },
         tvCount: {
           $sum: {
-            $cond: [{ $eq: [{ $ifNull: ["$deviceType", "Mobile/PC"] }, "TV"] }, 1, 0]
+            $cond: {
+              if: {
+                $or: [
+                  { $eq: ["$deviceType", "TV"] },
+                  {
+                    $regexMatch: {
+                      input: { $ifNull: ["$deviceName", ""] },
+                      regex: "tv",
+                      options: "i"
+                    }
+                  }
+                ]
+              },
+              then: 1,
+              else: 0
+            }
           }
         }
       }

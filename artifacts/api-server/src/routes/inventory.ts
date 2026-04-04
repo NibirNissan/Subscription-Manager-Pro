@@ -47,7 +47,22 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
           count: { $sum: 1 },
           tvCount: {
             $sum: {
-              $cond: [{ $eq: [{ $ifNull: ["$deviceType", "Mobile/PC"] }, "TV"] }, 1, 0],
+              $cond: {
+                if: {
+                  $or: [
+                    { $eq: ["$deviceType", "TV"] },
+                    {
+                      $regexMatch: {
+                        input: { $ifNull: ["$deviceName", ""] },
+                        regex: "tv",
+                        options: "i",
+                      },
+                    },
+                  ],
+                },
+                then: 1,
+                else: 0,
+              },
             },
           },
         },

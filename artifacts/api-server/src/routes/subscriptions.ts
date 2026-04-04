@@ -772,4 +772,27 @@ router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req,
   }
 });
 
+// Backfill endpoint: stamps deviceType="TV" on all active subscriptions
+// where deviceName contains "tv" (case-insensitive) and deviceType is not already "TV".
+// Safe to call multiple times — only updates records that need it.
+router.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+
+  const result = await Sub.updateMany(
+    {
+      isDeleted: { $ne: true },
+      isCancelled: { $ne: true },
+      deviceType: { $ne: "TV" },
+      deviceName: { $regex: /tv/i },
+    },
+    { $set: { deviceType: "TV", updatedAt: new Date() } }
+  );
+
+  res.json({
+    updated: result.modifiedCount,
+    message: `Backfill complete — ${result.modifiedCount} subscription(s) updated to deviceType="TV".`,
+  });
+});
+
 export default router;
