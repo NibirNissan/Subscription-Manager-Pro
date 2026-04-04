@@ -21,6 +21,7 @@
     "express": "^5",
     "express-session": "^1.19.0",
     "google-auth-library": "^10.6.2",
+    "googleapis": "^171.4.0",
     "imapflow": "^1.2.18",
     "mongoose": "^9.3.3",
     "nodemailer": "^8.0.4",
