@@ -20489,27 +20489,27 @@ var require_router = __commonJS({
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var methods = METHODS.map((method) => method.toLowerCase());
-    module.exports = Router23;
+    module.exports = Router24;
     module.exports.Route = Route;
-    function Router23(options) {
-      if (!(this instanceof Router23)) {
-        return new Router23(options);
+    function Router24(options) {
+      if (!(this instanceof Router24)) {
+        return new Router24(options);
       }
       const opts = options || {};
-      function router23(req, res, next) {
-        router23.handle(req, res, next);
+      function router24(req, res, next) {
+        router24.handle(req, res, next);
       }
-      Object.setPrototypeOf(router23, this);
-      router23.caseSensitive = opts.caseSensitive;
-      router23.mergeParams = opts.mergeParams;
-      router23.params = {};
-      router23.strict = opts.strict;
-      router23.stack = [];
-      return router23;
+      Object.setPrototypeOf(router24, this);
+      router24.caseSensitive = opts.caseSensitive;
+      router24.mergeParams = opts.mergeParams;
+      router24.params = {};
+      router24.strict = opts.strict;
+      router24.stack = [];
+      return router24;
     }
-    Router23.prototype = function() {
+    Router24.prototype = function() {
     };
-    Router23.prototype.param = function param(name, fn) {
+    Router24.prototype.param = function param(name, fn) {
       if (!name) {
         throw new TypeError("argument name is required");
       }
@@ -20529,7 +20529,7 @@ var require_router = __commonJS({
       params.push(fn);
       return this;
     };
-    Router23.prototype.handle = function handle(req, res, callback) {
+    Router24.prototype.handle = function handle(req, res, callback) {
       if (!callback) {
         throw new TypeError("argument callback is required");
       }
@@ -20656,7 +20656,7 @@ var require_router = __commonJS({
         }
       }
     };
-    Router23.prototype.use = function use(handler2) {
+    Router24.prototype.use = function use(handler2) {
       let offset = 0;
       let path3 = "/";
       if (typeof handler2 !== "function") {
@@ -20689,7 +20689,7 @@ var require_router = __commonJS({
       }
       return this;
     };
-    Router23.prototype.route = function route(path3) {
+    Router24.prototype.route = function route(path3) {
       const route2 = new Route(path3);
       const layer = new Layer(path3, {
         sensitive: this.caseSensitive,
@@ -20704,7 +20704,7 @@ var require_router = __commonJS({
       return route2;
     };
     methods.concat("all").forEach(function(method) {
-      Router23.prototype[method] = function(path3) {
+      Router24.prototype[method] = function(path3) {
         const route = this.route(path3);
         route[method].apply(route, slice.call(arguments, 1));
         return this;
@@ -20887,13 +20887,13 @@ var require_application = __commonJS({
     var compileTrust = require_utils3().compileTrust;
     var resolve = __require("node:path").resolve;
     var once = require_once();
-    var Router23 = require_router();
+    var Router24 = require_router();
     var slice = Array.prototype.slice;
     var flatten = Array.prototype.flat;
     var app2 = exports = module.exports = {};
     var trustProxyDefaultSymbol = "@@symbol:trust_proxy_default";
     app2.init = function init() {
-      var router23 = null;
+      var router24 = null;
       this.cache = /* @__PURE__ */ Object.create(null);
       this.engines = /* @__PURE__ */ Object.create(null);
       this.settings = /* @__PURE__ */ Object.create(null);
@@ -20902,13 +20902,13 @@ var require_application = __commonJS({
         configurable: true,
         enumerable: true,
         get: function getrouter() {
-          if (router23 === null) {
-            router23 = new Router23({
+          if (router24 === null) {
+            router24 = new Router24({
               caseSensitive: this.enabled("case sensitive routing"),
               strict: this.enabled("strict routing")
             });
           }
-          return router23;
+          return router24;
         }
       });
     };
@@ -20979,15 +20979,15 @@ var require_application = __commonJS({
       if (fns.length === 0) {
         throw new TypeError("app.use() requires a middleware function");
       }
-      var router23 = this.router;
+      var router24 = this.router;
       fns.forEach(function(fn2) {
         if (!fn2 || !fn2.handle || !fn2.set) {
-          return router23.use(path3, fn2);
+          return router24.use(path3, fn2);
         }
         debug(".use app under %s", path3);
         fn2.mountpath = path3;
         fn2.parent = this;
-        router23.use(path3, function mounted_app(req, res, next) {
+        router24.use(path3, function mounted_app(req, res, next) {
           var orig = req.app;
           fn2.handle(req, res, function(err) {
             Object.setPrototypeOf(req, orig.request);
@@ -23514,7 +23514,7 @@ var require_express = __commonJS({
     var EventEmitter = __require("node:events").EventEmitter;
     var mixin = require_merge_descriptors();
     var proto = require_application();
-    var Router23 = require_router();
+    var Router24 = require_router();
     var req = require_request();
     var res = require_response();
     exports = module.exports = createApplication;
@@ -23536,8 +23536,8 @@ var require_express = __commonJS({
     exports.application = proto;
     exports.request = req;
     exports.response = res;
-    exports.Route = Router23.Route;
-    exports.Router = Router23;
+    exports.Route = Router24.Route;
+    exports.Router = Router24;
     exports.json = bodyParser.json;
     exports.raw = bodyParser.raw;
     exports.static = require_serve_static();
@@ -115990,14 +115990,14 @@ var require_dist6 = __commonJS({
 });
 
 // src/app.ts
-var import_express23 = __toESM(require_express2(), 1);
+var import_express24 = __toESM(require_express2(), 1);
 var import_cors = __toESM(require_lib3(), 1);
 var import_pino_http = __toESM(require_logger(), 1);
 import path2 from "path";
 import { fileURLToPath } from "url";
 
 // src/routes/index.ts
-var import_express22 = __toESM(require_express2(), 1);
+var import_express23 = __toESM(require_express2(), 1);
 
 // src/routes/health.ts
 var import_express = __toESM(require_express2(), 1);
@@ -139221,33 +139221,104 @@ router21.post("/subscriptions/otp", async (req, res) => {
 });
 var otp_default = router21;
 
-// src/routes/index.ts
+// src/routes/gmail-setup.ts
+var import_express22 = __toESM(require_express2(), 1);
+import { google as google3 } from "googleapis";
 var router22 = (0, import_express22.Router)();
-router22.use(health_default);
-router22.use(storage_default);
-router22.use(auth_default);
-router22.use(subscriptions_default);
-router22.use("/finance/partners", requireAuth, requireActivePlan);
-router22.use(finance_default);
-router22.use(customers_default);
-router22.use(dashboard_default);
-router22.use(pricelist_default);
-router22.use(products_default);
-router22.use("/employees", requireAuth, requireActivePlan);
-router22.use(employees_default);
-router22.use(sellers_default);
-router22.use(portal_default);
-router22.use(trash_default);
-router22.use(support_default);
-router22.use("/ai/knowledge-base", requireAuth, requireActivePlan);
-router22.use(ai_default);
-router22.use(feature_requests_default);
-router22.use(payment_requests_default);
-router22.use(settings_default);
-router22.use(activity_logs_default);
-router22.use(inventory_default);
-router22.use(otp_default);
-var routes_default = router22;
+var GMAIL_SCOPE = "https://www.googleapis.com/auth/gmail.readonly";
+var REDIRECT_PATH = "/api/admin/gmail-callback";
+function getOAuth2Client() {
+  return new google3.auth.OAuth2(
+    process.env.GMAIL_CLIENT_ID,
+    process.env.GMAIL_CLIENT_SECRET,
+    `https://${process.env.REPLIT_DEV_DOMAIN}${REDIRECT_PATH}`
+  );
+}
+router22.get("/admin/gmail-setup", (req, res) => {
+  if (!process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET) {
+    res.status(503).send("GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET not set.");
+    return;
+  }
+  const oauth2 = getOAuth2Client();
+  const url = oauth2.generateAuthUrl({
+    access_type: "offline",
+    prompt: "consent",
+    scope: [GMAIL_SCOPE]
+  });
+  res.redirect(url);
+});
+router22.get("/admin/gmail-callback", async (req, res) => {
+  const code = req.query.code;
+  if (!code) {
+    res.status(400).send("Missing authorization code.");
+    return;
+  }
+  try {
+    const oauth2 = getOAuth2Client();
+    const { tokens } = await oauth2.getToken(code);
+    const refreshToken = tokens.refresh_token || "";
+    const scope = tokens.scope || "";
+    const hasCorrectScope = scope.includes("gmail.readonly");
+    res.send(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Gmail Setup</title>
+  <style>
+    body { font-family: sans-serif; max-width: 700px; margin: 60px auto; padding: 0 20px; }
+    .ok  { color: #16a34a; font-weight: bold; }
+    .bad { color: #dc2626; font-weight: bold; }
+    .box { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px;
+           padding: 16px; font-family: monospace; word-break: break-all; font-size: 14px; }
+    button { margin-top: 10px; padding: 8px 16px; cursor: pointer; }
+    h2 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <h2>Gmail OAuth Setup</h2>
+  ${hasCorrectScope ? `<p class="ok">\u2705 gmail.readonly scope confirmed!</p>` : `<p class="bad">\u274C Wrong scope: ${scope}</p>`}
+  <p><strong>Scopes granted:</strong> ${scope || "(none)"}</p>
+  ${refreshToken ? `<p>Copy the refresh token below and save it as <code>GMAIL_REFRESH_TOKEN</code> in your Replit Secrets:</p>
+       <div class="box" id="token">${refreshToken}</div>
+       <button onclick="navigator.clipboard.writeText(document.getElementById('token').innerText).then(()=>this.innerText='Copied!')">Copy Token</button>` : `<p style="color:#dc2626">\u26A0\uFE0F No refresh token returned. This usually means the token already exists for this client \u2014 try revoking access at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a> and then re-authorising.</p>`}
+  <hr>
+  <p style="color:#64748b;font-size:13px">You can close this tab after copying the token.</p>
+</body>
+</html>`);
+  } catch (err) {
+    res.status(500).send(`Error exchanging code: ${err?.message || err}`);
+  }
+});
+var gmail_setup_default = router22;
+
+// src/routes/index.ts
+var router23 = (0, import_express23.Router)();
+router23.use(health_default);
+router23.use(storage_default);
+router23.use(auth_default);
+router23.use(subscriptions_default);
+router23.use("/finance/partners", requireAuth, requireActivePlan);
+router23.use(finance_default);
+router23.use(customers_default);
+router23.use(dashboard_default);
+router23.use(pricelist_default);
+router23.use(products_default);
+router23.use("/employees", requireAuth, requireActivePlan);
+router23.use(employees_default);
+router23.use(sellers_default);
+router23.use(portal_default);
+router23.use(trash_default);
+router23.use(support_default);
+router23.use("/ai/knowledge-base", requireAuth, requireActivePlan);
+router23.use(ai_default);
+router23.use(feature_requests_default);
+router23.use(payment_requests_default);
+router23.use(settings_default);
+router23.use(activity_logs_default);
+router23.use(inventory_default);
+router23.use(otp_default);
+router23.use(gmail_setup_default);
+var routes_default = router23;
 
 // src/lib/logger.ts
 var import_pino = __toESM(require_pino(), 1);
@@ -139270,7 +139341,7 @@ var logger = (0, import_pino.default)({
 // src/app.ts
 var __filename = fileURLToPath(import.meta.url);
 var __dirname2 = path2.dirname(__filename);
-var app = (0, import_express23.default)();
+var app = (0, import_express24.default)();
 app.use(
   (0, import_pino_http.default)({
     logger,
@@ -139294,11 +139365,11 @@ app.use((0, import_cors.default)({
   origin: true,
   credentials: true
 }));
-app.use(import_express23.default.json());
-app.use(import_express23.default.urlencoded({ extended: true }));
+app.use(import_express24.default.json());
+app.use(import_express24.default.urlencoded({ extended: true }));
 app.use("/api", routes_default);
 var clientDistPath = path2.join(__dirname2, "..", "..", "subspot-pro", "dist", "public");
-app.use(import_express23.default.static(clientDistPath));
+app.use(import_express24.default.static(clientDistPath));
 app.get("/{*splat}", (_req, res) => {
   res.sendFile(path2.join(clientDistPath, "index.html"));
 });

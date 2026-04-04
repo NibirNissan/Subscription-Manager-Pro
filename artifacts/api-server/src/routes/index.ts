@@ -20,6 +20,7 @@ import settingsRouter from "./settings";
 import activityLogsRouter from "./activity-logs";
 import inventoryRouter from "./inventory";
 import otpRouter from "./otp";
+import gmailSetupRouter from "./gmail-setup";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -54,5 +55,6 @@ router.use(settingsRouter);
 router.use(activityLogsRouter);
 router.use(inventoryRouter);
 router.use(otpRouter);
+router.use(gmailSetupRouter);
 
 export default router;
