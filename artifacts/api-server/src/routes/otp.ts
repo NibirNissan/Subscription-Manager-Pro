@@ -1,8 +1,6 @@
 import { Router, type IRouter } from "express";
-import { ImapFlow } from "imapflow";
+import { google } from "googleapis";
 import { Subscription } from "../models/Subscription";
-import { Seller } from "../models/Seller";
-import { getTenantConnection, getAccountInventoryModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
@@ -12,7 +10,7 @@ const router: IRouter = Router();
 interface RateBucket { count: number; resetAt: number }
 const rateLimiter = new Map<string, RateBucket>();
 const MAX_REQUESTS = 3;
-const WINDOW_MS = 60 * 60 * 1000; // 1 hour
+const WINDOW_MS = 60 * 60 * 1000;
 
 function checkRateLimit(key: string): { allowed: boolean; remaining: number; resetInMs: number } {
   const now = Date.now();
@@ -29,156 +27,162 @@ function checkRateLimit(key: string): { allowed: boolean; remaining: number; res
 }
 
 // ---------------------------------------------------------------------------
-// Decode quoted-printable encoding (Gmail often encodes email body this way)
+// Gmail API OAuth2 client (uses master Gmail account credentials)
 // ---------------------------------------------------------------------------
-function decodeQP(text: string): string {
-  return text
-    .replace(/=\r?\n/g, "")
-    .replace(/=([0-9A-Fa-f]{2})/g, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+function getGmailClient() {
+  const oauth2Client = new google.auth.OAuth2(
+    process.env.GMAIL_CLIENT_ID,
+    process.env.GMAIL_CLIENT_SECRET,
+  );
+  oauth2Client.setCredentials({
+    refresh_token: process.env.GMAIL_REFRESH_TOKEN,
+  });
+  return google.gmail({ version: "v1", auth: oauth2Client });
 }
 
 // ---------------------------------------------------------------------------
-// Decode base64 MIME parts
-// ---------------------------------------------------------------------------
-function decodeBase64(text: string): string {
-  try {
-    return Buffer.from(text.replace(/\s+/g, ""), "base64").toString("utf-8");
-  } catch {
-    return text;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Extract readable text from raw MIME source (without external parser)
-// ---------------------------------------------------------------------------
-function extractTextFromMime(source: Buffer): string {
-  const raw = source.toString("utf-8");
-
-  // Try to find text/plain or text/html parts
-  const parts: string[] = [];
-
-  // Split by MIME boundaries
-  const boundaryMatch = raw.match(/boundary="?([^"\r\n;]+)"?/i);
-  if (boundaryMatch) {
-    const boundary = boundaryMatch[1];
-    const sections = raw.split(new RegExp(`--${boundary.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`, "g"));
-    for (const section of sections) {
-      const isTextPart = /content-type:\s*text\//i.test(section);
-      if (!isTextPart) continue;
-      const isBase64 = /content-transfer-encoding:\s*base64/i.test(section);
-      const isQP = /content-transfer-encoding:\s*quoted-printable/i.test(section);
-      // Body is after double CRLF
-      const bodyMatch = section.match(/\r?\n\r?\n([\s\S]+)/);
-      if (!bodyMatch) continue;
-      let body = bodyMatch[1].trim();
-      if (isBase64) body = decodeBase64(body);
-      else if (isQP) body = decodeQP(body);
-      // Strip HTML tags for html parts
-      body = body.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&#\d+;/g, " ");
-      parts.push(body);
-    }
-  }
-
-  // Fallback: use entire raw source stripped of tags
-  if (parts.length === 0) {
-    parts.push(raw.replace(/<[^>]+>/g, " "));
-  }
-
-  return parts.join("\n");
-}
-
-// ---------------------------------------------------------------------------
-// Extract OTP code from decoded text
+// Extract OTP code from decoded email text
 // ---------------------------------------------------------------------------
 function extractOtpCode(text: string): string | null {
   if (!text) return null;
-
   const patterns = [
     /temporary access code[^\d]*(\d{4,8})/i,
+    /temporary code[^\d]*(\d{4,8})/i,
     /access code[:\s]+(\d{4,8})/i,
     /your code[:\s]+(\d{4,8})/i,
     /verification code[:\s]+(\d{4,8})/i,
     /code[:\s]+(\d{4,8})/i,
-    // Standalone 6-digit number (most common in Netflix emails)
+    // Standalone prominent number — 6 digit first (most common), then 4
     /\b(\d{6})\b/,
     /\b(\d{4})\b/,
   ];
-
-  for (const pattern of patterns) {
-    const m = text.match(pattern);
+  for (const p of patterns) {
+    const m = text.match(p);
     if (m) return m[1];
   }
   return null;
 }
 
 // ---------------------------------------------------------------------------
-// Fetch the latest Netflix OTP email via IMAP
+// Decode base64url-encoded Gmail message part data
 // ---------------------------------------------------------------------------
-async function fetchNetflixOtp(gmail: string, password: string): Promise<string | null> {
-  const client = new ImapFlow({
-    host: "imap.gmail.com",
-    port: 993,
-    secure: true,
-    auth: { user: gmail, pass: password },
-    logger: false,
-    tls: { rejectUnauthorized: false },
+function decodeBase64url(data: string): string {
+  const base64 = data.replace(/-/g, "+").replace(/_/g, "/");
+  return Buffer.from(base64, "base64").toString("utf-8");
+}
+
+// ---------------------------------------------------------------------------
+// Recursively extract plain text from a Gmail message payload
+// ---------------------------------------------------------------------------
+function extractTextFromPayload(payload: any): string {
+  if (!payload) return "";
+
+  const mimeType: string = payload.mimeType || "";
+
+  // Leaf text parts
+  if ((mimeType === "text/plain" || mimeType === "text/html") && payload.body?.data) {
+    let text = decodeBase64url(payload.body.data);
+    if (mimeType === "text/html") {
+      // Strip HTML tags
+      text = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&#\d+;/g, "");
+    }
+    return text;
+  }
+
+  // Recurse into multipart parts
+  if (payload.parts && Array.isArray(payload.parts)) {
+    return payload.parts.map(extractTextFromPayload).join("\n");
+  }
+
+  return "";
+}
+
+// ---------------------------------------------------------------------------
+// Search Master Gmail for a Netflix OTP email addressed to the customer's
+// Netflix account email, received in the last 10 minutes.
+// ---------------------------------------------------------------------------
+async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<string | null> {
+  const gmail = getGmailClient();
+
+  // Gmail search query — searches master inbox for Netflix emails
+  // The "deliveredto:" operator matches the original To/Delivered-To header
+  // even when email is forwarded into the master account.
+  const afterTimestamp = Math.floor((Date.now() - 10 * 60 * 1000) / 1000);
+  const query = `from:info@account.netflix.com deliveredto:${netflixAccountEmail} after:${afterTimestamp}`;
+
+  const listRes = await gmail.users.messages.list({
+    userId: "me",
+    q: query,
+    maxResults: 5,
   });
 
-  try {
-    await client.connect();
-    const lock = await client.getMailboxLock("INBOX");
+  const messages = listRes.data.messages;
+  if (!messages || messages.length === 0) return null;
 
-    try {
-      const since = new Date(Date.now() - 10 * 60 * 1000);
+  // Process newest first (list is already newest-first by default)
+  for (const msg of messages) {
+    const fullMsg = await gmail.users.messages.get({
+      userId: "me",
+      id: msg.id!,
+      format: "full",
+    });
 
-      // Search for emails from Netflix sent in the last 10 minutes
-      const uids = await client.search({ since, from: "info@account.netflix.com" });
+    const payload = fullMsg.data.payload;
+    if (!payload) continue;
 
-      if (!uids || uids.length === 0) return null;
+    // Check subject for relevance
+    const headers: Array<{ name: string; value: string }> = payload.headers || [];
+    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
 
-      // Process from newest UID to oldest
-      const sortedUids = [...uids].sort((a, b) => Number(b) - Number(a));
+    // Also verify the original recipient matches (extra safety check)
+    const toHeader = headers.find(h => h.name.toLowerCase() === "to")?.value || "";
+    const deliveredTo = headers.find(h => h.name.toLowerCase() === "delivered-to")?.value || "";
+    const xForwardedTo = headers.find(h => h.name.toLowerCase() === "x-forwarded-to")?.value || "";
 
-      for (const uid of sortedUids) {
-        const msg = await client.fetchOne(String(uid), { envelope: true, source: true });
-        if (!msg) continue;
+    const recipientHeaders = [toHeader, deliveredTo, xForwardedTo].join(" ").toLowerCase();
+    const accountEmail = netflixAccountEmail.toLowerCase();
 
-        const subject = msg.envelope?.subject || "";
-        const isRelevant =
-          /access code/i.test(subject) ||
-          /traveling/i.test(subject) ||
-          /household/i.test(subject) ||
-          /verify/i.test(subject) ||
-          /temporary/i.test(subject) ||
-          /netflix/i.test(subject);
-
-        if (!isRelevant) continue;
-
-        // Try subject first (sometimes code is in subject)
-        let code = extractOtpCode(subject);
-        if (!code && msg.source) {
-          const bodyText = extractTextFromMime(msg.source);
-          code = extractOtpCode(bodyText);
-        }
-
-        if (code) return code;
-      }
-    } finally {
-      lock.release();
+    // If none of the recipient headers contain the account email, skip
+    // (unless Gmail query already filtered perfectly — keep as safety net)
+    if (
+      recipientHeaders.length > 0 &&
+      !recipientHeaders.includes(accountEmail)
+    ) {
+      continue;
     }
 
-    return null;
-  } finally {
-    try { await client.logout(); } catch {}
+    // Try to extract from subject first
+    let code = extractOtpCode(subject);
+
+    // Then from body
+    if (!code) {
+      const bodyText = extractTextFromPayload(payload);
+      code = extractOtpCode(bodyText);
+    }
+
+    if (code) return code;
   }
+
+  return null;
 }
 
 // ---------------------------------------------------------------------------
 // POST /api/subscriptions/otp
 // Body: { phone, product }
-// Public endpoint — no seller auth required (customer portal use)
+// Public endpoint — used by the customer portal (no seller auth)
 // ---------------------------------------------------------------------------
 router.post("/subscriptions/otp", async (req, res): Promise<void> => {
+  // Validate Gmail API config
+  if (
+    !process.env.GMAIL_CLIENT_ID ||
+    !process.env.GMAIL_CLIENT_SECRET ||
+    !process.env.GMAIL_REFRESH_TOKEN ||
+    !process.env.GMAIL_MASTER_EMAIL
+  ) {
+    res.status(503).json({ error: "OTP service is not configured. Please contact admin." });
+    return;
+  }
+
   const { phone: rawPhone, product } = req.body as { phone?: string; product?: string };
 
   if (!rawPhone || !product) {
@@ -189,7 +193,7 @@ router.post("/subscriptions/otp", async (req, res): Promise<void> => {
   const phone = rawPhone.replace(/\s+/g, "");
   const rlKey = `${phone}::${product.toLowerCase()}`;
 
-  // Rate limit check (consume 1 token per request)
+  // Rate limit check
   const rl = checkRateLimit(rlKey);
   if (!rl.allowed) {
     const minutesLeft = Math.ceil(rl.resetInMs / 60000);
@@ -200,7 +204,7 @@ router.post("/subscriptions/otp", async (req, res): Promise<void> => {
     return;
   }
 
-  // Find the subscription by phone + product
+  // Find the subscription
   const sub = await Subscription.findOne({
     whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") },
     product: { $regex: new RegExp(`^${product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
@@ -208,60 +212,38 @@ router.post("/subscriptions/otp", async (req, res): Promise<void> => {
   }).lean() as any;
 
   if (!sub) {
-    res.status(404).json({ error: "Subscription not found for this phone and product." });
+    res.status(404).json({ error: "Subscription not found for this phone number and product." });
     return;
   }
 
-  // Must not be expired
+  // Must be active (not expired)
   const daysLeft = Math.ceil((new Date(sub.expiryDate).getTime() - Date.now()) / 86400000);
   if (daysLeft <= 0) {
     res.status(403).json({ error: "Your subscription has expired. Please renew to use this feature." });
     return;
   }
 
-  // TV devices are excluded from OTP
+  // TV devices cannot use OTP
   const deviceName = (sub.deviceName || "").toLowerCase();
-  if (deviceName.includes("tv")) {
+  if (deviceName.includes("tv") || sub.deviceType === "TV") {
     res.status(403).json({ error: "TV_DEVICE" });
     return;
   }
 
-  const gmail = (sub.gmail || "").trim().toLowerCase();
-  if (!gmail) {
-    res.status(400).json({ error: "No account email is linked to this subscription. Contact admin." });
+  // Must have a linked Gmail (Netflix account email)
+  const netflixEmail = (sub.gmail || "").trim().toLowerCase();
+  if (!netflixEmail) {
+    res.status(400).json({ error: "No Netflix account email is linked to this subscription. Contact admin." });
     return;
   }
 
-  // Get IMAP password: try inventory account first (admin-set), fall back to accountPassword on sub
-  let imapPassword = (sub.accountPassword || "").trim();
-
+  // Fetch OTP from Master Gmail via Gmail API
   try {
-    const seller = await Seller.findOne().lean() as any;
-    if (seller?.tenantMongoUri) {
-      const db = await getTenantConnection(seller.tenantMongoUri);
-      const Inv = getAccountInventoryModel(db);
-      const inv = await Inv.findOne({
-        loginEmail: { $regex: new RegExp(`^${gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
-        product: { $regex: new RegExp(`^${product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
-      }).lean() as any;
-      if (inv?.password) imapPassword = inv.password;
-    }
-  } catch {
-    // non-fatal — use accountPassword fallback
-  }
-
-  if (!imapPassword) {
-    res.status(500).json({ error: "No password configured for this account. Please contact admin." });
-    return;
-  }
-
-  // Fetch OTP from Gmail IMAP
-  try {
-    const code = await fetchNetflixOtp(gmail, imapPassword);
+    const code = await fetchNetflixOtpFromGmail(netflixEmail);
 
     if (!code) {
       res.status(404).json({
-        error: "No OTP email found in the last 10 minutes. Make sure you clicked 'Send Email' on Netflix first, then try again.",
+        error: "No code found. Please click 'Send Email' on Netflix and wait 30 seconds before retrying.",
         remaining: rl.remaining,
       });
       return;
@@ -270,13 +252,19 @@ router.post("/subscriptions/otp", async (req, res): Promise<void> => {
     res.json({ code, remaining: rl.remaining });
   } catch (err: any) {
     const msg = (err?.message || "").toLowerCase();
-    if (msg.includes("authenticationfailed") || msg.includes("invalid credentials") || msg.includes("username and password")) {
+    const status = err?.response?.status || err?.code;
+
+    if (status === 401 || msg.includes("invalid_grant") || msg.includes("token")) {
       res.status(401).json({
-        error: "Gmail login failed. The account's Gmail password or App Password may need to be updated. Contact admin.",
+        error: "Gmail API authentication failed. The refresh token may have expired. Contact admin.",
+      });
+    } else if (status === 403 || msg.includes("quota") || msg.includes("rate")) {
+      res.status(429).json({
+        error: "Gmail API quota exceeded. Please try again later.",
       });
     } else {
       res.status(500).json({
-        error: "Could not connect to the email inbox. Please try again in a moment.",
+        error: "Could not connect to the email service. Please try again in a moment.",
       });
     }
   }
