@@ -134699,21 +134699,26 @@ function isValidId2(id) {
 async function enrichWithSlots(accounts, Sub) {
   return Promise.all(
     accounts.map(async (acc) => {
+      const emailRegex2 = new RegExp(
+        `^${acc.loginEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
+        "i"
+      );
       const usedSlots = await Sub.countDocuments({
-        gmail: { $regex: new RegExp(`^${acc.loginEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
-        product: acc.product,
+        gmail: { $regex: emailRegex2 },
         isDeleted: { $ne: true },
         isCancelled: { $ne: true }
       });
+      const total = acc.totalSlots ?? 1;
+      const available = Math.max(0, total - usedSlots);
       return {
         id: acc._id,
         product: acc.product,
         loginEmail: acc.loginEmail,
         password: acc.password,
-        totalSlots: acc.totalSlots,
+        totalSlots: total,
         usedSlots,
-        availableSlots: Math.max(0, acc.totalSlots - usedSlots),
-        status: usedSlots >= acc.totalSlots ? "Full" : "Available",
+        availableSlots: available,
+        status: usedSlots >= total ? "Full" : "Available",
         notes: acc.notes || "",
         createdAt: acc.createdAt
       };

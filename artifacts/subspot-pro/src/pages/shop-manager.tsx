@@ -77,6 +77,7 @@ export default function ShopManager() {
   const [savingAccount, setSavingAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   const [revealedPasswords, setRevealedPasswords] = useState<Set<string>>(new Set());
   const [invForm, setInvForm] = useState({ product: "", loginEmail: "", password: "", totalSlots: "1", notes: "" });
 
@@ -259,6 +260,13 @@ export default function ShopManager() {
     }
   };
 
+  const handleRefreshSlots = async () => {
+    setRefreshing(true);
+    await fetchInventory();
+    setRefreshing(false);
+    toast({ title: "Slot counts refreshed from active customers" });
+  };
+
   const toggleReveal = (id: string) => {
     setRevealedPasswords(prev => {
       const next = new Set(prev);
@@ -313,10 +321,14 @@ export default function ShopManager() {
             </Button>
           )}
           {!isViewOnly && activeTab === "inventory" && (
-            <div className="flex gap-2">
+            <div className="flex gap-2 flex-wrap justify-end">
+              <Button variant="outline" size="sm" className="gap-2 border-slate-700 text-slate-300 hover:text-white" onClick={handleRefreshSlots} disabled={refreshing || loadingInventory}>
+                {refreshing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                Refresh Slots
+              </Button>
               <Button variant="outline" size="sm" className="gap-2 border-slate-700 text-slate-300 hover:text-white" onClick={handleSync} disabled={syncing}>
-                {syncing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
-                Sync
+                {syncing ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}
+                Sync Accounts
               </Button>
               <Button onClick={openAddAccount} className="gap-2 shrink-0">
                 <Plus size={16} /> Add Account
