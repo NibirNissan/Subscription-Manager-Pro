@@ -15,8 +15,10 @@ router.get("/customers", requireAuth, requirePermission("customers"), async (req
   const Sub = getSubscriptionModel(db);
   const CustomerModel = getCustomerModel(db);
 
+  // Fetch ALL subscriptions (including cancelled + old trash) so the master
+  // customer list is never missing anyone who has ever been added.
   const [subs, historicalCustomers] = await Promise.all([
-    Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 }),
+    Sub.find({}).sort({ createdAt: -1 }),
     CustomerModel.find({ isHistorical: true }),
   ]);
 
@@ -36,8 +38,16 @@ router.get("/customers", requireAuth, requirePermission("customers"), async (req
 
   for (const sub of subs) {
     const key = sub.whatsappNumber;
-    const isActive = calcDaysLeft(new Date(sub.expiryDate)) > 0;
     const subEmail = (sub as any).customerEmail || "";
+
+    // Treat both explicitly cancelled and old-trash records as "cancelled"
+    const isCancelled = Boolean((sub as any).isCancelled) || Boolean((sub as any).isDeleted);
+    const isOneTime = Boolean((sub as any).isOneTime);
+    const daysLeft = isCancelled ? -1 : (isOneTime ? 99999 : calcDaysLeft(new Date(sub.expiryDate)));
+    const isActive = !isCancelled && daysLeft > 0;
+    const isExpired = !isCancelled && daysLeft <= 0;
+
+    const subStatus = isCancelled ? "cancelled" : (isActive ? "active" : "expired");
 
     if (!customerMap[key]) {
       customerMap[key] = {
@@ -48,7 +58,7 @@ router.get("/customers", requireAuth, requirePermission("customers"), async (req
         facebookId: "",
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
-        status: isActive ? "active" : "expired",
+        status: subStatus,
         isHistorical: false,
         purchaseCount: 1,
         lastProduct: sub.product,
@@ -62,15 +72,18 @@ router.get("/customers", requireAuth, requirePermission("customers"), async (req
       }
       if (new Date(sub.startDate) > existing.lastSeen) {
         existing.lastSeen = new Date(sub.startDate);
-        existing.lastProduct = sub.product;
+        if (!isCancelled) existing.lastProduct = sub.product;
       }
+      // Status priority: active > expired > cancelled
       if (isActive) {
         existing.status = "active";
+      } else if (isExpired && existing.status === "cancelled") {
+        existing.status = "expired";
       }
     }
   }
 
-  // Merge in historical-only customers (not already in the map from subscriptions)
+  // Merge in historical-only customers (finance-imported, not in subscriptions)
   for (const hc of historicalCustomers) {
     const key = (hc as any).whatsappNumber;
     if (!key || customerMap[key]) continue;
@@ -113,9 +126,9 @@ router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Pro
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
-  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: new Date() } }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isCancelled: true, cancelledAt: new Date() } }, { new: true });
   if (!sub) { res.status(404).json({ error: "Customer not found" }); return; }
-  res.json({ message: "Customer moved to trash" });
+  res.json({ message: "Subscription cancelled" });
 });
 
 router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -137,7 +150,7 @@ router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res
   }
 
   if (action === "delete") {
-    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: new Date() } });
+    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isCancelled: true, cancelledAt: new Date() } });
     res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });

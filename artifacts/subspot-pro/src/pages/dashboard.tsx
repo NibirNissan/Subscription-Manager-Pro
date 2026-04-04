@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Trash2, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -176,13 +176,13 @@ export default function Dashboard() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Are you sure you want to delete this subscription?")) return;
+    if (!window.confirm("Cancel this subscription? The customer will remain in the Master List with a 'Cancelled' status.")) return;
     try {
       await deleteMutation.mutateAsync({ id });
-      toast({ title: "Deleted subscription" });
+      toast({ title: "Subscription cancelled", description: "Customer is still visible in the Master List." });
       invalidateAll();
     } catch (error: any) {
-      toast({ title: "Failed to delete", description: error?.data?.error, variant: "destructive" });
+      toast({ title: "Failed to cancel", description: error?.data?.error, variant: "destructive" });
     }
   };
 
@@ -475,8 +475,8 @@ export default function Dashboard() {
                     <RefreshCw size={16} />
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(sub.id)} title="Delete">
-                  <Trash2 size={16} />
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-orange-400 hover:bg-orange-500/10" onClick={() => handleDelete(sub.id)} title="Cancel Subscription">
+                  <Ban size={16} />
                 </Button>
               </>
             )}

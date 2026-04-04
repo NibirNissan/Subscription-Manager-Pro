@@ -15,7 +15,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, MessageCircle, Download, Trash2, Search, CalendarDays, CheckCheck, Lock, Mail, Users, ShieldOff } from "lucide-react";
+import { Copy, MessageCircle, Download, Ban, Search, CalendarDays, CheckCheck, Lock, Mail, Users, ShieldOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -89,15 +89,15 @@ export default function Customers() {
   const selection = useBulkSelection(filteredCustomers.map((c: any) => c.id));
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this customer from the master list?")) return;
+    if (!window.confirm("Cancel this customer's subscription? They will remain in the Master List with a 'Cancelled' status.")) return;
     try {
       const customerName = (customers || []).find((c: any) => c.id === id)?.name || "";
       await deleteMutation.mutateAsync({ id });
-      logActivity("Deleted Customer", customerName);
-      toast({ title: "Customer deleted" });
+      logActivity("Cancelled Subscription", customerName);
+      toast({ title: "Subscription cancelled", description: "Customer remains in the Master List." });
       queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
     } catch (error: any) {
-      toast({ title: "Failed to delete", description: error?.data?.error, variant: "destructive" });
+      toast({ title: "Failed to cancel", description: error?.data?.error, variant: "destructive" });
     }
   };
 
@@ -316,9 +316,9 @@ export default function Customers() {
                               }}>
                                 <MessageCircle size={14} />
                               </Button>
-                              {!isViewOnly && (
-                                <Button variant="ghost" size="sm" className="text-slate-500 hover:text-red-400 hover:bg-red-500/10" onClick={() => handleDelete(customer.id)}>
-                                  <Trash2 size={14} />
+                              {!isViewOnly && customer.status !== "cancelled" && (
+                                <Button variant="ghost" size="sm" className="text-slate-500 hover:text-orange-400 hover:bg-orange-500/10" title="Cancel Subscription" onClick={() => handleDelete(customer.id)}>
+                                  <Ban size={14} />
                                 </Button>
                               )}
                             </div>

@@ -162,7 +162,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.sellerId;
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel((req as any).tenantDb);
-  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ gmail: 1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true }, isCancelled: { $ne: true } }).sort({ gmail: 1 });
 
   const sharedGrouped: Record<string, Record<string, any[]>> = {};
   const generalSubs: any[] = [];
@@ -397,10 +397,10 @@ router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void>
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: new Date() } }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isCancelled: true, cancelledAt: new Date() } }, { new: true });
   if (!sub) { res.status(404).json({ error: "Subscription not found" }); return; }
 
-  res.json({ message: "Subscription moved to trash" });
+  res.json({ message: "Subscription cancelled" });
 });
 
 router.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res): Promise<void> => {

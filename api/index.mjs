@@ -118621,6 +118621,8 @@ var subscriptionSchema = new import_mongoose5.default.Schema({
   price: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
   followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  isCancelled: { type: Boolean, default: false },
+  cancelledAt: { type: Date, default: null },
   isDeleted: { type: Boolean, default: false },
   deletedAt: { type: Date, default: null },
   createdAt: { type: Date, default: Date.now },
@@ -124353,7 +124355,7 @@ router4.get("/subscriptions", requireAuth, async (req, res) => {
   const sellerId = req.currentUser.sellerId;
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(req.tenantDb);
-  const subs = await Sub.find({ isDeleted: { $ne: true } }).sort({ gmail: 1 });
+  const subs = await Sub.find({ isDeleted: { $ne: true }, isCancelled: { $ne: true } }).sort({ gmail: 1 });
   const sharedGrouped = {};
   const generalSubs = [];
   for (const sub of subs) {
@@ -124567,12 +124569,12 @@ router4.delete("/subscriptions/:id", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isCancelled: true, cancelledAt: /* @__PURE__ */ new Date() } }, { new: true });
   if (!sub) {
     res.status(404).json({ error: "Subscription not found" });
     return;
   }
-  res.json({ message: "Subscription moved to trash" });
+  res.json({ message: "Subscription cancelled" });
 });
 router4.patch("/subscriptions/:id/follow-up-status", requireAuth, async (req, res) => {
   const Sub = getSubscriptionModel(req.tenantDb);
@@ -125653,14 +125655,19 @@ router6.get("/customers", requireAuth, requirePermission("customers"), async (re
   const Sub = getSubscriptionModel(db);
   const CustomerModel = getCustomerModel(db);
   const [subs, historicalCustomers] = await Promise.all([
-    Sub.find({ isDeleted: { $ne: true } }).sort({ createdAt: -1 }),
+    Sub.find({}).sort({ createdAt: -1 }),
     CustomerModel.find({ isHistorical: true })
   ]);
   const customerMap = {};
   for (const sub of subs) {
     const key = sub.whatsappNumber;
-    const isActive = calcDaysLeft2(new Date(sub.expiryDate)) > 0;
     const subEmail = sub.customerEmail || "";
+    const isCancelled = Boolean(sub.isCancelled) || Boolean(sub.isDeleted);
+    const isOneTime = Boolean(sub.isOneTime);
+    const daysLeft = isCancelled ? -1 : isOneTime ? 99999 : calcDaysLeft2(new Date(sub.expiryDate));
+    const isActive = !isCancelled && daysLeft > 0;
+    const isExpired = !isCancelled && daysLeft <= 0;
+    const subStatus = isCancelled ? "cancelled" : isActive ? "active" : "expired";
     if (!customerMap[key]) {
       customerMap[key] = {
         id: sub._id.toString(),
@@ -125670,7 +125677,7 @@ router6.get("/customers", requireAuth, requirePermission("customers"), async (re
         facebookId: "",
         firstSeen: new Date(sub.startDate),
         lastSeen: new Date(sub.startDate),
-        status: isActive ? "active" : "expired",
+        status: subStatus,
         isHistorical: false,
         purchaseCount: 1,
         lastProduct: sub.product
@@ -125684,10 +125691,12 @@ router6.get("/customers", requireAuth, requirePermission("customers"), async (re
       }
       if (new Date(sub.startDate) > existing.lastSeen) {
         existing.lastSeen = new Date(sub.startDate);
-        existing.lastProduct = sub.product;
+        if (!isCancelled) existing.lastProduct = sub.product;
       }
       if (isActive) {
         existing.status = "active";
+      } else if (isExpired && existing.status === "cancelled") {
+        existing.status = "expired";
       }
     }
   }
@@ -125732,12 +125741,12 @@ router6.delete("/customers/:id", requireAuth, requireAdmin, async (req, res) => 
     res.status(400).json({ error: "Invalid customer id" });
     return;
   }
-  const sub = await Sub.findByIdAndUpdate(id, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } }, { new: true });
+  const sub = await Sub.findByIdAndUpdate(id, { $set: { isCancelled: true, cancelledAt: /* @__PURE__ */ new Date() } }, { new: true });
   if (!sub) {
     res.status(404).json({ error: "Customer not found" });
     return;
   }
-  res.json({ message: "Customer moved to trash" });
+  res.json({ message: "Subscription cancelled" });
 });
 router6.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res) => {
   const Sub = getSubscriptionModel(req.tenantDb);
@@ -125752,7 +125761,7 @@ router6.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, re
     return;
   }
   if (action === "delete") {
-    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isDeleted: true, deletedAt: /* @__PURE__ */ new Date() } });
+    await Sub.updateMany({ _id: { $in: validIds } }, { $set: { isCancelled: true, cancelledAt: /* @__PURE__ */ new Date() } });
     res.json({ affected: validIds.length });
   } else {
     res.status(400).json({ error: "Invalid action" });
