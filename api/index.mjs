@@ -130875,8 +130875,16 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
         console.error("[OTP] Token info error:", info.error, info.error_description);
       } else {
         console.log("[OTP] Token scopes:", info.scope || "(none)");
-        const hasGmail = (info.scope || "").includes("gmail");
-        console.log(hasGmail ? "[OTP] \u2705 Gmail scope confirmed." : "[OTP] \u274C Gmail scope NOT present in token.");
+        const hasGmail = (info.scope || "").includes("gmail.readonly") || (info.scope || "").includes("mail.google");
+        if (hasGmail) {
+          console.log("[OTP] \u2705 gmail.readonly scope confirmed \u2014 ready.");
+        } else {
+          console.error("[OTP] \u274C gmail.readonly scope missing. Token only has:", info.scope);
+          const authUrl = `https://accounts.google.com/o/oauth2/auth?client_id=${encodeURIComponent(process.env.GMAIL_CLIENT_ID)}&redirect_uri=${encodeURIComponent("https://developers.google.com/oauthplayground")}&response_type=code&scope=${encodeURIComponent("https://www.googleapis.com/auth/gmail.readonly")}&access_type=offline&prompt=consent`;
+          console.log("[OTP] \u{1F449} Visit this URL to authorise with the correct scope:");
+          console.log("[OTP] " + authUrl);
+          console.log("[OTP] After approving, paste the auth code into OAuth Playground Step 2 to get a refresh token.");
+        }
       }
     }
     const gmail = getGmailClient();

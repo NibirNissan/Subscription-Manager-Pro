@@ -464,10 +464,9 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     return;
   }
   const token = process.env.GMAIL_REFRESH_TOKEN || "";
-  // Print length + first 8 chars so we can confirm which token is loaded (never logs the full secret)
   console.log(`[OTP] Token loaded — length: ${token.length}, starts with: "${token.slice(0, 8)}..."`);
   try {
-    // Step 1: exchange refresh token for access token and inspect its scopes
+    // Exchange refresh token for access token and inspect its scopes
     const oauth2 = new google.auth.OAuth2(
       process.env.GMAIL_CLIENT_ID,
       process.env.GMAIL_CLIENT_SECRET,
@@ -482,11 +481,20 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
         console.error("[OTP] Token info error:", info.error, info.error_description);
       } else {
         console.log("[OTP] Token scopes:", info.scope || "(none)");
-        const hasGmail = (info.scope || "").includes("gmail");
-        console.log(hasGmail ? "[OTP] ✅ Gmail scope confirmed." : "[OTP] ❌ Gmail scope NOT present in token.");
+        const hasGmail = (info.scope || "").includes("gmail.readonly") || (info.scope || "").includes("mail.google");
+        if (hasGmail) {
+          console.log("[OTP] ✅ gmail.readonly scope confirmed — ready.");
+        } else {
+          console.error("[OTP] ❌ gmail.readonly scope missing. Token only has:", info.scope);
+          // Print the exact URL the user should visit to get the correct token
+          const authUrl = `https://accounts.google.com/o/oauth2/auth?client_id=${encodeURIComponent(process.env.GMAIL_CLIENT_ID!)}&redirect_uri=${encodeURIComponent("https://developers.google.com/oauthplayground")}&response_type=code&scope=${encodeURIComponent("https://www.googleapis.com/auth/gmail.readonly")}&access_type=offline&prompt=consent`;
+          console.log("[OTP] 👉 Visit this URL to authorise with the correct scope:");
+          console.log("[OTP] " + authUrl);
+          console.log("[OTP] After approving, paste the auth code into OAuth Playground Step 2 to get a refresh token.");
+        }
       }
     }
-    // Step 2: try a real Gmail API call
+    // Try the real Gmail API call
     const gmail = getGmailClient();
     await gmail.users.labels.list({ userId: "me" });
     console.log("[OTP] ✅ Gmail API connected and token is valid.");
