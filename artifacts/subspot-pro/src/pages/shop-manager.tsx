@@ -80,9 +80,12 @@ export default function ShopManager() {
   const [revealedPasswords, setRevealedPasswords] = useState<Set<string>>(new Set());
   const [invForm, setInvForm] = useState({ product: "", loginEmail: "", password: "", totalSlots: "1", notes: "" });
 
+  const [filterProduct, setFilterProduct] = useState<string>("All");
+
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const hasShopAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("shop")));
-  const sharedCategories = sellerCategories.filter(c => c.type === "shared").map(c => c.name);
+  const allCategoryNames = sellerCategories.map(c => c.name);
+  const filteredInventory = filterProduct === "All" ? inventory : inventory.filter(a => a.product === filterProduct);
 
   useEffect(() => {
     if (user && !hasShopAccess) setLocation("/");
@@ -189,7 +192,8 @@ export default function ShopManager() {
 
   const openAddAccount = () => {
     setEditingAccount(null);
-    setInvForm({ product: sharedCategories[0] || "", loginEmail: "", password: "", totalSlots: "1", notes: "" });
+    const firstCat = sellerCategories[0];
+    setInvForm({ product: firstCat?.name || "", loginEmail: "", password: "", totalSlots: String(firstCat?.slotCount ?? 1), notes: "" });
     setInventoryDialog(true);
   };
 
@@ -482,13 +486,39 @@ export default function ShopManager() {
               </Card>
             </div>
 
-            {/* Hint banner */}
+            {/* Hint banner (only when no accounts at all) */}
             {inventory.length === 0 && !loadingInventory && (
               <div className="mb-4 p-3 bg-indigo-500/10 border border-indigo-500/20 rounded-xl flex items-start gap-3">
                 <RefreshCw size={15} className="text-indigo-400 mt-0.5 shrink-0" />
                 <p className="text-indigo-300 text-sm">
                   Click <strong>Sync</strong> to automatically import all existing shared accounts from your subscriptions, or click <strong>Add Account</strong> to add manually.
                 </p>
+              </div>
+            )}
+
+            {/* ── Filter bar — dynamic from Category Manager ── */}
+            {inventory.length > 0 && (
+              <div className="flex flex-wrap gap-2 mb-5">
+                <button
+                  onClick={() => setFilterProduct("All")}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${filterProduct === "All" ? "bg-indigo-600 text-white border-indigo-500" : "bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white hover:border-slate-600"}`}
+                >
+                  All <span className="ml-1 opacity-70">({inventory.length})</span>
+                </button>
+                {/* Only show filter buttons for categories that actually have accounts in inventory */}
+                {Array.from(new Set(inventory.map(a => a.product))).map(product => {
+                  const count = inventory.filter(a => a.product === product).length;
+                  const isActive = filterProduct === product;
+                  return (
+                    <button
+                      key={product}
+                      onClick={() => setFilterProduct(product)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${isActive ? "bg-indigo-600 text-white border-indigo-500" : "bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white hover:border-slate-600"}`}
+                    >
+                      {product} <span className="ml-1 opacity-70">({count})</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -504,53 +534,77 @@ export default function ShopManager() {
                   <p className="text-slate-500 text-sm">Use Sync to import from existing subscriptions, or add manually.</p>
                 </CardContent>
               </Card>
+            ) : filteredInventory.length === 0 ? (
+              <Card className="border-slate-800">
+                <CardContent className="py-10 flex flex-col items-center gap-2 text-center">
+                  <p className="text-slate-400 font-medium">No accounts for "{filterProduct}"</p>
+                  <p className="text-slate-600 text-sm">Try adding one or switch the filter.</p>
+                </CardContent>
+              </Card>
             ) : (
-              <div className="space-y-3">
-                {inventory.map((acc) => {
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {filteredInventory.map((acc) => {
                   const revealed = revealedPasswords.has(acc.id);
                   const slotPct = acc.totalSlots > 0 ? (acc.usedSlots / acc.totalSlots) * 100 : 0;
                   return (
-                    <Card key={acc.id} className={`border-slate-800 bg-slate-900/50 hover:border-slate-700 transition-colors ${acc.status === "Full" ? "border-red-500/20" : "border-emerald-500/10"}`}>
+                    <Card key={acc.id} className={`border transition-colors hover:border-slate-600 ${acc.status === "Full" ? "border-red-500/25 bg-red-950/10" : "border-slate-800 bg-slate-900/60"}`}>
                       <CardContent className="p-4">
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="flex-1 min-w-0">
-                            <div className="flex items-center gap-2 mb-1 flex-wrap">
-                              <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs">{acc.product}</Badge>
-                              <Badge className={`text-xs border ${acc.status === "Available" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-red-500/10 text-red-400 border-red-500/30"}`}>
-                                {acc.status === "Available" ? <><CheckCircle2 size={10} className="inline mr-1" />Available</> : <><AlertCircle size={10} className="inline mr-1" />Full</>}
-                              </Badge>
-                            </div>
-                            <p className="text-white font-semibold text-sm font-mono truncate">{acc.loginEmail}</p>
-                            {acc.password ? (
-                              <div className="flex items-center gap-2 mt-1">
-                                <span className="text-slate-400 text-xs font-mono">
-                                  {revealed ? acc.password : "•".repeat(Math.min(acc.password.length, 12))}
-                                </span>
-                                <button onClick={() => toggleReveal(acc.id)} className="text-slate-600 hover:text-slate-400 transition-colors">
-                                  {revealed ? <EyeOff size={12} /> : <Eye size={12} />}
-                                </button>
-                              </div>
-                            ) : (
-                              <span className="text-slate-600 text-xs italic">No password saved</span>
-                            )}
-                            {acc.notes && <p className="text-slate-500 text-xs mt-1 truncate">{acc.notes}</p>}
-                          </div>
 
-                          {/* Slot meter */}
-                          <div className="flex flex-col items-end gap-2 shrink-0">
-                            <span className="text-slate-300 text-sm font-semibold">{acc.usedSlots}/{acc.totalSlots}</span>
-                            <div className="w-20 h-1.5 bg-slate-700 rounded-full overflow-hidden">
-                              <div
-                                className={`h-full rounded-full transition-all ${slotPct >= 100 ? "bg-red-500" : slotPct >= 80 ? "bg-amber-500" : "bg-emerald-500"}`}
-                                style={{ width: `${Math.min(slotPct, 100)}%` }}
-                              />
-                            </div>
-                            <span className="text-slate-500 text-xs">{acc.availableSlots} free</span>
-                          </div>
+                        {/* Top row: category badge + status */}
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs font-medium px-2 py-0.5">
+                            {acc.product}
+                          </Badge>
+                          <Badge className={`text-xs border flex items-center gap-1 ${acc.status === "Available" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-red-500/10 text-red-400 border-red-500/30"}`}>
+                            {acc.status === "Available" ? <CheckCircle2 size={10} /> : <AlertCircle size={10} />}
+                            {acc.status}
+                          </Badge>
                         </div>
 
+                        {/* Email */}
+                        <div className="mb-2">
+                          <p className="text-slate-500 text-[10px] uppercase tracking-wider mb-0.5">Login Email</p>
+                          <p className="text-white font-semibold text-sm font-mono truncate" title={acc.loginEmail}>{acc.loginEmail}</p>
+                        </div>
+
+                        {/* Password row */}
+                        <div className="mb-3">
+                          <p className="text-slate-500 text-[10px] uppercase tracking-wider mb-0.5">Password</p>
+                          {acc.password ? (
+                            <div className="flex items-center gap-2">
+                              <span className="text-slate-300 text-sm font-mono">
+                                {revealed ? acc.password : "•".repeat(Math.min(acc.password.length, 14))}
+                              </span>
+                              <button onClick={() => toggleReveal(acc.id)} className="text-slate-600 hover:text-slate-400 transition-colors shrink-0">
+                                {revealed ? <EyeOff size={13} /> : <Eye size={13} />}
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="text-slate-600 text-xs italic">Not saved</span>
+                          )}
+                        </div>
+
+                        {/* Slot meter */}
+                        <div className="mb-3">
+                          <div className="flex items-center justify-between mb-1">
+                            <p className="text-slate-500 text-[10px] uppercase tracking-wider">Available Slots</p>
+                            <span className={`text-xs font-bold ${acc.availableSlots === 0 ? "text-red-400" : "text-emerald-400"}`}>
+                              {acc.availableSlots} free / {acc.totalSlots} total
+                            </span>
+                          </div>
+                          <div className="h-2 bg-slate-700/70 rounded-full overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${slotPct >= 100 ? "bg-red-500" : slotPct >= 75 ? "bg-amber-500" : "bg-emerald-500"}`}
+                              style={{ width: `${Math.min(slotPct, 100)}%` }}
+                            />
+                          </div>
+                          <p className="text-slate-600 text-[10px] mt-1">{acc.usedSlots} slot{acc.usedSlots !== 1 ? "s" : ""} used</p>
+                        </div>
+
+                        {acc.notes && <p className="text-slate-500 text-xs italic truncate mb-2">{acc.notes}</p>}
+
                         {!isViewOnly && (
-                          <div className="flex gap-2 mt-3 pt-3 border-t border-slate-800">
+                          <div className="flex gap-2 pt-2 border-t border-slate-800">
                             <Button variant="ghost" size="sm" className="gap-1.5 text-slate-400 hover:text-white text-xs h-7 px-2" onClick={() => openEditAccount(acc)}>
                               <Pencil size={11} /> Edit
                             </Button>
@@ -614,9 +668,16 @@ export default function ShopManager() {
           <div className="space-y-4 mt-2">
             <div className="space-y-1.5">
               <Label className="text-slate-300">Product / Category</Label>
-              {sharedCategories.length > 0 ? (
-                <select value={invForm.product} onChange={(e) => setInvForm(f => ({ ...f, product: e.target.value }))} className="w-full h-9 rounded-md border border-slate-700 bg-slate-800/60 text-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
-                  {sharedCategories.map(c => <option key={c} value={c} className="bg-slate-900">{c}</option>)}
+              {allCategoryNames.length > 0 ? (
+                <select
+                  value={invForm.product}
+                  onChange={(e) => {
+                    const picked = sellerCategories.find(c => c.name === e.target.value);
+                    setInvForm(f => ({ ...f, product: e.target.value, totalSlots: String(picked?.slotCount ?? f.totalSlots) }));
+                  }}
+                  className="w-full h-9 rounded-md border border-slate-700 bg-slate-800/60 text-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50"
+                >
+                  {allCategoryNames.map(c => <option key={c} value={c} className="bg-slate-900">{c}</option>)}
                 </select>
               ) : (
                 <Input placeholder="e.g. Netflix" value={invForm.product} onChange={(e) => setInvForm(f => ({ ...f, product: e.target.value }))} className="bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-500" />
