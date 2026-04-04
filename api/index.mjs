@@ -130662,18 +130662,27 @@ function getGmailClient() {
 function decodeBase64url(data) {
   return Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
 }
-function extractTextFromPayload(payload) {
+function extractRawHtmlFromPayload(payload) {
   if (!payload) return "";
   const mimeType = payload.mimeType || "";
-  if ((mimeType === "text/plain" || mimeType === "text/html") && payload.body?.data) {
-    let text = decodeBase64url(payload.body.data);
-    if (mimeType === "text/html") text = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
-    return text;
+  if (mimeType === "text/html" && payload.body?.data) {
+    return decodeBase64url(payload.body.data);
+  }
+  if (mimeType === "text/plain" && payload.body?.data) {
+    return decodeBase64url(payload.body.data);
   }
   if (payload.parts && Array.isArray(payload.parts)) {
-    return payload.parts.map(extractTextFromPayload).join("\n");
+    const htmlPart = payload.parts.find((p) => p.mimeType === "text/html");
+    if (htmlPart) return extractRawHtmlFromPayload(htmlPart);
+    for (const part of payload.parts) {
+      const result = extractRawHtmlFromPayload(part);
+      if (result) return result;
+    }
   }
   return "";
+}
+function htmlToText2(html) {
+  return html.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
 }
 function extractOtpCode(text) {
   if (!text) return null;
@@ -130693,34 +130702,83 @@ function extractOtpCode(text) {
   }
   return null;
 }
+function extractGetCodeUrl(html) {
+  const anchorRe = /<a(?:\s[^>]*)?\shref=['"]([^'"]+)['"][^>]*>([\s\S]*?)<\/a>/gi;
+  let match;
+  while ((match = anchorRe.exec(html)) !== null) {
+    const href = match[1].trim();
+    const label = match[2].replace(/<[^>]+>/g, "").toLowerCase().trim();
+    if (/get\s*code|access\s*code|verify|get\s*access|watch\s*temp|traveling/i.test(label)) {
+      return href;
+    }
+  }
+  const netflixHrefRe = /href=['"]?(https?:\/\/(?:www\.|mailer\.)?netflix\.com\/[^'">\s]*(?:travel|verify|code|access|member)[^'">\s]*)/gi;
+  while ((match = netflixHrefRe.exec(html)) !== null) {
+    return match[1];
+  }
+  const mailerRe = /href=['"]?(https?:\/\/mailer\.netflix\.com[^'">\s]+)/gi;
+  match = mailerRe.exec(html);
+  if (match) return match[1];
+  const anyNetflixRe = /href=['"]?(https?:\/\/(?:www\.)?netflix\.com\/[^'">\s]+)/gi;
+  match = anyNetflixRe.exec(html);
+  if (match) return match[1];
+  return null;
+}
+async function fetchCodeFromNetflixPage(url) {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12e3);
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9"
+      },
+      redirect: "follow",
+      signal: controller.signal
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const html = await res.text();
+    return extractOtpCode(htmlToText2(html));
+  } catch {
+    return null;
+  }
+}
 async function fetchNetflixOtpFromGmail(netflixAccountEmail) {
   const gmail = getGmailClient();
   const afterTimestamp = Math.floor((Date.now() - 10 * 60 * 1e3) / 1e3);
-  const query = `from:info@account.netflix.com deliveredto:${netflixAccountEmail} after:${afterTimestamp}`;
-  const listRes = await gmail.users.messages.list({ userId: "me", q: query, maxResults: 5 });
+  const query = `from:info@account.netflix.com after:${afterTimestamp}`;
+  const listRes = await gmail.users.messages.list({ userId: "me", q: query, maxResults: 10 });
   const messages = listRes.data.messages;
-  if (!messages || messages.length === 0) return null;
+  if (!messages || messages.length === 0) {
+    return { code: null, debugInfo: "no_emails_found" };
+  }
   for (const msg of messages) {
     const fullMsg = await gmail.users.messages.get({ userId: "me", id: msg.id, format: "full" });
     const payload = fullMsg.data.payload;
     if (!payload) continue;
     const headers = payload.headers || [];
-    const subject = headers.find((h2) => h2.name.toLowerCase() === "subject")?.value || "";
     const toHeader = headers.find((h2) => h2.name.toLowerCase() === "to")?.value || "";
     const deliveredTo = headers.find((h2) => h2.name.toLowerCase() === "delivered-to")?.value || "";
     const xFwdTo = headers.find((h2) => h2.name.toLowerCase() === "x-forwarded-to")?.value || "";
     const recipientText = [toHeader, deliveredTo, xFwdTo].join(" ").toLowerCase();
-    if (recipientText.length > 0 && !recipientText.includes(netflixAccountEmail.toLowerCase())) {
+    const targetEmail = netflixAccountEmail.toLowerCase();
+    if (recipientText.trim().length > 0 && !recipientText.includes(targetEmail)) {
       continue;
     }
-    let code = extractOtpCode(subject);
-    if (!code) {
-      const bodyText = extractTextFromPayload(payload);
-      code = extractOtpCode(bodyText);
+    const subject = headers.find((h2) => h2.name.toLowerCase() === "subject")?.value || "";
+    const rawHtml = extractRawHtmlFromPayload(payload);
+    const codeUrl = extractGetCodeUrl(rawHtml);
+    if (codeUrl) {
+      const codeFromPage = await fetchCodeFromNetflixPage(codeUrl);
+      if (codeFromPage) return { code: codeFromPage, debugInfo: "link_followed" };
     }
-    if (code) return code;
+    let code = extractOtpCode(subject);
+    if (!code) code = extractOtpCode(htmlToText2(rawHtml));
+    if (code) return { code, debugInfo: "direct_extraction" };
   }
-  return null;
+  return { code: null, debugInfo: "emails_found_no_code" };
 }
 router12.post("/portal/:sellerUsername/otp", async (req, res) => {
   if (!process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET || !process.env.GMAIL_REFRESH_TOKEN) {
@@ -130774,23 +130832,22 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
     return;
   }
   try {
-    const code = await fetchNetflixOtpFromGmail(netflixEmail);
+    const { code, debugInfo } = await fetchNetflixOtpFromGmail(netflixEmail);
     if (!code) {
-      res.status(404).json({
-        error: "No code found. Please click 'Send Email' on Netflix and wait 30 seconds before retrying.",
-        remaining: rl.remaining
-      });
+      const msg = debugInfo === "no_emails_found" ? "No Netflix email found in the last 10 minutes. Please click 'Send Email' on Netflix, wait 30 seconds, then try again." : "No code found. Please click 'Send Email' on Netflix, wait 30 seconds, then try again.";
+      res.status(404).json({ error: msg, remaining: rl.remaining });
       return;
     }
     res.json({ code, remaining: rl.remaining });
   } catch (err) {
+    console.error("[OTP] Gmail API error:", err?.message || err);
     const msg = (err?.message || "").toLowerCase();
-    if (msg.includes("invalid_grant") || msg.includes("token")) {
-      res.status(401).json({ error: "Gmail API authentication failed. Contact admin." });
-    } else if (msg.includes("quota") || msg.includes("rate")) {
-      res.status(429).json({ error: "Gmail API quota exceeded. Please try again later." });
+    if (msg.includes("invalid_grant") || msg.includes("token") || err?.response?.status === 401) {
+      res.status(401).json({ error: "Gmail API authentication failed. The refresh token may have expired \u2014 contact admin." });
+    } else if (msg.includes("quota") || msg.includes("rate limit") || err?.response?.status === 429) {
+      res.status(429).json({ error: "Gmail API quota exceeded. Please try again in a few minutes." });
     } else {
-      res.status(500).json({ error: "Could not connect to email service. Please try again." });
+      res.status(500).json({ error: `Email service error: ${err?.message || "Unknown error"}. Please try again.` });
     }
   }
 });
@@ -138993,7 +139050,7 @@ function decodeBase64url2(data) {
   const base64 = data.replace(/-/g, "+").replace(/_/g, "/");
   return Buffer.from(base64, "base64").toString("utf-8");
 }
-function extractTextFromPayload2(payload) {
+function extractTextFromPayload(payload) {
   if (!payload) return "";
   const mimeType = payload.mimeType || "";
   if ((mimeType === "text/plain" || mimeType === "text/html") && payload.body?.data) {
@@ -139004,7 +139061,7 @@ function extractTextFromPayload2(payload) {
     return text;
   }
   if (payload.parts && Array.isArray(payload.parts)) {
-    return payload.parts.map(extractTextFromPayload2).join("\n");
+    return payload.parts.map(extractTextFromPayload).join("\n");
   }
   return "";
 }
@@ -139039,7 +139096,7 @@ async function fetchNetflixOtpFromGmail2(netflixAccountEmail) {
     }
     let code = extractOtpCode2(subject);
     if (!code) {
-      const bodyText = extractTextFromPayload2(payload);
+      const bodyText = extractTextFromPayload(payload);
       code = extractOtpCode2(bodyText);
     }
     if (code) return code;

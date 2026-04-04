@@ -180,20 +180,46 @@ function decodeBase64url(data: string): string {
   return Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
 }
 
-function extractTextFromPayload(payload: any): string {
+// Returns the raw HTML of the email (prefers text/html part, falls back to text/plain)
+function extractRawHtmlFromPayload(payload: any): string {
   if (!payload) return "";
   const mimeType: string = payload.mimeType || "";
-  if ((mimeType === "text/plain" || mimeType === "text/html") && payload.body?.data) {
-    let text = decodeBase64url(payload.body.data);
-    if (mimeType === "text/html") text = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
-    return text;
+
+  if (mimeType === "text/html" && payload.body?.data) {
+    return decodeBase64url(payload.body.data);
+  }
+  if (mimeType === "text/plain" && payload.body?.data) {
+    return decodeBase64url(payload.body.data);
   }
   if (payload.parts && Array.isArray(payload.parts)) {
-    return payload.parts.map(extractTextFromPayload).join("\n");
+    // Prefer HTML part for link extraction
+    const htmlPart = payload.parts.find((p: any) => p.mimeType === "text/html");
+    if (htmlPart) return extractRawHtmlFromPayload(htmlPart);
+    // Recurse into nested multipart
+    for (const part of payload.parts) {
+      const result = extractRawHtmlFromPayload(part);
+      if (result) return result;
+    }
   }
   return "";
 }
 
+// Convert HTML to plain readable text
+function htmlToText(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+// Extract OTP code from plain text — tries specific patterns first, then generic
 function extractOtpCode(text: string): string | null {
   if (!text) return null;
   const patterns = [
@@ -213,14 +239,76 @@ function extractOtpCode(text: string): string | null {
   return null;
 }
 
-async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<string | null> {
+// Find the "Get Code" / "Verify" link URL from the raw email HTML
+// Netflix now sends a button link instead of putting the code in the body
+function extractGetCodeUrl(html: string): string | null {
+  // Strategy 1: anchor tag whose visible text matches "get code", "verify", "access code", etc.
+  const anchorRe = /<a(?:\s[^>]*)?\shref=['"]([^'"]+)['"][^>]*>([\s\S]*?)<\/a>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = anchorRe.exec(html)) !== null) {
+    const href = match[1].trim();
+    const label = match[2].replace(/<[^>]+>/g, "").toLowerCase().trim();
+    if (/get\s*code|access\s*code|verify|get\s*access|watch\s*temp|traveling/i.test(label)) {
+      return href;
+    }
+  }
+
+  // Strategy 2: Netflix travel/verify/code URLs inside href attributes
+  const netflixHrefRe = /href=['"]?(https?:\/\/(?:www\.|mailer\.)?netflix\.com\/[^'">\s]*(?:travel|verify|code|access|member)[^'">\s]*)/gi;
+  while ((match = netflixHrefRe.exec(html)) !== null) {
+    return match[1];
+  }
+
+  // Strategy 3: click-tracking mailer.netflix.com links (redirect to the verify page)
+  const mailerRe = /href=['"]?(https?:\/\/mailer\.netflix\.com[^'">\s]+)/gi;
+  match = mailerRe.exec(html);
+  if (match) return match[1];
+
+  // Strategy 4: any Netflix.com link (last resort)
+  const anyNetflixRe = /href=['"]?(https?:\/\/(?:www\.)?netflix\.com\/[^'">\s]+)/gi;
+  match = anyNetflixRe.exec(html);
+  if (match) return match[1];
+
+  return null;
+}
+
+// Follow a Netflix "Get Code" link and extract the numeric code from the landing page
+async function fetchCodeFromNetflixPage(url: string): Promise<string | null> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12000);
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+      redirect: "follow",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const html = await res.text();
+    return extractOtpCode(htmlToText(html));
+  } catch {
+    return null;
+  }
+}
+
+// Main function: get Netflix OTP from master Gmail inbox
+// Tries the "Get Code" link approach first, falls back to direct body extraction
+async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<{ code: string | null; debugInfo: string }> {
   const gmail = getGmailClient();
   const afterTimestamp = Math.floor((Date.now() - 10 * 60 * 1000) / 1000);
-  const query = `from:info@account.netflix.com deliveredto:${netflixAccountEmail} after:${afterTimestamp}`;
 
-  const listRes = await gmail.users.messages.list({ userId: "me", q: query, maxResults: 5 });
+  // Broad search — we verify the recipient ourselves below
+  const query = `from:info@account.netflix.com after:${afterTimestamp}`;
+
+  const listRes = await gmail.users.messages.list({ userId: "me", q: query, maxResults: 10 });
   const messages = listRes.data.messages;
-  if (!messages || messages.length === 0) return null;
+  if (!messages || messages.length === 0) {
+    return { code: null, debugInfo: "no_emails_found" };
+  }
 
   for (const msg of messages) {
     const fullMsg = await gmail.users.messages.get({ userId: "me", id: msg.id!, format: "full" });
@@ -228,26 +316,36 @@ async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<st
     if (!payload) continue;
 
     const headers: Array<{ name: string; value: string }> = payload.headers || [];
-    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
 
-    // Extra safety: confirm the original recipient matches
+    // Verify the original recipient matches the customer's Netflix account email
     const toHeader = headers.find(h => h.name.toLowerCase() === "to")?.value || "";
     const deliveredTo = headers.find(h => h.name.toLowerCase() === "delivered-to")?.value || "";
     const xFwdTo = headers.find(h => h.name.toLowerCase() === "x-forwarded-to")?.value || "";
     const recipientText = [toHeader, deliveredTo, xFwdTo].join(" ").toLowerCase();
+    const targetEmail = netflixAccountEmail.toLowerCase();
 
-    if (recipientText.length > 0 && !recipientText.includes(netflixAccountEmail.toLowerCase())) {
+    // Skip if headers are present but none contain the customer's email
+    if (recipientText.trim().length > 0 && !recipientText.includes(targetEmail)) {
       continue;
     }
 
-    let code = extractOtpCode(subject);
-    if (!code) {
-      const bodyText = extractTextFromPayload(payload);
-      code = extractOtpCode(bodyText);
+    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
+    const rawHtml = extractRawHtmlFromPayload(payload);
+
+    // ── Approach 1: find and follow the "Get Code" button link ──
+    const codeUrl = extractGetCodeUrl(rawHtml);
+    if (codeUrl) {
+      const codeFromPage = await fetchCodeFromNetflixPage(codeUrl);
+      if (codeFromPage) return { code: codeFromPage, debugInfo: "link_followed" };
     }
-    if (code) return code;
+
+    // ── Approach 2: extract code directly from email body / subject ──
+    let code = extractOtpCode(subject);
+    if (!code) code = extractOtpCode(htmlToText(rawHtml));
+    if (code) return { code, debugInfo: "direct_extraction" };
   }
-  return null;
+
+  return { code: null, debugInfo: "emails_found_no_code" };
 }
 
 // ---------------------------------------------------------------------------
@@ -326,25 +424,27 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   try {
-    const code = await fetchNetflixOtpFromGmail(netflixEmail);
+    const { code, debugInfo } = await fetchNetflixOtpFromGmail(netflixEmail);
 
     if (!code) {
-      res.status(404).json({
-        error: "No code found. Please click 'Send Email' on Netflix and wait 30 seconds before retrying.",
-        remaining: rl.remaining,
-      });
+      const msg = debugInfo === "no_emails_found"
+        ? "No Netflix email found in the last 10 minutes. Please click 'Send Email' on Netflix, wait 30 seconds, then try again."
+        : "No code found. Please click 'Send Email' on Netflix, wait 30 seconds, then try again.";
+      res.status(404).json({ error: msg, remaining: rl.remaining });
       return;
     }
 
     res.json({ code, remaining: rl.remaining });
   } catch (err: any) {
+    // Log the real error server-side so we can diagnose it
+    console.error("[OTP] Gmail API error:", err?.message || err);
     const msg = (err?.message || "").toLowerCase();
-    if (msg.includes("invalid_grant") || msg.includes("token")) {
-      res.status(401).json({ error: "Gmail API authentication failed. Contact admin." });
-    } else if (msg.includes("quota") || msg.includes("rate")) {
-      res.status(429).json({ error: "Gmail API quota exceeded. Please try again later." });
+    if (msg.includes("invalid_grant") || msg.includes("token") || err?.response?.status === 401) {
+      res.status(401).json({ error: "Gmail API authentication failed. The refresh token may have expired — contact admin." });
+    } else if (msg.includes("quota") || msg.includes("rate limit") || err?.response?.status === 429) {
+      res.status(429).json({ error: "Gmail API quota exceeded. Please try again in a few minutes." });
     } else {
-      res.status(500).json({ error: "Could not connect to email service. Please try again." });
+      res.status(500).json({ error: `Email service error: ${err?.message || "Unknown error"}. Please try again.` });
     }
   }
 });
