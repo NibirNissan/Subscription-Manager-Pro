@@ -131,8 +131,9 @@ function normalizePhone(phone: string): string {
 }
 
 export default function DynamicPortal() {
-  const params = useParams<{ brandSlug: string }>();
-  const brandSlug = params.brandSlug;
+  const params = useParams<{ brandSlug?: string }>();
+  // Fall back to "subspot" so the portal works at /portal (no slug in URL)
+  const brandSlug = params.brandSlug || import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
 
   const [phone, setPhone] = useState(sessionStorage.getItem(`portal_phone_${brandSlug}`) || "");
   const [searching, setSearching] = useState(false);

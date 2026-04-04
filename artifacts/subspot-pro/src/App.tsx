@@ -46,6 +46,7 @@ function Router() {
       <Route path="/check-status" component={CheckStatus} />
       <Route path="/status" component={CheckStatus} />
       <Route path="/customer-portal" component={CustomerPortal} />
+      <Route path="/portal" component={DynamicPortal} />
       <Route path="/portal/:brandSlug" component={DynamicPortal} />
       <Route path="/" component={Dashboard} />
       <Route path="/finance" component={Finance} />
