@@ -118615,6 +118615,7 @@ var subscriptionSchema = new import_mongoose5.default.Schema({
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },
   whatsappNumber: { type: String, default: "" },
+  customerEmail: { type: String, default: "" },
   startDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
@@ -118631,6 +118632,7 @@ var subscriptionSchema = new import_mongoose5.default.Schema({
 var customerSchema = new import_mongoose5.default.Schema({
   name: { type: String, required: true },
   whatsappNumber: { type: String, required: true },
+  email: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   source: { type: String, default: "subscription" },
@@ -118651,6 +118653,7 @@ var financeRecordSchema = new import_mongoose5.default.Schema({
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
   whatsappNumber: { type: String, default: "" },
+  customerEmail: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   partnerShareSettled: { type: Boolean, default: false },
@@ -124461,7 +124464,8 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     product: productName,
     price: price || 0,
     type: "new",
-    date: /* @__PURE__ */ new Date()
+    date: /* @__PURE__ */ new Date(),
+    customerEmail: cleanEmail
   });
   if (whatsappNumber) {
     await upsertCustomer(db, whatsappNumber, customerName, productName, cleanEmail || void 0);
@@ -124469,19 +124473,18 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
   if (cleanEmail) {
     try {
       const seller = await Seller.findById(sellerId);
-      if (seller && seller.autoInvoiceEnabled) {
-        await sendInvoiceEmail(cleanEmail, {
-          customerName,
-          product: productName,
-          profileName: profileName || "",
-          expiryDate: expiry.toISOString(),
-          price: price || 0,
-          businessName: seller.businessName || "The Subspot Pro",
-          logoUrl: seller.logoUrl || ""
-        });
-      }
+      await sendInvoiceEmail(cleanEmail, {
+        customerName,
+        product: productName,
+        profileName: profileName || "",
+        expiryDate: expiry.toISOString(),
+        price: price || 0,
+        businessName: seller?.businessName || "The Subspot Pro",
+        logoUrl: seller?.logoUrl || ""
+      });
+      console.log(`[Invoice] \u2705 Welcome invoice queued for ${cleanEmail}`);
     } catch (err) {
-      console.error("[Invoice] Failed to send welcome invoice:", err);
+      console.error("[Invoice] \u274C Failed to send welcome invoice:", err);
     }
   }
   res.status(201).json(formatSubscription(sub));
@@ -124549,15 +124552,23 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
     updateData.durationMonths = months;
   }
   const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  const resolvedPhone = whatsappNumber || existing.whatsappNumber;
+  const resolvedName = customerName || existing.customerName;
+  const resolvedEmail = customerEmail !== void 0 ? customerEmail.trim().toLowerCase() : existing.customerEmail || "";
   if (whatsappNumber && whatsappNumber !== existing.whatsappNumber) {
     const existingCust = await Cust.findOne({ whatsappNumber });
     if (!existingCust) {
-      await Cust.create({ name: customerName || existing.customerName, whatsappNumber, isActive: true, status: "active", lastSeen: /* @__PURE__ */ new Date(), lastProduct: existing.product });
+      await Cust.create({ name: resolvedName, whatsappNumber, email: resolvedEmail, isActive: true, status: "active", lastSeen: /* @__PURE__ */ new Date(), lastProduct: existing.product });
     } else {
-      await Cust.updateOne({ whatsappNumber }, { isActive: true, name: customerName || existing.customerName, status: "active", lastSeen: /* @__PURE__ */ new Date() });
+      await Cust.updateOne({ whatsappNumber }, { isActive: true, name: resolvedName, ...resolvedEmail ? { email: resolvedEmail } : {}, status: "active", lastSeen: /* @__PURE__ */ new Date() });
     }
-  } else if (customerName && customerName !== existing.customerName) {
-    await Cust.updateOne({ whatsappNumber: existing.whatsappNumber }, { name: customerName, lastSeen: /* @__PURE__ */ new Date() });
+  } else {
+    const custUpdate = { lastSeen: /* @__PURE__ */ new Date() };
+    if (customerName) custUpdate.name = resolvedName;
+    if (resolvedEmail) custUpdate.email = resolvedEmail;
+    if (Object.keys(custUpdate).length > 1) {
+      await Cust.updateOne({ whatsappNumber: resolvedPhone }, custUpdate);
+    }
   }
   res.json(formatSubscription(sub));
 });
@@ -124655,7 +124666,8 @@ router4.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
     product: existing.product,
     price,
     type: "renewal",
-    date: /* @__PURE__ */ new Date()
+    date: /* @__PURE__ */ new Date(),
+    customerEmail: existing.customerEmail || ""
   });
   await upsertCustomer(db, existing.whatsappNumber, existing.customerName, existing.product);
   const renewEmail = existing.customerEmail || "";
@@ -124663,19 +124675,18 @@ router4.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
     try {
       const sellerId = req.currentUser.sellerId;
       const seller = await Seller.findById(sellerId);
-      if (seller && seller.autoInvoiceEnabled) {
-        await sendInvoiceEmail(renewEmail, {
-          customerName: existing.customerName,
-          product: existing.product,
-          profileName: existing.profileName || "",
-          expiryDate: newExpiry.toISOString(),
-          price,
-          businessName: seller.businessName || "The Subspot Pro",
-          logoUrl: seller.logoUrl || ""
-        });
-      }
+      await sendInvoiceEmail(renewEmail, {
+        customerName: existing.customerName,
+        product: existing.product,
+        profileName: existing.profileName || "",
+        expiryDate: newExpiry.toISOString(),
+        price,
+        businessName: seller?.businessName || "The Subspot Pro",
+        logoUrl: seller?.logoUrl || ""
+      });
+      console.log(`[Invoice] \u2705 Renewal invoice queued for ${renewEmail}`);
     } catch (err) {
-      console.error("[Invoice] Failed to send renewal invoice:", err);
+      console.error("[Invoice] \u274C Failed to send renewal invoice:", err);
     }
   }
   res.json(formatSubscription(sub));

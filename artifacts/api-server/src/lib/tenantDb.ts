@@ -25,6 +25,7 @@ const subscriptionSchema = new mongoose.Schema({
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },
   whatsappNumber: { type: String, default: "" },
+  customerEmail: { type: String, default: "" },
   startDate: { type: Date, required: true },
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
@@ -42,6 +43,7 @@ const subscriptionSchema = new mongoose.Schema({
 const customerSchema = new mongoose.Schema({
   name: { type: String, required: true },
   whatsappNumber: { type: String, required: true },
+  email: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   source: { type: String, default: "subscription" },
@@ -63,6 +65,7 @@ const financeRecordSchema = new mongoose.Schema({
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
   whatsappNumber: { type: String, default: "" },
+  customerEmail: { type: String, default: "" },
   facebookId: { type: String, default: "" },
   isHistorical: { type: Boolean, default: false },
   partnerShareSettled: { type: Boolean, default: false },
