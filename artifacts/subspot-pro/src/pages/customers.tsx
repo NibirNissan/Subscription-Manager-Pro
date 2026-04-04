@@ -339,15 +339,15 @@ export default function Customers() {
         onClear={selection.clear}
         actions={[
           ...(!isViewOnly ? [{
-            label: "Bulk Delete",
-            icon: <Trash2 size={14} />,
-            className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
+            label: "Bulk Cancel",
+            icon: <Ban size={14} />,
+            className: "text-orange-400 hover:text-orange-300 hover:bg-orange-500/10",
             onClick: handleBulkDelete,
             confirm: {
-              title: `Delete ${selection.count} customer(s)?`,
-              description: `This will permanently remove ${selection.count} customer record(s) from the master list. This action cannot be undone.`,
-              confirmLabel: `Delete ${selection.count}`,
-              confirmClassName: "bg-red-600 hover:bg-red-700 text-white",
+              title: `Cancel ${selection.count} customer(s)?`,
+              description: `This will cancel ${selection.count} customer subscription(s). They will remain in the Master List with a 'Cancelled' status.`,
+              confirmLabel: `Cancel ${selection.count}`,
+              confirmClassName: "bg-orange-600 hover:bg-orange-700 text-white",
             },
           }] : []),
           {
