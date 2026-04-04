@@ -48,8 +48,7 @@ function Router() {
       <Route path="/customer-portal" component={CustomerPortal} />
       <Route path="/portal" component={DynamicPortal} />
       <Route path="/portal/:brandSlug" component={DynamicPortal} />
-      <Route path="/" component={DynamicPortal} />
-      <Route path="/dashboard" component={Dashboard} />
+      <Route path="/" component={Dashboard} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />
       <Route path="/manage-pricing" component={ManagePricing} />

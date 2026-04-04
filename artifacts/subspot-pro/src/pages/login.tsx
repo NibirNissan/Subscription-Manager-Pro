@@ -42,7 +42,7 @@ export default function Login() {
       const result = await loginMutation.mutateAsync({ data });
       const token = (result as any).token;
       if (token) setAuthToken(token);
-      window.location.href = "/dashboard";
+      window.location.href = "/";
     } catch (error: any) {
       toast({
         title: "Login Failed",

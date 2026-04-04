@@ -127,7 +127,7 @@ export function Layout({ children }: LayoutProps) {
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
       `}>
         <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800/50">
-          <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
+          <Link href="/" className="flex items-center gap-2.5 min-w-0">
             {logoUrl ? (
               <img src={logoUrl} alt={businessName} className="w-9 h-9 rounded-lg object-contain shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
             ) : (
@@ -270,7 +270,7 @@ export function Layout({ children }: LayoutProps) {
           >
             <Menu size={20} />
           </Button>
-          <Link href="/dashboard" className="flex items-center gap-2 ml-3 min-w-0">
+          <Link href="/" className="flex items-center gap-2 ml-3 min-w-0">
             {logoUrl ? (
               <img src={logoUrl} alt={businessName} className="w-7 h-7 rounded-lg object-contain shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
             ) : (
