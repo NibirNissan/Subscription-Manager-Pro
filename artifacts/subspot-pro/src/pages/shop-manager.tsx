@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
@@ -88,7 +89,20 @@ export default function ShopManager() {
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const hasShopAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("shop")));
   const allCategoryNames = sellerCategories.map(c => c.name);
-  const filteredInventory = filterProduct === "All" ? inventory : inventory.filter(a => a.product === filterProduct);
+
+  // Smart sorted inventory: Available first (most free slots → top), Full last
+  const filteredInventory = useMemo(() => {
+    const base = filterProduct === "All" ? inventory : inventory.filter(a => a.product === filterProduct);
+    return [...base].sort((a, b) => {
+      // Available accounts always above Full
+      if (a.availableSlots > 0 && b.availableSlots === 0) return -1;
+      if (a.availableSlots === 0 && b.availableSlots > 0) return 1;
+      // Within Available: most free slots first
+      if (a.availableSlots > 0 && b.availableSlots > 0) return b.availableSlots - a.availableSlots;
+      // Within Full: stable by email
+      return a.loginEmail.localeCompare(b.loginEmail);
+    });
+  }, [inventory, filterProduct]);
 
   useEffect(() => {
     if (user && !hasShopAccess) setLocation("/");
@@ -556,12 +570,22 @@ export default function ShopManager() {
                 </CardContent>
               </Card>
             ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <motion.div layout className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <AnimatePresence mode="popLayout">
                 {filteredInventory.map((acc) => {
                   const revealed = revealedPasswords.has(acc.id);
                   const slotPct = acc.totalSlots > 0 ? (acc.usedSlots / acc.totalSlots) * 100 : 0;
                   return (
-                    <Card key={acc.id} className={`border transition-colors hover:border-slate-600 ${acc.status === "Full" ? "border-red-500/25 bg-red-950/10" : "border-slate-800 bg-slate-900/60"}`}>
+                    <motion.div
+                      key={acc.id}
+                      layout
+                      layoutId={acc.id}
+                      initial={{ opacity: 0, scale: 0.97 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: 0.95 }}
+                      transition={{ duration: 0.25, ease: "easeInOut" }}
+                    >
+                    <Card className={`border transition-colors hover:border-slate-600 h-full ${acc.status === "Full" ? "border-red-500/25 bg-red-950/10" : "border-slate-800 bg-slate-900/60"}`}>
                       <CardContent className="p-4">
 
                         {/* Top row: category badge + status */}
@@ -654,9 +678,11 @@ export default function ShopManager() {
                         )}
                       </CardContent>
                     </Card>
+                    </motion.div>
                   );
                 })}
-              </div>
+                </AnimatePresence>
+              </motion.div>
             )}
           </>
         )}
