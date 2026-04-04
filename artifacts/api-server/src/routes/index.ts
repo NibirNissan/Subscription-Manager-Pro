@@ -18,6 +18,7 @@ import featureRequestsRouter from "./feature-requests";
 import paymentRequestsRouter from "./payment-requests";
 import settingsRouter from "./settings";
 import activityLogsRouter from "./activity-logs";
+import inventoryRouter from "./inventory";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -50,5 +51,6 @@ router.use(featureRequestsRouter);
 router.use(paymentRequestsRouter);
 router.use(settingsRouter);
 router.use(activityLogsRouter);
+router.use(inventoryRouter);
 
 export default router;

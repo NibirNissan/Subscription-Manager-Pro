@@ -23,6 +23,131 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { useCategories } from "@/hooks/use-categories";
+import { getAuthToken } from "@/lib/auth";
+import { useState, useEffect, useRef, useCallback } from "react";
+import { CheckCircle2, AlertCircle } from "lucide-react";
+
+function getApiBase() {
+  return import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+interface InventorySuggestion {
+  id: string;
+  loginEmail: string;
+  password: string;
+  totalSlots: number;
+  usedSlots: number;
+  availableSlots: number;
+  status: "Available" | "Full";
+}
+
+function GmailSuggestInput({
+  value,
+  onChange,
+  product,
+  onSelect,
+  placeholder,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  product: string;
+  onSelect: (email: string, password: string) => void;
+  placeholder?: string;
+}) {
+  const [suggestions, setSuggestions] = useState<InventorySuggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fetchSuggestions = useCallback(async (q: string) => {
+    if (!product) return;
+    setLoading(true);
+    try {
+      const token = getAuthToken();
+      const params = new URLSearchParams({ product, ...(q ? { q } : {}) });
+      const res = await fetch(`${getApiBase()}/api/inventory/suggest?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSuggestions(data);
+        setOpen(data.length > 0);
+      }
+    } catch {
+      setSuggestions([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [product]);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      fetchSuggestions(value);
+    }, 200);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [value, fetchSuggestions]);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <Input
+        placeholder={placeholder || "family@gmail.com"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => { if (suggestions.length > 0) setOpen(true); else fetchSuggestions(value); }}
+        autoComplete="off"
+      />
+      {open && suggestions.length > 0 && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-56 overflow-y-auto">
+          {loading && (
+            <div className="px-3 py-2 text-xs text-slate-500">Searching inventory…</div>
+          )}
+          {suggestions.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(s.loginEmail);
+                onSelect(s.loginEmail, s.password);
+                setOpen(false);
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-800 transition-colors text-left border-b border-slate-800 last:border-0"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-mono text-white truncate">{s.loginEmail}</p>
+                {s.password && (
+                  <p className="text-xs text-slate-500 font-mono">{"•".repeat(Math.min(s.password.length, 10))}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs text-slate-400">{s.usedSlots}/{s.totalSlots}</span>
+                {s.status === "Available" ? (
+                  <span className="flex items-center gap-0.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-1.5 py-0.5">
+                    <CheckCircle2 size={10} /> {s.availableSlots} free
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-0.5 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-md px-1.5 py-0.5">
+                    <AlertCircle size={10} /> Full
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const formSchema = z.object({
   product: z.string().min(1, "Product is required"),
@@ -179,7 +304,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           )}
         />
 
-        {/* Customer Name — always shown */}
+        {/* Customer Name */}
         <FormField
           control={form.control}
           name="customerName"
@@ -211,7 +336,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           />
         )}
 
-        {/* Customer Email (optional) */}
+        {/* Customer Email (for invoices) */}
         <FormField
           control={form.control}
           name="customerEmail"
@@ -235,9 +360,21 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             name="gmail"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Gmail / Shared Account Email</FormLabel>
+                <FormLabel className="flex items-center gap-1.5">
+                  Gmail / Shared Account Email
+                  <span className="text-indigo-400 text-xs font-normal">↓ auto-suggests from inventory</span>
+                </FormLabel>
                 <FormControl>
-                  <Input placeholder="family@gmail.com" {...field} />
+                  <GmailSuggestInput
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    product={selectedProduct}
+                    onSelect={(email, password) => {
+                      field.onChange(email);
+                      if (password) form.setValue("accountPassword", password);
+                    }}
+                    placeholder="family@gmail.com"
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>

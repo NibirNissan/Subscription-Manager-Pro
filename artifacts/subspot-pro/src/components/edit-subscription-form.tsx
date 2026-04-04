@@ -15,7 +15,122 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { CalendarDays } from "lucide-react";
+import { CalendarDays, CheckCircle2, AlertCircle } from "lucide-react";
+import { getAuthToken } from "@/lib/auth";
+import { useState, useEffect, useRef, useCallback } from "react";
+
+function getApiBase() {
+  return import.meta.env.BASE_URL.replace(/\/$/, "");
+}
+
+interface InventorySuggestion {
+  id: string;
+  loginEmail: string;
+  password: string;
+  totalSlots: number;
+  usedSlots: number;
+  availableSlots: number;
+  status: "Available" | "Full";
+}
+
+function GmailSuggestInput({
+  value,
+  onChange,
+  product,
+  onSelect,
+  placeholder,
+}: {
+  value: string;
+  onChange: (val: string) => void;
+  product: string;
+  onSelect: (email: string, password: string) => void;
+  placeholder?: string;
+}) {
+  const [suggestions, setSuggestions] = useState<InventorySuggestion[]>([]);
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const fetchSuggestions = useCallback(async (q: string) => {
+    if (!product) return;
+    try {
+      const token = getAuthToken();
+      const params = new URLSearchParams({ product, ...(q ? { q } : {}) });
+      const res = await fetch(`${getApiBase()}/api/inventory/suggest?${params}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSuggestions(data);
+        setOpen(data.length > 0);
+      }
+    } catch {
+      setSuggestions([]);
+    }
+  }, [product]);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => fetchSuggestions(value), 200);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [value, fetchSuggestions]);
+
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <Input
+        placeholder={placeholder || "family@gmail.com"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onFocus={() => { if (suggestions.length > 0) setOpen(true); else fetchSuggestions(value); }}
+        autoComplete="off"
+      />
+      {open && suggestions.length > 0 && (
+        <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl overflow-hidden max-h-52 overflow-y-auto">
+          {suggestions.map((s) => (
+            <button
+              key={s.id}
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                onChange(s.loginEmail);
+                onSelect(s.loginEmail, s.password);
+                setOpen(false);
+              }}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-800 transition-colors text-left border-b border-slate-800 last:border-0"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-mono text-white truncate">{s.loginEmail}</p>
+                {s.password && (
+                  <p className="text-xs text-slate-500 font-mono">{"•".repeat(Math.min(s.password.length, 10))}</p>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <span className="text-xs text-slate-400">{s.usedSlots}/{s.totalSlots}</span>
+                {s.status === "Available" ? (
+                  <span className="flex items-center gap-0.5 text-xs text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-md px-1.5 py-0.5">
+                    <CheckCircle2 size={10} /> {s.availableSlots} free
+                  </span>
+                ) : (
+                  <span className="flex items-center gap-0.5 text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-md px-1.5 py-0.5">
+                    <AlertCircle size={10} /> Full
+                  </span>
+                )}
+              </div>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const formSchema = z.object({
   profileName: z.string().optional(),
@@ -25,6 +140,7 @@ const formSchema = z.object({
   customerName: z.string().min(1, "Customer name is required"),
   whatsappNumber: z.string().optional(),
   customerEmail: z.string().email("Invalid email").or(z.literal("")).optional(),
+  gmail: z.string().optional(),
   price: z.coerce.number().min(0, "Price must be positive"),
   expiryDate: z.string().optional(),
 });
@@ -42,6 +158,7 @@ interface EditSubscriptionFormProps {
     customerName: string;
     whatsappNumber: string;
     customerEmail?: string;
+    gmail?: string;
     price: number;
     isOneTime?: boolean;
     expiryDate?: string;
@@ -66,7 +183,8 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
 
   const { data: categories = [] } = useCategories();
   const cat = categories.find(c => c.name === subscription.product);
-  const fields = cat?.fields ?? ["phone", "email", "password", "deviceName", "expiryDate"];
+  const fields = cat?.fields ?? ["phone", "email", "password", "profileName", "deviceName", "expiryDate"];
+  const isShared = cat?.type === "shared";
 
   const showPhone = fields.includes("phone");
   const showEmail = fields.includes("email");
@@ -86,6 +204,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
       customerName: subscription.customerName,
       whatsappNumber: subscription.whatsappNumber || "",
       customerEmail: subscription.customerEmail || "",
+      gmail: subscription.gmail || "",
       price: subscription.price,
       expiryDate: toLocalDateValue(subscription.expiryDate),
     },
@@ -156,6 +275,36 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
             </FormItem>
           )}
         />
+
+        {/* Shared account gmail — with auto-suggest */}
+        {isShared && showEmail && (
+          <FormField
+            control={form.control}
+            name="gmail"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel className="flex items-center gap-1.5">
+                  Gmail / Shared Account Email
+                  <span className="text-indigo-400 text-xs font-normal">↓ auto-suggests from inventory</span>
+                </FormLabel>
+                <FormControl>
+                  <GmailSuggestInput
+                    value={field.value || ""}
+                    onChange={field.onChange}
+                    product={subscription.product || ""}
+                    onSelect={(email, password) => {
+                      field.onChange(email);
+                      if (password) form.setValue("accountPassword", password);
+                    }}
+                    placeholder="family@gmail.com"
+                  />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+        )}
+
         {showProfileName && (
           <FormField
             control={form.control}

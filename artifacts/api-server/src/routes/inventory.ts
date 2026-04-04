@@ -1,0 +1,191 @@
+import { Router, type IRouter } from "express";
+import mongoose from "mongoose";
+import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { getAccountInventoryModel, getSubscriptionModel } from "../lib/tenantDb";
+import { Seller } from "../models/Seller";
+
+const router: IRouter = Router();
+
+function isValidId(id: string) {
+  return mongoose.Types.ObjectId.isValid(id);
+}
+
+async function enrichWithSlots(accounts: any[], Sub: any) {
+  return Promise.all(
+    accounts.map(async (acc) => {
+      const usedSlots = await Sub.countDocuments({
+        gmail: { $regex: new RegExp(`^${acc.loginEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+        product: acc.product,
+        isDeleted: { $ne: true },
+        isCancelled: { $ne: true },
+      });
+      return {
+        id: acc._id,
+        product: acc.product,
+        loginEmail: acc.loginEmail,
+        password: acc.password,
+        totalSlots: acc.totalSlots,
+        usedSlots,
+        availableSlots: Math.max(0, acc.totalSlots - usedSlots),
+        status: usedSlots >= acc.totalSlots ? "Full" : "Available",
+        notes: acc.notes || "",
+        createdAt: acc.createdAt,
+      };
+    })
+  );
+}
+
+router.get("/inventory", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const { product, q } = req.query as { product?: string; q?: string };
+  const filter: any = {};
+  if (product) filter.product = product;
+  if (q) filter.loginEmail = { $regex: q, $options: "i" };
+
+  const accounts = await Inv.find(filter).sort({ product: 1, loginEmail: 1 }).lean();
+  const enriched = await enrichWithSlots(accounts, Sub);
+  res.json(enriched);
+});
+
+router.get("/inventory/suggest", requireAuth, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const { product, q } = req.query as { product?: string; q?: string };
+  if (!product) { res.json([]); return; }
+
+  const filter: any = { product };
+  if (q && q.length > 0) {
+    filter.loginEmail = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+  }
+
+  const accounts = await Inv.find(filter).sort({ loginEmail: 1 }).limit(10).lean();
+  const enriched = await enrichWithSlots(accounts, Sub);
+
+  const available = enriched.filter(a => a.status === "Available");
+  const full = enriched.filter(a => a.status === "Full");
+  res.json([...available, ...full]);
+});
+
+router.post("/inventory", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const { product, loginEmail, password, totalSlots, notes } = req.body;
+  if (!product || !loginEmail) {
+    res.status(400).json({ error: "Product and login email are required" });
+    return;
+  }
+
+  const existing = await Inv.findOne({ product, loginEmail: { $regex: new RegExp(`^${loginEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") } });
+  if (existing) {
+    res.status(409).json({ error: "An account with this email and product already exists in inventory" });
+    return;
+  }
+
+  const acc = await Inv.create({
+    product: product.trim(),
+    loginEmail: loginEmail.trim().toLowerCase(),
+    password: (password || "").trim(),
+    totalSlots: totalSlots || 1,
+    notes: (notes || "").trim(),
+  });
+
+  const enriched = await enrichWithSlots([acc.toObject()], Sub);
+  res.status(201).json(enriched[0]);
+});
+
+router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const { id } = req.params;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const { product, loginEmail, password, totalSlots, notes } = req.body;
+  const update: any = { updatedAt: new Date() };
+  if (product !== undefined) update.product = product.trim();
+  if (loginEmail !== undefined) update.loginEmail = loginEmail.trim().toLowerCase();
+  if (password !== undefined) update.password = password.trim();
+  if (totalSlots !== undefined) update.totalSlots = totalSlots;
+  if (notes !== undefined) update.notes = notes.trim();
+
+  const acc = await Inv.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
+  if (!acc) { res.status(404).json({ error: "Account not found" }); return; }
+
+  const enriched = await enrichWithSlots([acc], Sub);
+  res.json(enriched[0]);
+});
+
+router.delete("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+
+  const { id } = req.params;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  await Inv.findByIdAndDelete(id);
+  res.json({ message: "Deleted" });
+});
+
+router.post("/inventory/sync", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+  const sellerId = (req as any).currentUser.sellerId;
+
+  const seller = await Seller.findById(sellerId).lean();
+  const categories: any[] = (seller as any)?.categories || [];
+
+  const sharedCategories = new Map<string, number>();
+  for (const cat of categories) {
+    const type = cat.type || (cat.isShared ? "shared" : "individual");
+    if (type === "shared") {
+      sharedCategories.set(cat.name.toLowerCase(), cat.slotCount ?? 5);
+    }
+  }
+
+  const subs = await Sub.find({ isDeleted: { $ne: true }, isCancelled: { $ne: true } }).lean();
+
+  const grouped = new Map<string, { product: string; gmail: string; password: string }>();
+  for (const sub of subs) {
+    const product = (sub as any).product as string;
+    const gmail = ((sub as any).gmail || "").trim().toLowerCase();
+    const isShared = sharedCategories.has(product.toLowerCase());
+    if (!isShared || !gmail) continue;
+    const key = `${product.toLowerCase()}::${gmail}`;
+    if (!grouped.has(key)) {
+      grouped.set(key, { product, gmail, password: (sub as any).accountPassword || "" });
+    } else {
+      const existing = grouped.get(key)!;
+      if (!existing.password && (sub as any).accountPassword) {
+        existing.password = (sub as any).accountPassword;
+      }
+    }
+  }
+
+  let imported = 0;
+  let skipped = 0;
+
+  for (const { product, gmail, password } of grouped.values()) {
+    const already = await Inv.findOne({
+      product,
+      loginEmail: { $regex: new RegExp(`^${gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    });
+    if (already) { skipped++; continue; }
+
+    const totalSlots = sharedCategories.get(product.toLowerCase()) ?? 5;
+    await Inv.create({ product, loginEmail: gmail, password, totalSlots });
+    imported++;
+  }
+
+  res.json({ imported, skipped, message: `Imported ${imported} account(s), skipped ${skipped} already existing.` });
+});
+
+export default router;

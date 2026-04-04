@@ -123,6 +123,20 @@ export function getProductModel(conn: mongoose.Connection) {
   return conn.models["Product"] || conn.model("Product", productSchema);
 }
 
+const accountInventorySchema = new mongoose.Schema({
+  product: { type: String, required: true },
+  loginEmail: { type: String, required: true },
+  password: { type: String, default: "" },
+  totalSlots: { type: Number, default: 1, min: 1 },
+  notes: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+export function getAccountInventoryModel(conn: mongoose.Connection) {
+  return conn.models["AccountInventory"] || conn.model("AccountInventory", accountInventorySchema);
+}
+
 const partnerSchema = new mongoose.Schema({
   name: { type: String, required: true },
   contact: { type: String, default: "" },
