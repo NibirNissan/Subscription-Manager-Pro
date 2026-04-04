@@ -119,13 +119,19 @@ router.get("/payment/status", requireAuth, async (req, res): Promise<void> => {
 });
 
 // Seller: full billing history (all statuses, newest first)
+// Super admins see ALL transactions across all sellers
 router.get("/billing/history", requireAuth, async (req, res): Promise<void> => {
   const user = (req as any).currentUser;
-  const sellerId = user.sellerId || user.id;
 
-  const records = await PaymentRequest.find({ sellerId })
+  const filter: any = user.isSuperAdmin
+    ? {}
+    : { sellerId: user.sellerId || user.id };
+
+  const limit = user.isSuperAdmin ? 500 : 100;
+
+  const records = await PaymentRequest.find(filter)
     .sort({ submittedAt: -1 })
-    .limit(100);
+    .limit(limit);
 
   res.json(records.map(serializePR));
 });

@@ -138530,8 +138530,9 @@ router17.get("/payment/status", requireAuth, async (req, res) => {
 });
 router17.get("/billing/history", requireAuth, async (req, res) => {
   const user = req.currentUser;
-  const sellerId = user.sellerId || user.id;
-  const records = await PaymentRequest.find({ sellerId }).sort({ submittedAt: -1 }).limit(100);
+  const filter = user.isSuperAdmin ? {} : { sellerId: user.sellerId || user.id };
+  const limit2 = user.isSuperAdmin ? 500 : 100;
+  const records = await PaymentRequest.find(filter).sort({ submittedAt: -1 }).limit(limit2);
   res.json(records.map(serializePR));
 });
 router17.get("/saas/transactions", requireAuth, requireSuperAdmin, async (req, res) => {

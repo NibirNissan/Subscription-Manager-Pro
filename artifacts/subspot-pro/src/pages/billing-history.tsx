@@ -1,8 +1,7 @@
 import { Layout } from "@/components/layout";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getAuthToken } from "@/lib/auth";
+import { getAuthToken, useAuth } from "@/lib/auth";
 import {
   Loader2, Receipt, Smartphone, CreditCard, CheckCircle2, Clock, XCircle,
   AlertCircle,
@@ -62,6 +61,8 @@ const STATUS_CFG = {
 
 interface BillingRecord {
   id: string;
+  sellerId: string;
+  businessName: string;
   planType: string;
   amount: number;
   method: string;
@@ -74,6 +75,9 @@ interface BillingRecord {
 }
 
 export default function BillingHistory() {
+  const { user } = useAuth();
+  const isSuperAdmin = (user as any)?.isSuperAdmin === true;
+
   const { data: records = [], isLoading, error } = useQuery<BillingRecord[]>({
     queryKey: ["billing-history"],
     queryFn: () => apiFetch("/api/billing/history"),
@@ -95,7 +99,9 @@ export default function BillingHistory() {
           </div>
           <div>
             <h1 className="text-2xl font-bold text-white">Billing History</h1>
-            <p className="text-slate-400 text-sm">All your payment submissions and their current status</p>
+            <p className="text-slate-400 text-sm">
+              {isSuperAdmin ? "Global payment history across all sellers" : "All your payment submissions and their current status"}
+            </p>
           </div>
         </div>
 
@@ -148,6 +154,9 @@ export default function BillingHistory() {
                   <thead>
                     <tr className="text-slate-500 border-b border-slate-800 text-[11px] uppercase tracking-wider">
                       <th className="text-left pb-2.5 pt-1 px-4 sm:px-6 font-semibold">Date</th>
+                      {isSuperAdmin && (
+                        <th className="text-left pb-2.5 pt-1 px-2 font-semibold hidden sm:table-cell">Seller</th>
+                      )}
                       <th className="text-left pb-2.5 pt-1 px-2 font-semibold">Plan</th>
                       <th className="text-right pb-2.5 pt-1 px-2 font-semibold">Amount</th>
                       <th className="text-left pb-2.5 pt-1 px-2 font-semibold hidden sm:table-cell">Method</th>
@@ -169,6 +178,11 @@ export default function BillingHistory() {
                               {format(new Date(rec.submittedAt), "h:mm a")}
                             </p>
                           </td>
+                          {isSuperAdmin && (
+                            <td className="py-3.5 px-2 hidden sm:table-cell">
+                              <span className="text-slate-300 text-xs font-medium">{rec.businessName || "—"}</span>
+                            </td>
+                          )}
                           <td className="py-3.5 px-2">
                             <span className="text-slate-200 text-xs font-medium">
                               {PLAN_LABELS[rec.planType] ?? rec.planType}
