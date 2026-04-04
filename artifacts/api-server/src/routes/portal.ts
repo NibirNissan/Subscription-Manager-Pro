@@ -463,6 +463,9 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     console.warn("[OTP] ⚠️  Gmail secrets not set — OTP feature disabled.");
     return;
   }
+  const token = process.env.GMAIL_REFRESH_TOKEN || "";
+  // Print length + first 6 chars so we can confirm which token is loaded (never logs the full secret)
+  console.log(`[OTP] Token loaded — length: ${token.length}, starts with: "${token.slice(0, 6)}..."`);
   try {
     const gmail = getGmailClient();
     // Lightweight call: just list labels (requires gmail.readonly)

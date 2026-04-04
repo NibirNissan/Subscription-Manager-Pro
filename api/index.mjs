@@ -130858,6 +130858,8 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
     console.warn("[OTP] \u26A0\uFE0F  Gmail secrets not set \u2014 OTP feature disabled.");
     return;
   }
+  const token = process.env.GMAIL_REFRESH_TOKEN || "";
+  console.log(`[OTP] Token loaded \u2014 length: ${token.length}, starts with: "${token.slice(0, 6)}..."`);
   try {
     const gmail = getGmailClient();
     await gmail.users.labels.list({ userId: "me" });
