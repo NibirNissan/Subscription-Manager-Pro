@@ -21,6 +21,7 @@ const subscriptionSchema = new mongoose.Schema({
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
+  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "Mobile/PC"] },
   accountPassword: { type: String, default: "" },
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },

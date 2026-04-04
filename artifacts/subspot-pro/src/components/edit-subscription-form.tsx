@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import { CalendarDays, CheckCircle2, AlertCircle } from "lucide-react";
+import { CalendarDays, CheckCircle2, AlertCircle, Tv, Monitor } from "lucide-react";
 import { getAuthToken } from "@/lib/auth";
 import { useState, useEffect, useRef, useCallback } from "react";
 
@@ -135,6 +135,7 @@ function GmailSuggestInput({
 const formSchema = z.object({
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
+  deviceType: z.enum(["TV", "Mobile/PC"]).default("Mobile/PC"),
   accountPassword: z.string().optional(),
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
@@ -153,6 +154,7 @@ interface EditSubscriptionFormProps {
     product?: string;
     profileName?: string;
     deviceName?: string;
+    deviceType?: string;
     accountPassword?: string;
     pin?: string;
     customerName: string;
@@ -199,6 +201,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
     defaultValues: {
       profileName: subscription.profileName || "",
       deviceName: subscription.deviceName || "",
+      deviceType: (subscription.deviceType as "TV" | "Mobile/PC") || "Mobile/PC",
       accountPassword: subscription.accountPassword || "",
       pin: subscription.pin || "",
       customerName: subscription.customerName,
@@ -366,19 +369,49 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
           />
         )}
         {showDevice && (
-          <FormField
-            control={form.control}
-            name="deviceName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Device Name</FormLabel>
-                <FormControl>
-                  <Input placeholder="e.g. Samsung A54" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <>
+            <FormField
+              control={form.control}
+              name="deviceType"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Device Type</FormLabel>
+                  <FormControl>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("TV")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Tv size={14} /> TV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("Mobile/PC")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "Mobile/PC" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Monitor size={14} /> Mobile / PC
+                      </button>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="deviceName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Device Name <span className="text-slate-500 text-xs font-normal">(optional)</span></FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g. Samsung A54, Smart TV" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </>
         )}
         <FormField
           control={form.control}

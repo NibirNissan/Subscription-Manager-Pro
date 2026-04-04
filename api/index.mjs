@@ -118611,6 +118611,7 @@ var subscriptionSchema = new import_mongoose5.default.Schema({
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
+  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "Mobile/PC"] },
   accountPassword: { type: String, default: "" },
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },
@@ -124474,7 +124475,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
   const categories = await getSellerCategories(sellerId);
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
-  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, deviceType, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
   if (!customerName) {
     res.status(400).json({ error: "Customer name is required" });
     return;
@@ -124523,6 +124524,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     gmail: gmail || "",
     profileName: profileName || "",
     deviceName: deviceName || "",
+    deviceType: deviceType || "Mobile/PC",
     accountPassword: accountPassword || "",
     pin: pin || "",
     customerName,
@@ -124598,7 +124600,7 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
     res.status(400).json({ error: "Invalid subscription id" });
     return;
   }
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, deviceType, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
   const existing = await Sub.findById(id);
   if (!existing) {
     res.status(404).json({ error: "Subscription not found" });
@@ -124607,6 +124609,7 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
   const updateData = {};
   if (profileName !== void 0) updateData.profileName = profileName;
   if (deviceName !== void 0) updateData.deviceName = deviceName;
+  if (deviceType !== void 0) updateData.deviceType = deviceType;
   if (customerName !== void 0) updateData.customerName = customerName;
   if (whatsappNumber !== void 0) updateData.whatsappNumber = whatsappNumber;
   if (customerEmail !== void 0) updateData.customerEmail = customerEmail.trim().toLowerCase();
@@ -134723,18 +134726,29 @@ async function enrichWithSlots(accounts, Sub) {
     {
       $group: {
         _id: { email: "$normalizedGmail", product: "$normalizedProduct" },
-        count: { $sum: 1 }
+        count: { $sum: 1 },
+        tvCount: {
+          $sum: {
+            $cond: [{ $eq: [{ $ifNull: ["$deviceType", "Mobile/PC"] }, "TV"] }, 1, 0]
+          }
+        }
       }
     }
   ]);
   const countMap = /* @__PURE__ */ new Map();
   for (const row of usageCounts) {
-    countMap.set(`${row._id.email}::${row._id.product}`, row.count);
+    countMap.set(`${row._id.email}::${row._id.product}`, {
+      count: row.count,
+      tvCount: row.tvCount
+    });
   }
   return accounts.map((acc) => {
     const email = acc.loginEmail.trim().toLowerCase();
     const product = acc.product.trim().toLowerCase();
-    const usedSlots = countMap.get(`${email}::${product}`) ?? 0;
+    const entry = countMap.get(`${email}::${product}`) ?? { count: 0, tvCount: 0 };
+    const usedSlots = entry.count;
+    const tvCount = entry.tvCount;
+    const mobilePcCount = usedSlots - tvCount;
     const total = acc.totalSlots ?? 1;
     const available = Math.max(0, total - usedSlots);
     return {
@@ -134745,6 +134759,8 @@ async function enrichWithSlots(accounts, Sub) {
       totalSlots: total,
       usedSlots,
       availableSlots: available,
+      tvCount,
+      mobilePcCount,
       status: usedSlots >= total ? "Full" : "Available",
       notes: acc.notes || "",
       createdAt: acc.createdAt

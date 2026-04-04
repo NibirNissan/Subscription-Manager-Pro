@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, ShoppingBag, Loader2, Tag, Layers, ShieldOff, Database, Eye, EyeOff, RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
+import { Plus, Pencil, Trash2, ShoppingBag, Loader2, Tag, Layers, ShieldOff, Database, Eye, EyeOff, RefreshCw, CheckCircle2, AlertCircle, Tv, Monitor, TriangleAlert } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import { BulkActionBar } from "@/components/bulk-action-bar";
@@ -35,6 +35,8 @@ interface InventoryAccount {
   totalSlots: number;
   usedSlots: number;
   availableSlots: number;
+  tvCount: number;
+  mobilePcCount: number;
   status: "Available" | "Full";
   notes: string;
   createdAt: string;
@@ -612,6 +614,31 @@ export default function ShopManager() {
                           </div>
                           <p className="text-slate-600 text-[10px] mt-1">{acc.usedSlots} slot{acc.usedSlots !== 1 ? "s" : ""} used</p>
                         </div>
+
+                        {/* Device Summary — Netflix only, shown when there are any assigned customers */}
+                        {acc.product.toLowerCase().includes("netflix") && acc.usedSlots > 0 && (
+                          <div className="mb-2">
+                            <div className="flex items-center justify-between">
+                              <p className="text-slate-500 text-[10px] uppercase tracking-wider">Devices</p>
+                              {acc.tvCount >= 2 && (
+                                <span className="flex items-center gap-1 text-[10px] font-medium text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded px-1.5 py-0.5">
+                                  <TriangleAlert size={9} /> Max TV Limit (Household Risk)
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center gap-3 mt-1">
+                              <span className="flex items-center gap-1 text-xs text-slate-300">
+                                <Tv size={11} className={acc.tvCount >= 2 ? "text-amber-400" : "text-slate-400"} />
+                                <span className={acc.tvCount >= 2 ? "text-amber-400 font-semibold" : ""}>{acc.tvCount} TV</span>
+                              </span>
+                              <span className="text-slate-700 text-xs">/</span>
+                              <span className="flex items-center gap-1 text-xs text-slate-300">
+                                <Monitor size={11} className="text-slate-400" />
+                                {acc.mobilePcCount} Mobile-PC
+                              </span>
+                            </div>
+                          </div>
+                        )}
 
                         {acc.notes && <p className="text-slate-500 text-xs italic truncate mb-2">{acc.notes}</p>}
 

@@ -18,7 +18,8 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
 
   // Aggregate by composite key (email + product) so the same email used across
   // multiple products (e.g. Netflix vs Prime Video) gets separate slot counts.
-  const usageCounts: { _id: { email: string; product: string }; count: number }[] =
+  // Also counts TV vs Mobile/PC devices within each account in a single pass.
+  const usageCounts: { _id: { email: string; product: string }; count: number; tvCount: number }[] =
     await Sub.aggregate([
       {
         $match: {
@@ -44,20 +45,31 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
         $group: {
           _id: { email: "$normalizedGmail", product: "$normalizedProduct" },
           count: { $sum: 1 },
+          tvCount: {
+            $sum: {
+              $cond: [{ $eq: [{ $ifNull: ["$deviceType", "Mobile/PC"] }, "TV"] }, 1, 0],
+            },
+          },
         },
       },
     ]);
 
-  // Build composite key map: "email::product" → count
-  const countMap = new Map<string, number>();
+  // Build composite key map: "email::product" → { count, tvCount }
+  const countMap = new Map<string, { count: number; tvCount: number }>();
   for (const row of usageCounts) {
-    countMap.set(`${row._id.email}::${row._id.product}`, row.count);
+    countMap.set(`${row._id.email}::${row._id.product}`, {
+      count: row.count,
+      tvCount: row.tvCount,
+    });
   }
 
   return accounts.map(acc => {
     const email = acc.loginEmail.trim().toLowerCase();
     const product = acc.product.trim().toLowerCase();
-    const usedSlots = countMap.get(`${email}::${product}`) ?? 0;
+    const entry = countMap.get(`${email}::${product}`) ?? { count: 0, tvCount: 0 };
+    const usedSlots = entry.count;
+    const tvCount = entry.tvCount;
+    const mobilePcCount = usedSlots - tvCount;
     const total = acc.totalSlots ?? 1;
     const available = Math.max(0, total - usedSlots); // safety-locked at 0
     return {
@@ -68,6 +80,8 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
       totalSlots: total,
       usedSlots,
       availableSlots: available,
+      tvCount,
+      mobilePcCount,
       status: usedSlots >= total ? "Full" : "Available",
       notes: acc.notes || "",
       createdAt: acc.createdAt,

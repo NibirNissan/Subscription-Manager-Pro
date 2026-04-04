@@ -208,7 +208,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
 
-  const { product, gmail, profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
+  const { product, gmail, profileName, deviceName, deviceType, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, price, durationMonths } = req.body;
 
   if (!customerName) {
     res.status(400).json({ error: "Customer name is required" });
@@ -265,6 +265,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     gmail: gmail || "",
     profileName: profileName || "",
     deviceName: deviceName || "",
+    deviceType: deviceType || "Mobile/PC",
     accountPassword: accountPassword || "",
     pin: pin || "",
     customerName,
@@ -343,7 +344,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
-  const { profileName, deviceName, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
+  const { profileName, deviceName, deviceType, accountPassword, pin, customerName, whatsappNumber, customerEmail, startDate, expiryDate, price, durationMonths, gmail, product } = req.body;
 
   const existing = await Sub.findById(id);
   if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
@@ -351,6 +352,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   const updateData: any = {};
   if (profileName !== undefined) updateData.profileName = profileName;
   if (deviceName !== undefined) updateData.deviceName = deviceName;
+  if (deviceType !== undefined) updateData.deviceType = deviceType;
   if (customerName !== undefined) updateData.customerName = customerName;
   if (whatsappNumber !== undefined) updateData.whatsappNumber = whatsappNumber;
   if (customerEmail !== undefined) updateData.customerEmail = customerEmail.trim().toLowerCase();

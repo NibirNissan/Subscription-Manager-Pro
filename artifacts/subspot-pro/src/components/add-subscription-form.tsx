@@ -25,7 +25,17 @@ import { format } from "date-fns";
 import { useCategories } from "@/hooks/use-categories";
 import { getAuthToken } from "@/lib/auth";
 import { useState, useEffect, useRef, useCallback } from "react";
-import { CheckCircle2, AlertCircle } from "lucide-react";
+import { CheckCircle2, AlertCircle, Tv, Monitor } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -38,6 +48,8 @@ interface InventorySuggestion {
   totalSlots: number;
   usedSlots: number;
   availableSlots: number;
+  tvCount: number;
+  mobilePcCount: number;
   status: "Available" | "Full";
 }
 
@@ -51,7 +63,7 @@ function GmailSuggestInput({
   value: string;
   onChange: (val: string) => void;
   product: string;
-  onSelect: (email: string, password: string) => void;
+  onSelect: (email: string, password: string, tvCount: number) => void;
   placeholder?: string;
 }) {
   const [suggestions, setSuggestions] = useState<InventorySuggestion[]>([]);
@@ -118,16 +130,23 @@ function GmailSuggestInput({
               onMouseDown={(e) => {
                 e.preventDefault();
                 onChange(s.loginEmail);
-                onSelect(s.loginEmail, s.password);
+                onSelect(s.loginEmail, s.password, s.tvCount ?? 0);
                 setOpen(false);
               }}
               className="w-full flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-800 transition-colors text-left border-b border-slate-800 last:border-0"
             >
               <div className="min-w-0">
                 <p className="text-sm font-mono text-white truncate">{s.loginEmail}</p>
-                {s.password && (
-                  <p className="text-xs text-slate-500 font-mono">{"•".repeat(Math.min(s.password.length, 10))}</p>
-                )}
+                <div className="flex items-center gap-2 mt-0.5">
+                  {s.password && (
+                    <p className="text-xs text-slate-500 font-mono">{"•".repeat(Math.min(s.password.length, 10))}</p>
+                  )}
+                  {(s.tvCount ?? 0) > 0 && (
+                    <span className={`flex items-center gap-0.5 text-[10px] font-medium ${(s.tvCount ?? 0) >= 2 ? "text-amber-400" : "text-slate-400"}`}>
+                      <Tv size={9} /> {s.tvCount} TV{(s.tvCount ?? 0) !== 1 ? "s" : ""}
+                    </span>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-xs text-slate-400">{s.usedSlots}/{s.totalSlots}</span>
@@ -154,6 +173,7 @@ const formSchema = z.object({
   gmail: z.string().optional(),
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
+  deviceType: z.enum(["TV", "Mobile/PC"]).default("Mobile/PC"),
   accountPassword: z.string().optional(),
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
@@ -181,6 +201,10 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
   const { data: categories = [] } = useCategories();
   const createMutation = useCreateSubscription();
 
+  const [selectedAccountTvCount, setSelectedAccountTvCount] = useState(0);
+  const [tvWarningOpen, setTvWarningOpen] = useState(false);
+  const [pendingSubmitData, setPendingSubmitData] = useState<FormValues | null>(null);
+
   const firstCategory = categories[0]?.name || "";
 
   const form = useForm<FormValues>({
@@ -190,6 +214,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       gmail: "",
       profileName: "",
       deviceName: "",
+      deviceType: "Mobile/PC",
       accountPassword: "",
       pin: "",
       customerName: "",
@@ -216,6 +241,38 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
   const showDevice = hasField(fields, "deviceName");
   const showExpiry = hasField(fields, "expiryDate");
 
+  const doSubmit = async (data: FormValues) => {
+    try {
+      await createMutation.mutateAsync({
+        data: {
+          product: data.product,
+          gmail: data.gmail || "",
+          profileName: data.profileName || "",
+          deviceName: data.deviceName || "",
+          deviceType: data.deviceType || "Mobile/PC",
+          accountPassword: data.accountPassword || "",
+          pin: data.pin || "",
+          customerName: data.customerName,
+          whatsappNumber: data.whatsappNumber || "",
+          customerEmail: data.customerEmail || "",
+          startDate: data.startDate || new Date().toISOString().split("T")[0],
+          price: data.price,
+          durationMonths: data.durationMonths,
+        }
+      });
+      toast({ title: "Success", description: "Customer added successfully." });
+      queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
+      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
+      form.reset({ ...form.formState.defaultValues, product: data.product, startDate: format(new Date(), "yyyy-MM-dd") });
+      setSelectedAccountTvCount(0);
+      onSuccess?.();
+    } catch (error: any) {
+      toast({ title: "Error", description: error?.data?.error || "Failed to add customer.", variant: "destructive" });
+    }
+  };
+
   const onSubmit = async (data: FormValues) => {
     if (showPhone && !data.whatsappNumber?.trim()) {
       form.setError("whatsappNumber", { type: "manual", message: "WhatsApp number is required" });
@@ -241,33 +298,14 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
       }
     }
 
-    try {
-      await createMutation.mutateAsync({
-        data: {
-          product: data.product,
-          gmail: data.gmail || "",
-          profileName: data.profileName || "",
-          deviceName: data.deviceName || "",
-          accountPassword: data.accountPassword || "",
-          pin: data.pin || "",
-          customerName: data.customerName,
-          whatsappNumber: data.whatsappNumber || "",
-          customerEmail: data.customerEmail || "",
-          startDate: data.startDate || new Date().toISOString().split("T")[0],
-          price: data.price,
-          durationMonths: data.durationMonths,
-        }
-      });
-      toast({ title: "Success", description: "Customer added successfully." });
-      queryClient.invalidateQueries({ queryKey: getGetSubscriptionsQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetCustomersQueryKey() });
-      queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
-      form.reset({ ...form.formState.defaultValues, product: data.product, startDate: format(new Date(), "yyyy-MM-dd") });
-      onSuccess?.();
-    } catch (error: any) {
-      toast({ title: "Error", description: error?.data?.error || "Failed to add customer.", variant: "destructive" });
+    // Smart TV validation: warn if this account already has 2+ TVs
+    if (data.deviceType === "TV" && isShared && selectedAccountTvCount >= 2) {
+      setPendingSubmitData(data);
+      setTvWarningOpen(true);
+      return;
     }
+
+    await doSubmit(data);
   };
 
   return (
@@ -369,9 +407,10 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
                     value={field.value || ""}
                     onChange={field.onChange}
                     product={selectedProduct}
-                    onSelect={(email, password) => {
+                    onSelect={(email, password, tvCount) => {
                       field.onChange(email);
                       if (password) form.setValue("accountPassword", password);
+                      setSelectedAccountTvCount(tvCount);
                     }}
                     placeholder="family@gmail.com"
                   />
@@ -495,21 +534,51 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           />
         )}
 
-        {/* Device Name */}
+        {/* Device Type + Device Name */}
         {showDevice && (
-          <FormField
-            control={form.control}
-            name="deviceName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>Device Name</FormLabel>
-                <FormControl>
-                  <Input placeholder="e.g. Samsung A54, iPhone 15" {...field} />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
+          <>
+            <FormField
+              control={form.control}
+              name="deviceType"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Device Type</FormLabel>
+                  <FormControl>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("TV")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Tv size={14} /> TV
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("Mobile/PC")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "Mobile/PC" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Monitor size={14} /> Mobile / PC
+                      </button>
+                    </div>
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="deviceName"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Device Name <span className="text-slate-500 text-xs font-normal">(optional)</span></FormLabel>
+                  <FormControl>
+                    <Input placeholder="e.g. Samsung A54, iPhone 15, Smart TV" {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+          </>
         )}
 
         {/* Expiry Date / Duration */}
@@ -596,6 +665,40 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
           {createMutation.isPending ? "Adding…" : "Add Customer"}
         </Button>
       </form>
+
+      {/* TV Household Warning Dialog */}
+      <AlertDialog open={tvWarningOpen} onOpenChange={setTvWarningOpen}>
+        <AlertDialogContent className="bg-slate-900 border-slate-700">
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-amber-400 flex items-center gap-2">
+              <Tv size={18} /> Household Risk Warning
+            </AlertDialogTitle>
+            <AlertDialogDescription className="text-slate-300">
+              This account already has <strong>{selectedAccountTvCount} TV</strong> user{selectedAccountTvCount !== 1 ? "s" : ""} assigned.
+              Adding another TV device may trigger <strong>Netflix Household detection</strong> and risk account suspension.
+              <br /><br />
+              Are you sure you want to continue?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="border-slate-700 text-slate-300 hover:text-white">
+              Cancel
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-amber-600 hover:bg-amber-700 text-white"
+              onClick={async () => {
+                if (pendingSubmitData) {
+                  setTvWarningOpen(false);
+                  await doSubmit(pendingSubmitData);
+                  setPendingSubmitData(null);
+                }
+              }}
+            >
+              Add Anyway
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Form>
   );
 }
