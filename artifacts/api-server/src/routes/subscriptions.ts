@@ -142,12 +142,17 @@ router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
   const results = subs.map((sub: any) => {
     const expiryDate = new Date(sub.expiryDate);
     const daysLeft = calcDaysLeft(expiryDate);
+    const deviceName = sub.deviceName || "";
+    const isTvDevice = /tv/i.test(deviceName);
     return {
+      subscriptionId: sub._id?.toString() || "",
       product: sub.product || "Netflix",
       profileName: sub.profileName || "",
       customerName: sub.customerName,
       gmail: sub.gmail || "",
-      deviceName: sub.deviceName || "",
+      deviceName,
+      isTvDevice,
+      isCancelled: sub.isCancelled || false,
       startDate: new Date(sub.startDate).toISOString(),
       expiryDate: expiryDate.toISOString(),
       daysLeft,

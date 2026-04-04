@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -7,20 +7,32 @@ import { format } from "date-fns";
 import {
   LogOut, ShieldCheck, Tag, Sparkles, AlertCircle,
   Clock, Loader2, ShoppingBag, MessageCircle, Zap, Flame, RefreshCw,
+  KeyRound, Tv, Timer, Info,
 } from "lucide-react";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { PWAInstallBanner } from "@/components/pwa-install-banner";
 
 interface SubResult {
+  subscriptionId: string;
   product: string;
   profileName: string;
   customerName: string;
   gmail: string;
   deviceName: string;
+  isTvDevice: boolean;
+  isCancelled: boolean;
   startDate: string;
   expiryDate: string;
   daysLeft: number;
   isExpired: boolean;
+}
+
+interface OtpState {
+  loading: boolean;
+  code: string | null;
+  error: string | null;
+  secondsLeft: number;
+  showInstructions: boolean;
 }
 
 interface PriceItem {
@@ -128,6 +140,67 @@ export default function CustomerPortal() {
 
   const phone = sessionStorage.getItem("customer_phone");
   const storedName = sessionStorage.getItem("customer_name");
+
+  // Per-subscription OTP state, keyed by index
+  const [otpStates, setOtpStates] = useState<Record<number, OtpState>>({});
+  const countdownRef = useRef<NodeJS.Timeout | null>(null);
+
+  // Countdown tick: decrement secondsLeft for any active OTP code
+  useEffect(() => {
+    countdownRef.current = setInterval(() => {
+      setOtpStates(prev => {
+        let changed = false;
+        const next = { ...prev };
+        for (const key of Object.keys(next)) {
+          const s = next[Number(key)];
+          if (s.code && s.secondsLeft > 0) {
+            next[Number(key)] = { ...s, secondsLeft: s.secondsLeft - 1 };
+            changed = true;
+          }
+        }
+        return changed ? next : prev;
+      });
+    }, 1000);
+    return () => { if (countdownRef.current) clearInterval(countdownRef.current); };
+  }, []);
+
+  const requestOtp = useCallback(async (idx: number, sub: SubResult) => {
+    if (!phone) return;
+    // Toggle instructions visible before first fetch
+    setOtpStates(prev => ({
+      ...prev,
+      [idx]: { loading: false, code: null, error: null, secondsLeft: 0, showInstructions: true, ...prev[idx] },
+    }));
+  }, [phone]);
+
+  const fetchOtp = useCallback(async (idx: number, sub: SubResult) => {
+    if (!phone) return;
+    setOtpStates(prev => ({ ...prev, [idx]: { ...(prev[idx] || { showInstructions: true }), loading: true, error: null } }));
+    try {
+      const res = await fetch(`${getApiBase()}/api/subscriptions/otp`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone, product: sub.product }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setOtpStates(prev => ({
+          ...prev,
+          [idx]: { ...(prev[idx] || { showInstructions: true }), loading: false, error: data.error || "Failed to retrieve OTP." },
+        }));
+      } else {
+        setOtpStates(prev => ({
+          ...prev,
+          [idx]: { showInstructions: true, loading: false, code: data.code, error: null, secondsLeft: 120 },
+        }));
+      }
+    } catch {
+      setOtpStates(prev => ({
+        ...prev,
+        [idx]: { ...(prev[idx] || { showInstructions: true }), loading: false, error: "Network error. Please try again." },
+      }));
+    }
+  }, [phone]);
 
   useEffect(() => {
     if (!phone) {
@@ -334,6 +407,96 @@ export default function CustomerPortal() {
                       </Button>
                     </a>
                   </div>
+
+                  {/* ── Household OTP — Netflix only, active, non-TV ── */}
+                  {sub.product.toLowerCase().includes("netflix") && !sub.isExpired && !sub.isCancelled && (() => {
+                    const otp = otpStates[i];
+                    return (
+                      <div className="pt-3 border-t border-slate-800/60 mt-1 space-y-2">
+                        {sub.isTvDevice ? (
+                          /* TV device — no OTP, show manual message */
+                          <div className="flex items-start gap-2 rounded-lg bg-amber-500/8 border border-amber-500/20 px-3 py-2.5">
+                            <Tv size={13} className="text-amber-400 shrink-0 mt-0.5" />
+                            <p className="text-amber-300 text-[11px] leading-relaxed">
+                              For TV Household issues, please contact Admin manually.
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {/* Instructions panel — shown after first click */}
+                            {otp?.showInstructions && (
+                              <div className="rounded-lg bg-indigo-500/8 border border-indigo-500/20 px-3 py-2.5 space-y-1">
+                                <p className="text-indigo-300 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1.5">
+                                  <Info size={10} /> How to get your code
+                                </p>
+                                <ol className="text-slate-400 text-[11px] leading-relaxed space-y-0.5 list-none">
+                                  <li><span className="text-indigo-400 font-bold">Step 1:</span> Open Netflix → click <span className="text-white font-medium">"I'm Traveling"</span> or <span className="text-white font-medium">"Watch Temporarily"</span></li>
+                                  <li><span className="text-indigo-400 font-bold">Step 2:</span> Choose <span className="text-white font-medium">"Send Email"</span> to get the code by email</li>
+                                  <li><span className="text-indigo-400 font-bold">Step 3:</span> Wait a few seconds, then click <span className="text-white font-medium">"Fetch Code"</span> below</li>
+                                </ol>
+                              </div>
+                            )}
+
+                            {/* Code display */}
+                            {otp?.code && (
+                              <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/25 px-4 py-3 flex items-center justify-between gap-3">
+                                <div>
+                                  <p className="text-[9px] uppercase tracking-widest text-emerald-600 font-semibold mb-0.5">Your Code</p>
+                                  <p className="text-3xl font-black font-mono tracking-[0.2em] text-emerald-400 leading-none">{otp.code}</p>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <div className="flex items-center gap-1 justify-end">
+                                    <Timer size={11} className={otp.secondsLeft <= 30 ? "text-red-400" : "text-slate-500"} />
+                                    <span className={`text-xs font-mono font-bold ${otp.secondsLeft <= 30 ? "text-red-400" : "text-slate-400"}`}>
+                                      {otp.secondsLeft > 0
+                                        ? `${Math.floor(otp.secondsLeft / 60)}:${String(otp.secondsLeft % 60).padStart(2, "0")}`
+                                        : "Expired"}
+                                    </span>
+                                  </div>
+                                  <p className="text-[9px] text-slate-600 mt-0.5">expires in</p>
+                                </div>
+                              </div>
+                            )}
+
+                            {/* Error */}
+                            {otp?.error && (
+                              <div className="rounded-lg bg-red-500/8 border border-red-500/20 px-3 py-2 flex items-start gap-2">
+                                <AlertCircle size={12} className="text-red-400 shrink-0 mt-0.5" />
+                                <p className="text-red-300 text-[11px] leading-relaxed">{otp.error}</p>
+                              </div>
+                            )}
+
+                            {/* Action buttons */}
+                            {!otp?.showInstructions ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="w-full gap-2 border-indigo-500/35 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/55 text-xs font-semibold transition-all"
+                                onClick={() => requestOtp(i, sub)}
+                              >
+                                <KeyRound size={13} />
+                                Get Household OTP
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="w-full gap-2 border-indigo-500/35 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/55 text-xs font-semibold transition-all disabled:opacity-50"
+                                onClick={() => fetchOtp(i, sub)}
+                                disabled={otp?.loading}
+                              >
+                                {otp?.loading
+                                  ? <><Loader2 size={13} className="animate-spin" /> Checking inbox…</>
+                                  : otp?.code
+                                  ? <><RefreshCw size={13} /> Refresh Code</>
+                                  : <><KeyRound size={13} /> Fetch Code</>}
+                              </Button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </CardContent>
               </Card>
             ))}
