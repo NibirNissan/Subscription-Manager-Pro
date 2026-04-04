@@ -4,7 +4,8 @@ import { useAuth } from "@/lib/auth";
 import { getAuthToken } from "@/lib/auth";
 import { logActivity } from "@/lib/activity";
 import { useLocation } from "wouter";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
+import { useCategories } from "@/hooks/use-categories";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
@@ -56,9 +57,12 @@ export default function Customers() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchQuery, setSearchQuery] = useState("");
+  const [filterCategory, setFilterCategory] = useState("All");
   const [expiryDialogOpen, setExpiryDialogOpen] = useState(false);
   const [expiryMonths, setExpiryMonths] = useState("1");
   const [bulkLoading, setBulkLoading] = useState(false);
+
+  const { data: categories = [] } = useCategories();
 
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const hasCustomersAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("customers")));
@@ -73,18 +77,33 @@ export default function Customers() {
 
   const deleteMutation = useDeleteCustomer();
 
-  const filteredCustomers = (customers || []).filter((c: any) => {
-    if (!searchQuery.trim()) return true;
-    try {
-      const q = searchQuery.trim().toLowerCase();
-      const name = (c.name || "").toLowerCase();
-      const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
-      const product = (c.lastProduct || "").toLowerCase();
-      return name.includes(q) || phone.includes(q.replace(/\s+/g, "")) || product.includes(q);
-    } catch {
-      return false;
+  const filteredCustomers = useMemo(() => {
+    return (customers || []).filter((c: any) => {
+      // Category filter — match by lastProduct (case-insensitive)
+      if (filterCategory !== "All") {
+        if ((c.lastProduct || "").toLowerCase() !== filterCategory.toLowerCase()) return false;
+      }
+      // Search filter — name, phone, product
+      if (searchQuery.trim()) {
+        const q = searchQuery.trim().toLowerCase();
+        const name = (c.name || "").toLowerCase();
+        const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
+        const product = (c.lastProduct || "").toLowerCase();
+        if (!name.includes(q) && !phone.includes(q.replace(/\s+/g, "")) && !product.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [customers, filterCategory, searchQuery]);
+
+  // How many customers belong to each category (for badge counts on filter tabs)
+  const categoryCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const c of (customers || []) as any[]) {
+      const p = (c.lastProduct || "").trim();
+      if (p) map[p] = (map[p] || 0) + 1;
     }
-  });
+    return map;
+  }, [customers]);
 
   const selection = useBulkSelection(filteredCustomers.map((c: any) => c.id));
 
@@ -228,6 +247,42 @@ export default function Customers() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
           <Input placeholder="Search by name, phone number, or product…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
+
+        {/* Category filter tabs + customer counter */}
+        {!isLoading && (customers || []).length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* Filter tabs — All + one per active category that has customers */}
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => setFilterCategory("All")}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${filterCategory === "All" ? "bg-indigo-600 text-white border-indigo-500" : "bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white hover:border-slate-600"}`}
+              >
+                All <span className="ml-1 opacity-70">({(customers || []).length})</span>
+              </button>
+              {categories
+                .filter(cat => (categoryCounts[cat.name] || 0) > 0)
+                .map(cat => {
+                  const isActive = filterCategory === cat.name;
+                  return (
+                    <button
+                      key={cat.id}
+                      onClick={() => setFilterCategory(cat.name)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${isActive ? "bg-indigo-600 text-white border-indigo-500" : "bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white hover:border-slate-600"}`}
+                    >
+                      {cat.name} <span className="ml-1 opacity-70">({categoryCounts[cat.name] || 0})</span>
+                    </button>
+                  );
+                })}
+            </div>
+            {/* Live counter */}
+            <p className="text-slate-500 text-xs shrink-0">
+              {filterCategory === "All" && !searchQuery.trim()
+                ? <span>Total Customers: <span className="text-slate-300 font-semibold">{(customers || []).length}</span></span>
+                : <span>Showing <span className="text-indigo-400 font-semibold">{filteredCustomers.length}</span>{filterCategory !== "All" ? ` ${filterCategory}` : ""} customer{filteredCustomers.length !== 1 ? "s" : ""}</span>
+              }
+            </p>
+          </div>
+        )}
 
         <Card>
           <CardContent className="p-0">
