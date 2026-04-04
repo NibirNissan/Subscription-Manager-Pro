@@ -185,7 +185,7 @@ export default function Register() {
       if (plan !== "trial") {
         window.location.href = `/payment?plan=${plan}`;
       } else {
-        window.location.href = "/";
+        window.location.href = "/dashboard";
       }
     } catch {
       setError("Network error. Please try again.");
