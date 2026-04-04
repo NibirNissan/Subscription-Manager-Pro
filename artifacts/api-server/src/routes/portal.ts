@@ -451,4 +451,26 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Startup Gmail connectivity probe — runs once when the module is loaded
+// ---------------------------------------------------------------------------
+(async () => {
+  if (
+    !process.env.GMAIL_CLIENT_ID ||
+    !process.env.GMAIL_CLIENT_SECRET ||
+    !process.env.GMAIL_REFRESH_TOKEN
+  ) {
+    console.warn("[OTP] ⚠️  Gmail secrets not set — OTP feature disabled.");
+    return;
+  }
+  try {
+    const gmail = getGmailClient();
+    // Lightweight call: just list labels (requires gmail.readonly)
+    await gmail.users.labels.list({ userId: "me" });
+    console.log("[OTP] ✅ Gmail API connected and token is valid.");
+  } catch (err: any) {
+    console.error("[OTP] ❌ Gmail API startup check FAILED:", err?.message || err);
+  }
+})();
+
 export default router;

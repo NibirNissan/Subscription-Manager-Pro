@@ -130853,6 +130853,19 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
     }
   }
 });
+(async () => {
+  if (!process.env.GMAIL_CLIENT_ID || !process.env.GMAIL_CLIENT_SECRET || !process.env.GMAIL_REFRESH_TOKEN) {
+    console.warn("[OTP] \u26A0\uFE0F  Gmail secrets not set \u2014 OTP feature disabled.");
+    return;
+  }
+  try {
+    const gmail = getGmailClient();
+    await gmail.users.labels.list({ userId: "me" });
+    console.log("[OTP] \u2705 Gmail API connected and token is valid.");
+  } catch (err) {
+    console.error("[OTP] \u274C Gmail API startup check FAILED:", err?.message || err);
+  }
+})();
 var portal_default = router12;
 
 // src/routes/trash.ts
