@@ -128365,7 +128365,8 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
   res.status(201).json(formatSubscription(sub));
 });
 router4.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res) => {
-  const Sub = getSubscriptionModel(req.tenantDb);
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
   const { product, oldGmail, newGmail, newAccountPassword } = req.body;
   if (!product || !oldGmail) {
     res.status(400).json({ error: "product and oldGmail are required" });
@@ -128382,6 +128383,15 @@ router4.put("/subscriptions/update-account", requireAuth, requireAdmin, async (r
     { product, gmail: oldGmail },
     { $set: updateData }
   );
+  if (newAccountPassword !== void 0) {
+    const Inv = getAccountInventoryModel(db);
+    const gmailForLookup = (newGmail || oldGmail).trim().toLowerCase();
+    const escaped = gmailForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await Inv.updateOne(
+      { product, loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") } },
+      { $set: { password: newAccountPassword.trim() } }
+    );
+  }
   res.json({ updated: result.modifiedCount, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
 });
 router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
@@ -128428,6 +128438,17 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
     updateData.durationMonths = months;
   }
   const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+  if (accountPassword !== void 0) {
+    const Inv = getAccountInventoryModel(db);
+    const gmailForLookup = ((gmail !== void 0 ? gmail : existing.gmail) || "").trim().toLowerCase();
+    if (gmailForLookup) {
+      const escaped = gmailForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      await Inv.updateOne(
+        { loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") } },
+        { $set: { password: accountPassword.trim() } }
+      );
+    }
+  }
   const resolvedPhone = whatsappNumber || existing.whatsappNumber;
   const resolvedName = customerName || existing.customerName;
   const resolvedEmail = customerEmail !== void 0 ? customerEmail.trim().toLowerCase() : existing.customerEmail || "";
@@ -139023,21 +139044,33 @@ router20.post("/inventory/sync", requireAuth, requireAdmin, async (req, res) => 
     }
   }
   let imported = 0;
+  let synced = 0;
   let skipped = 0;
   for (const { product, gmail, password } of grouped.values()) {
+    const escaped = gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const already = await Inv.findOne({
       product,
-      loginEmail: { $regex: new RegExp(`^${gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }
+      loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") }
     });
     if (already) {
-      skipped++;
+      if (password && already.password !== password) {
+        await Inv.updateOne({ _id: already._id }, { $set: { password } });
+        synced++;
+      } else {
+        skipped++;
+      }
       continue;
     }
     const totalSlots = sharedCategories.get(product.toLowerCase()) ?? 5;
     await Inv.create({ product, loginEmail: gmail, password, totalSlots });
     imported++;
   }
-  res.json({ imported, skipped, message: `Imported ${imported} account(s), skipped ${skipped} already existing.` });
+  res.json({
+    imported,
+    synced,
+    skipped,
+    message: `Imported ${imported} new account(s), synced passwords for ${synced}, skipped ${skipped} already up-to-date.`
+  });
 });
 var inventory_default = router20;
 

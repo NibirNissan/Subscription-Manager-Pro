@@ -289,21 +289,38 @@ router.post("/inventory/sync", requireAuth, requireAdmin, async (req, res): Prom
   }
 
   let imported = 0;
+  let synced = 0;
   let skipped = 0;
 
   for (const { product, gmail, password } of grouped.values()) {
+    const escaped = gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const already = await Inv.findOne({
       product,
-      loginEmail: { $regex: new RegExp(`^${gmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+      loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") },
     });
-    if (already) { skipped++; continue; }
+
+    if (already) {
+      // Update password if subscription has one and inventory is missing it or it differs
+      if (password && (already as any).password !== password) {
+        await Inv.updateOne({ _id: (already as any)._id }, { $set: { password } });
+        synced++;
+      } else {
+        skipped++;
+      }
+      continue;
+    }
 
     const totalSlots = sharedCategories.get(product.toLowerCase()) ?? 5;
     await Inv.create({ product, loginEmail: gmail, password, totalSlots });
     imported++;
   }
 
-  res.json({ imported, skipped, message: `Imported ${imported} account(s), skipped ${skipped} already existing.` });
+  res.json({
+    imported,
+    synced,
+    skipped,
+    message: `Imported ${imported} new account(s), synced passwords for ${synced}, skipped ${skipped} already up-to-date.`,
+  });
 });
 
 export default router;

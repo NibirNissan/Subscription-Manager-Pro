@@ -275,7 +275,11 @@ export default function ShopManager() {
     try {
       const res = await fetch(`${getApiBase()}/api/inventory/sync`, { method: "POST", headers: authHeaders() });
       const data = await res.json();
-      toast({ title: `Sync complete — ${data.imported} imported, ${data.skipped} already existed` });
+      const parts = [];
+      if (data.imported > 0) parts.push(`${data.imported} new account(s) imported`);
+      if (data.synced > 0) parts.push(`${data.synced} password(s) synced`);
+      if (parts.length === 0) parts.push("All accounts already up-to-date");
+      toast({ title: `Sync complete — ${parts.join(", ")}` });
       fetchInventory();
     } catch {
       toast({ title: "Sync failed", variant: "destructive" });

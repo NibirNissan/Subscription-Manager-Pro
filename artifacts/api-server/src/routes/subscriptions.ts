@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel } from "../lib/tenantDb";
+import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel, getAccountInventoryModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
 import { sendInvoiceEmail } from "../lib/mailer";
 
@@ -323,7 +323,8 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
 });
 
 router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res): Promise<void> => {
-  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
   const { product, oldGmail, newGmail, newAccountPassword } = req.body;
   if (!product || !oldGmail) { res.status(400).json({ error: "product and oldGmail are required" }); return; }
 
@@ -337,6 +338,17 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
     { product, gmail: oldGmail },
     { $set: updateData }
   );
+
+  // Sync updated password to AccountInventory
+  if (newAccountPassword !== undefined) {
+    const Inv = getAccountInventoryModel(db);
+    const gmailForLookup = (newGmail || oldGmail).trim().toLowerCase();
+    const escaped = gmailForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    await Inv.updateOne(
+      { product, loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") } },
+      { $set: { password: newAccountPassword.trim() } }
+    );
+  }
 
   res.json({ updated: result.modifiedCount, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
 });
@@ -385,6 +397,19 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   }
 
   const sub = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+
+  // Sync updated password to AccountInventory so Shop Manager stays in sync
+  if (accountPassword !== undefined) {
+    const Inv = getAccountInventoryModel(db);
+    const gmailForLookup = ((gmail !== undefined ? gmail : (existing as any).gmail) || "").trim().toLowerCase();
+    if (gmailForLookup) {
+      const escaped = gmailForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      await Inv.updateOne(
+        { loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") } },
+        { $set: { password: accountPassword.trim() } }
+      );
+    }
+  }
 
   const resolvedPhone = whatsappNumber || (existing as any).whatsappNumber;
   const resolvedName = customerName || (existing as any).customerName;
