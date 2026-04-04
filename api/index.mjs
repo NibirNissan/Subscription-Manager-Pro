@@ -123536,8 +123536,19 @@ function getResend() {
 }
 async function sendInvoiceEmail(to, data) {
   const resend = getResend();
-  const { customerName, product, profileName, expiryDate, price, businessName, logoUrl } = data;
-  const subject = `Invoice: Subscription Renewed for ${product}`;
+  const {
+    customerName,
+    product,
+    profileName,
+    expiryDate,
+    price,
+    businessName,
+    logoUrl,
+    accountEmail,
+    accountPassword,
+    isNewCustomer = false
+  } = data;
+  const subject = isNewCustomer ? `Welcome to ${businessName}! \u{1F389} Your ${product} is Ready` : `Subscription Renewed for ${product}`;
   const formattedExpiry = new Date(expiryDate).toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -123545,13 +123556,71 @@ async function sendInvoiceEmail(to, data) {
     day: "numeric"
   });
   const logoHtml = logoUrl ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:48px;max-width:160px;object-fit:contain;display:block;margin:0 auto 12px;" />` : `<div style="display:inline-block;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);border-radius:14px;padding:10px 18px;margin-bottom:16px;"><span style="font-size:20px;font-weight:900;color:#a5b4fc;letter-spacing:-0.5px;">${businessName}</span></div>`;
+  const badgeHtml = isNewCustomer ? `<p style="margin:0;color:#34d399;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">\u2726 New Subscription</p>` : `<p style="margin:0;color:#6366f1;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">Subscription Invoice</p>`;
+  const greetingHtml = isNewCustomer ? `<p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
+        Welcome aboard, <strong style="color:#e2e8f0;">${customerName}</strong>!
+      </p>
+      <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
+        Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been activated. Everything is set up and ready to go. Below are your account details \u2014 please save them somewhere safe.
+      </p>` : `<p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
+        Hi <strong style="color:#e2e8f0;">${customerName}</strong>,
+      </p>
+      <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
+        Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. Thank you for staying with <strong style="color:#e2e8f0;">${businessName}</strong>!
+      </p>`;
+  const credentialsLabel = isNewCustomer ? "Login Credentials" : "Current Credentials";
+  const hasCredentials = accountEmail && accountEmail.trim() || accountPassword && accountPassword.trim();
+  const credentialsHtml = hasCredentials ? `
+    <tr>
+      <td style="padding:0 40px 28px;">
+        <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.25);border-radius:16px;overflow:hidden;">
+          <tr>
+            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+              <p style="color:#6366f1;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;margin:0 0 2px;">\u{1F511} ${credentialsLabel}</p>
+            </td>
+          </tr>
+          ${accountEmail && accountEmail.trim() ? `
+          <tr>
+            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Account Email</p>
+              <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;font-family:'Courier New',monospace;">${accountEmail.trim()}</p>
+            </td>
+          </tr>` : ""}
+          ${accountPassword && accountPassword.trim() ? `
+          <tr>
+            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Password</p>
+              <p style="color:#a5b4fc;font-size:16px;font-weight:700;margin:0;font-family:'Courier New',monospace;letter-spacing:2px;">${accountPassword.trim()}</p>
+            </td>
+          </tr>` : ""}
+          ${profileName && profileName.trim() ? `
+          <tr>
+            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Profile / Slot</p>
+              <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${profileName.trim()}</p>
+            </td>
+          </tr>` : ""}
+          <tr>
+            <td style="padding:14px 24px;">
+              <table cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="padding:2px 12px 2px 10px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);border-radius:8px;">
+                    <p style="color:#fca5a5;font-size:12px;font-weight:600;margin:0;">\u26A0\uFE0F Please do not change the password \u2014 doing so will cancel your subscription.</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>` : "";
   const html = `
     <!DOCTYPE html>
     <html lang="en">
     <head>
       <meta charset="UTF-8" />
       <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Subscription Invoice</title>
+      <title>${subject}</title>
     </head>
     <body style="margin:0;padding:0;background:#080c1a;font-family:'Segoe UI',Arial,sans-serif;">
       <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;padding:48px 16px;">
@@ -123563,49 +123632,42 @@ async function sendInvoiceEmail(to, data) {
               <tr>
                 <td style="background:linear-gradient(135deg,#1e1b4b,#1a1035);padding:36px 40px 28px;text-align:center;border-bottom:1px solid rgba(99,102,241,0.15);">
                   ${logoHtml}
-                  <p style="margin:0;color:#6366f1;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">Subscription Invoice</p>
+                  ${badgeHtml}
                 </td>
               </tr>
 
-              <!-- Thank You -->
+              <!-- Greeting -->
               <tr>
-                <td style="padding:32px 40px 0;">
-                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
-                    Hi <strong style="color:#e2e8f0;">${customerName}</strong>,
-                  </p>
-                  <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
-                    Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. Thank you for staying with <strong style="color:#e2e8f0;">${businessName}</strong>!
-                  </p>
+                <td style="padding:32px 40px 24px;">
+                  ${greetingHtml}
                 </td>
               </tr>
 
-              <!-- Details Card -->
+              <!-- Subscription Details Card -->
               <tr>
-                <td style="padding:0 40px 32px;">
+                <td style="padding:0 40px 28px;">
                   <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.2);border-radius:16px;overflow:hidden;">
                     <tr>
-                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                      <td style="padding:16px 24px 0;">
+                        <p style="color:#6366f1;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;margin:0 0 2px;">\u{1F4CB} Subscription Details</p>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td style="padding:12px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
                         <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Product</p>
                         <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${product}</p>
                       </td>
                     </tr>
-                    ${profileName ? `
-                    <tr>
-                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Profile</p>
-                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${profileName}</p>
-                      </td>
-                    </tr>` : ""}
                     ${price !== void 0 && price > 0 ? `
                     <tr>
-                      <td style="padding:20px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
+                      <td style="padding:12px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
                         <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Amount Paid</p>
                         <p style="color:#34d399;font-size:18px;font-weight:700;margin:0;">\u09F3${price.toFixed(2)}</p>
                       </td>
                     </tr>` : ""}
                     <tr>
-                      <td style="padding:20px 24px;">
-                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Valid Until</p>
+                      <td style="padding:12px 24px;">
+                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">${isNewCustomer ? "Next Renewal Date" : "Valid Until"}</p>
                         <p style="color:#a5b4fc;font-size:15px;font-weight:600;margin:0;">${formattedExpiry}</p>
                       </td>
                     </tr>
@@ -123613,7 +123675,10 @@ async function sendInvoiceEmail(to, data) {
                 </td>
               </tr>
 
-              <!-- CTA -->
+              <!-- Credentials Card -->
+              ${credentialsHtml}
+
+              <!-- Closing -->
               <tr>
                 <td style="padding:0 40px 32px;text-align:center;">
                   <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
@@ -124480,7 +124545,10 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
         expiryDate: expiry.toISOString(),
         price: price || 0,
         businessName: seller?.businessName || "The Subspot Pro",
-        logoUrl: seller?.logoUrl || ""
+        logoUrl: seller?.logoUrl || "",
+        accountEmail: gmail || "",
+        accountPassword: accountPassword || "",
+        isNewCustomer: true
       });
       console.log(`[Invoice] \u2705 Welcome invoice queued for ${cleanEmail}`);
     } catch (err) {
@@ -124682,7 +124750,10 @@ router4.post("/subscriptions/:id/renew", requireAuth, async (req, res) => {
         expiryDate: newExpiry.toISOString(),
         price,
         businessName: seller?.businessName || "The Subspot Pro",
-        logoUrl: seller?.logoUrl || ""
+        logoUrl: seller?.logoUrl || "",
+        accountEmail: existing.gmail || "",
+        accountPassword: existing.accountPassword || "",
+        isNewCustomer: false
       });
       console.log(`[Invoice] \u2705 Renewal invoice queued for ${renewEmail}`);
     } catch (err) {

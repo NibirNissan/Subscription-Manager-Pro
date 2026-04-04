@@ -303,6 +303,9 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
         price: price || 0,
         businessName: (seller as any)?.businessName || "The Subspot Pro",
         logoUrl: (seller as any)?.logoUrl || "",
+        accountEmail: gmail || "",
+        accountPassword: accountPassword || "",
+        isNewCustomer: true,
       });
       console.log(`[Invoice] ✅ Welcome invoice queued for ${cleanEmail}`);
     } catch (err) {
@@ -504,6 +507,9 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
         price,
         businessName: (seller as any)?.businessName || "The Subspot Pro",
         logoUrl: (seller as any)?.logoUrl || "",
+        accountEmail: (existing as any).gmail || "",
+        accountPassword: (existing as any).accountPassword || "",
+        isNewCustomer: false,
       });
       console.log(`[Invoice] ✅ Renewal invoice queued for ${renewEmail}`);
     } catch (err) {
