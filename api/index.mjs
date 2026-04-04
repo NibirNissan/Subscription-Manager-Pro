@@ -134698,7 +134698,7 @@ function isValidId2(id) {
 }
 async function enrichWithSlots(accounts, Sub) {
   if (accounts.length === 0) return [];
-  const targetEmails = accounts.map((a) => a.loginEmail.trim().toLowerCase());
+  const targetEmails = [...new Set(accounts.map((a) => a.loginEmail.trim().toLowerCase()))];
   const usageCounts = await Sub.aggregate([
     {
       $match: {
@@ -134710,23 +134710,31 @@ async function enrichWithSlots(accounts, Sub) {
       $addFields: {
         normalizedGmail: {
           $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } }
+        },
+        normalizedProduct: {
+          $toLower: { $trim: { input: { $ifNull: ["$product", ""] } } }
         }
       }
     },
     {
+      // Pre-filter: only emails that appear in inventory
       $match: { normalizedGmail: { $in: targetEmails } }
     },
     {
-      $group: { _id: "$normalizedGmail", count: { $sum: 1 } }
+      $group: {
+        _id: { email: "$normalizedGmail", product: "$normalizedProduct" },
+        count: { $sum: 1 }
+      }
     }
   ]);
   const countMap = /* @__PURE__ */ new Map();
   for (const row of usageCounts) {
-    countMap.set(row._id, row.count);
+    countMap.set(`${row._id.email}::${row._id.product}`, row.count);
   }
   return accounts.map((acc) => {
-    const normalized = acc.loginEmail.trim().toLowerCase();
-    const usedSlots = countMap.get(normalized) ?? 0;
+    const email = acc.loginEmail.trim().toLowerCase();
+    const product = acc.product.trim().toLowerCase();
+    const usedSlots = countMap.get(`${email}::${product}`) ?? 0;
     const total = acc.totalSlots ?? 1;
     const available = Math.max(0, total - usedSlots);
     return {
@@ -134738,7 +134746,6 @@ async function enrichWithSlots(accounts, Sub) {
       usedSlots,
       availableSlots: available,
       status: usedSlots >= total ? "Full" : "Available",
-      // flips even if count > total
       notes: acc.notes || "",
       createdAt: acc.createdAt
     };
@@ -134840,22 +134847,42 @@ router20.post("/inventory/recalculate", requireAuth, requireAdmin, async (req, r
   const Sub = getSubscriptionModel(db);
   const accounts = await Inv.find({}).lean();
   const enriched = await enrichWithSlots(accounts, Sub);
-  const allGmails = await Sub.aggregate([
+  const rawPairs = await Sub.aggregate([
     { $match: { isDeleted: { $ne: true }, isCancelled: { $ne: true }, gmail: { $exists: true, $ne: "" } } },
-    { $addFields: { normalizedGmail: { $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } } } } },
-    { $group: { _id: { raw: "$gmail", normalized: "$normalizedGmail" }, count: { $sum: 1 } } },
-    { $project: { _id: 0, raw: "$_id.raw", normalized: "$_id.normalized", count: "$count" } }
+    {
+      $addFields: {
+        normalizedGmail: { $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } } },
+        normalizedProduct: { $toLower: { $trim: { input: { $ifNull: ["$product", ""] } } } }
+      }
+    },
+    {
+      $group: {
+        _id: { gmail: "$gmail", product: "$product", normEmail: "$normalizedGmail", normProduct: "$normalizedProduct" },
+        count: { $sum: 1 }
+      }
+    },
+    {
+      $project: {
+        _id: 0,
+        rawGmail: "$_id.gmail",
+        rawProduct: "$_id.product",
+        normalizedGmail: "$_id.normEmail",
+        normalizedProduct: "$_id.normProduct",
+        count: "$count"
+      }
+    }
   ]);
   res.json({
     accounts: enriched.map((a) => ({
       loginEmail: a.loginEmail,
-      normalizedEmail: a.loginEmail.trim().toLowerCase(),
+      product: a.product,
+      compositeKey: `${a.loginEmail.trim().toLowerCase()}::${a.product.trim().toLowerCase()}`,
       usedSlots: a.usedSlots,
       totalSlots: a.totalSlots,
       availableSlots: a.availableSlots,
       status: a.status
     })),
-    gmailsInSubscriptions: allGmails
+    subscriptionPairs: rawPairs
   });
 });
 router20.post("/inventory/sync", requireAuth, requireAdmin, async (req, res) => {

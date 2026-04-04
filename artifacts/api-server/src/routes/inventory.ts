@@ -13,42 +13,53 @@ function isValidId(id: string) {
 async function enrichWithSlots(accounts: any[], Sub: any) {
   if (accounts.length === 0) return [];
 
-  // Collect all normalized target emails from inventory
-  const targetEmails = accounts.map(a => a.loginEmail.trim().toLowerCase());
+  // Pre-filter by the set of unique emails to reduce pipeline input
+  const targetEmails = [...new Set(accounts.map(a => a.loginEmail.trim().toLowerCase()))];
 
-  // Single aggregation: normalize stored gmail with $trim + $toLower, then group by email
-  const usageCounts: { _id: string; count: number }[] = await Sub.aggregate([
-    {
-      $match: {
-        isDeleted: { $ne: true },
-        isCancelled: { $ne: true },
-      },
-    },
-    {
-      $addFields: {
-        normalizedGmail: {
-          $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } },
+  // Aggregate by composite key (email + product) so the same email used across
+  // multiple products (e.g. Netflix vs Prime Video) gets separate slot counts.
+  const usageCounts: { _id: { email: string; product: string }; count: number }[] =
+    await Sub.aggregate([
+      {
+        $match: {
+          isDeleted: { $ne: true },
+          isCancelled: { $ne: true },
         },
       },
-    },
-    {
-      $match: { normalizedGmail: { $in: targetEmails } },
-    },
-    {
-      $group: { _id: "$normalizedGmail", count: { $sum: 1 } },
-    },
-  ]);
+      {
+        $addFields: {
+          normalizedGmail: {
+            $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } },
+          },
+          normalizedProduct: {
+            $toLower: { $trim: { input: { $ifNull: ["$product", ""] } } },
+          },
+        },
+      },
+      {
+        // Pre-filter: only emails that appear in inventory
+        $match: { normalizedGmail: { $in: targetEmails } },
+      },
+      {
+        $group: {
+          _id: { email: "$normalizedGmail", product: "$normalizedProduct" },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
 
+  // Build composite key map: "email::product" → count
   const countMap = new Map<string, number>();
   for (const row of usageCounts) {
-    countMap.set(row._id, row.count);
+    countMap.set(`${row._id.email}::${row._id.product}`, row.count);
   }
 
   return accounts.map(acc => {
-    const normalized = acc.loginEmail.trim().toLowerCase();
-    const usedSlots = countMap.get(normalized) ?? 0;
+    const email = acc.loginEmail.trim().toLowerCase();
+    const product = acc.product.trim().toLowerCase();
+    const usedSlots = countMap.get(`${email}::${product}`) ?? 0;
     const total = acc.totalSlots ?? 1;
-    const available = Math.max(0, total - usedSlots);   // safety-locked at 0
+    const available = Math.max(0, total - usedSlots); // safety-locked at 0
     return {
       id: acc._id,
       product: acc.product,
@@ -57,7 +68,7 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
       totalSlots: total,
       usedSlots,
       availableSlots: available,
-      status: usedSlots >= total ? "Full" : "Available", // flips even if count > total
+      status: usedSlots >= total ? "Full" : "Available",
       notes: acc.notes || "",
       createdAt: acc.createdAt,
     };
@@ -171,24 +182,44 @@ router.post("/inventory/recalculate", requireAuth, requireAdmin, async (req, res
   const accounts = await Inv.find({}).lean();
   const enriched = await enrichWithSlots(accounts, Sub);
 
-  // Also return raw gmail values found in subscriptions for comparison
-  const allGmails: { raw: string; normalized: string }[] = await Sub.aggregate([
+  // Return all raw gmail+product combos found in active subscriptions for comparison
+  const rawPairs = await Sub.aggregate([
     { $match: { isDeleted: { $ne: true }, isCancelled: { $ne: true }, gmail: { $exists: true, $ne: "" } } },
-    { $addFields: { normalizedGmail: { $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } } } } },
-    { $group: { _id: { raw: "$gmail", normalized: "$normalizedGmail" }, count: { $sum: 1 } } },
-    { $project: { _id: 0, raw: "$_id.raw", normalized: "$_id.normalized", count: "$count" } },
+    {
+      $addFields: {
+        normalizedGmail: { $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } } },
+        normalizedProduct: { $toLower: { $trim: { input: { $ifNull: ["$product", ""] } } } },
+      },
+    },
+    {
+      $group: {
+        _id: { gmail: "$gmail", product: "$product", normEmail: "$normalizedGmail", normProduct: "$normalizedProduct" },
+        count: { $sum: 1 },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        rawGmail: "$_id.gmail",
+        rawProduct: "$_id.product",
+        normalizedGmail: "$_id.normEmail",
+        normalizedProduct: "$_id.normProduct",
+        count: "$count",
+      },
+    },
   ]);
 
   res.json({
     accounts: enriched.map(a => ({
       loginEmail: a.loginEmail,
-      normalizedEmail: a.loginEmail.trim().toLowerCase(),
+      product: a.product,
+      compositeKey: `${a.loginEmail.trim().toLowerCase()}::${a.product.trim().toLowerCase()}`,
       usedSlots: a.usedSlots,
       totalSlots: a.totalSlots,
       availableSlots: a.availableSlots,
       status: a.status,
     })),
-    gmailsInSubscriptions: allGmails,
+    subscriptionPairs: rawPairs,
   });
 });
 
