@@ -11,33 +11,57 @@ function isValidId(id: string) {
 }
 
 async function enrichWithSlots(accounts: any[], Sub: any) {
-  return Promise.all(
-    accounts.map(async (acc) => {
-      const emailRegex = new RegExp(
-        `^${acc.loginEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`,
-        "i"
-      );
-      const usedSlots = await Sub.countDocuments({
-        gmail: { $regex: emailRegex },
+  if (accounts.length === 0) return [];
+
+  // Collect all normalized target emails from inventory
+  const targetEmails = accounts.map(a => a.loginEmail.trim().toLowerCase());
+
+  // Single aggregation: normalize stored gmail with $trim + $toLower, then group by email
+  const usageCounts: { _id: string; count: number }[] = await Sub.aggregate([
+    {
+      $match: {
         isDeleted: { $ne: true },
         isCancelled: { $ne: true },
-      });
-      const total = acc.totalSlots ?? 1;
-      const available = Math.max(0, total - usedSlots);
-      return {
-        id: acc._id,
-        product: acc.product,
-        loginEmail: acc.loginEmail,
-        password: acc.password,
-        totalSlots: total,
-        usedSlots,
-        availableSlots: available,
-        status: usedSlots >= total ? "Full" : "Available",
-        notes: acc.notes || "",
-        createdAt: acc.createdAt,
-      };
-    })
-  );
+      },
+    },
+    {
+      $addFields: {
+        normalizedGmail: {
+          $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } },
+        },
+      },
+    },
+    {
+      $match: { normalizedGmail: { $in: targetEmails } },
+    },
+    {
+      $group: { _id: "$normalizedGmail", count: { $sum: 1 } },
+    },
+  ]);
+
+  const countMap = new Map<string, number>();
+  for (const row of usageCounts) {
+    countMap.set(row._id, row.count);
+  }
+
+  return accounts.map(acc => {
+    const normalized = acc.loginEmail.trim().toLowerCase();
+    const usedSlots = countMap.get(normalized) ?? 0;
+    const total = acc.totalSlots ?? 1;
+    const available = Math.max(0, total - usedSlots);   // safety-locked at 0
+    return {
+      id: acc._id,
+      product: acc.product,
+      loginEmail: acc.loginEmail,
+      password: acc.password,
+      totalSlots: total,
+      usedSlots,
+      availableSlots: available,
+      status: usedSlots >= total ? "Full" : "Available", // flips even if count > total
+      notes: acc.notes || "",
+      createdAt: acc.createdAt,
+    };
+  });
 }
 
 router.get("/inventory", requireAuth, async (req, res): Promise<void> => {
@@ -137,6 +161,35 @@ router.delete("/inventory/:id", requireAuth, requireAdmin, async (req, res): Pro
 
   await Inv.findByIdAndDelete(id);
   res.json({ message: "Deleted" });
+});
+
+router.post("/inventory/recalculate", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const accounts = await Inv.find({}).lean();
+  const enriched = await enrichWithSlots(accounts, Sub);
+
+  // Also return raw gmail values found in subscriptions for comparison
+  const allGmails: { raw: string; normalized: string }[] = await Sub.aggregate([
+    { $match: { isDeleted: { $ne: true }, isCancelled: { $ne: true }, gmail: { $exists: true, $ne: "" } } },
+    { $addFields: { normalizedGmail: { $toLower: { $trim: { input: { $ifNull: ["$gmail", ""] } } } } } },
+    { $group: { _id: { raw: "$gmail", normalized: "$normalizedGmail" }, count: { $sum: 1 } } },
+    { $project: { _id: 0, raw: "$_id.raw", normalized: "$_id.normalized", count: "$count" } },
+  ]);
+
+  res.json({
+    accounts: enriched.map(a => ({
+      loginEmail: a.loginEmail,
+      normalizedEmail: a.loginEmail.trim().toLowerCase(),
+      usedSlots: a.usedSlots,
+      totalSlots: a.totalSlots,
+      availableSlots: a.availableSlots,
+      status: a.status,
+    })),
+    gmailsInSubscriptions: allGmails,
+  });
 });
 
 router.post("/inventory/sync", requireAuth, requireAdmin, async (req, res): Promise<void> => {
