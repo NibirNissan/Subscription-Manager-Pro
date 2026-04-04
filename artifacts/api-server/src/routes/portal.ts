@@ -464,11 +464,30 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     return;
   }
   const token = process.env.GMAIL_REFRESH_TOKEN || "";
-  // Print length + first 6 chars so we can confirm which token is loaded (never logs the full secret)
-  console.log(`[OTP] Token loaded — length: ${token.length}, starts with: "${token.slice(0, 6)}..."`);
+  // Print length + first 8 chars so we can confirm which token is loaded (never logs the full secret)
+  console.log(`[OTP] Token loaded — length: ${token.length}, starts with: "${token.slice(0, 8)}..."`);
   try {
+    // Step 1: exchange refresh token for access token and inspect its scopes
+    const oauth2 = new google.auth.OAuth2(
+      process.env.GMAIL_CLIENT_ID,
+      process.env.GMAIL_CLIENT_SECRET,
+    );
+    oauth2.setCredentials({ refresh_token: token });
+    const { credentials } = await oauth2.refreshAccessToken();
+    const accessToken = credentials.access_token;
+    if (accessToken) {
+      const infoRes = await fetch(`https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${accessToken}`);
+      const info: any = await infoRes.json();
+      if (info.error) {
+        console.error("[OTP] Token info error:", info.error, info.error_description);
+      } else {
+        console.log("[OTP] Token scopes:", info.scope || "(none)");
+        const hasGmail = (info.scope || "").includes("gmail");
+        console.log(hasGmail ? "[OTP] ✅ Gmail scope confirmed." : "[OTP] ❌ Gmail scope NOT present in token.");
+      }
+    }
+    // Step 2: try a real Gmail API call
     const gmail = getGmailClient();
-    // Lightweight call: just list labels (requires gmail.readonly)
     await gmail.users.labels.list({ userId: "me" });
     console.log("[OTP] ✅ Gmail API connected and token is valid.");
   } catch (err: any) {

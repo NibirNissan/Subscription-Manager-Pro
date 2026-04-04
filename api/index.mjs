@@ -130859,8 +130859,26 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
     return;
   }
   const token = process.env.GMAIL_REFRESH_TOKEN || "";
-  console.log(`[OTP] Token loaded \u2014 length: ${token.length}, starts with: "${token.slice(0, 6)}..."`);
+  console.log(`[OTP] Token loaded \u2014 length: ${token.length}, starts with: "${token.slice(0, 8)}..."`);
   try {
+    const oauth2 = new google.auth.OAuth2(
+      process.env.GMAIL_CLIENT_ID,
+      process.env.GMAIL_CLIENT_SECRET
+    );
+    oauth2.setCredentials({ refresh_token: token });
+    const { credentials } = await oauth2.refreshAccessToken();
+    const accessToken = credentials.access_token;
+    if (accessToken) {
+      const infoRes = await fetch(`https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${accessToken}`);
+      const info = await infoRes.json();
+      if (info.error) {
+        console.error("[OTP] Token info error:", info.error, info.error_description);
+      } else {
+        console.log("[OTP] Token scopes:", info.scope || "(none)");
+        const hasGmail = (info.scope || "").includes("gmail");
+        console.log(hasGmail ? "[OTP] \u2705 Gmail scope confirmed." : "[OTP] \u274C Gmail scope NOT present in token.");
+      }
+    }
     const gmail = getGmailClient();
     await gmail.users.labels.list({ userId: "me" });
     console.log("[OTP] \u2705 Gmail API connected and token is valid.");
