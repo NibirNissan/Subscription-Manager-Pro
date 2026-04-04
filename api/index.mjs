@@ -130842,7 +130842,9 @@ router12.post("/portal/:sellerUsername/otp", async (req, res) => {
   } catch (err) {
     console.error("[OTP] Gmail API error:", err?.message || err);
     const msg = (err?.message || "").toLowerCase();
-    if (msg.includes("invalid_grant") || msg.includes("token") || err?.response?.status === 401) {
+    if (msg.includes("insufficient") || msg.includes("scope") || msg.includes("forbidden")) {
+      res.status(403).json({ error: "Gmail API permission error: the token does not have email read access. Contact admin to re-authorise." });
+    } else if (msg.includes("invalid_grant") || msg.includes("token expired") || err?.response?.status === 401) {
       res.status(401).json({ error: "Gmail API authentication failed. The refresh token may have expired \u2014 contact admin." });
     } else if (msg.includes("quota") || msg.includes("rate limit") || err?.response?.status === 429) {
       res.status(429).json({ error: "Gmail API quota exceeded. Please try again in a few minutes." });
