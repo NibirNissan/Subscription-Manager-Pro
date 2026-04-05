@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Plus, Pencil, Trash2, ShoppingBag, Loader2, Tag, Layers, ShieldOff, Database, Eye, EyeOff, RefreshCw, CheckCircle2, AlertCircle, Tv, Monitor, TriangleAlert } from "lucide-react";
+import { Plus, Pencil, Trash2, ShoppingBag, Loader2, Tag, Layers, ShieldOff, Database, Eye, EyeOff, RefreshCw, CheckCircle2, AlertCircle, Tv, Monitor, TriangleAlert, Skull, RotateCcw } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import { BulkActionBar } from "@/components/bulk-action-bar";
@@ -37,6 +37,7 @@ interface InventoryAccount {
   usedSlots: number;
   availableSlots: number;
   tvCount: number;
+  isDead: boolean;
   mobilePcCount: number;
   status: "Available" | "Full";
   notes: string;
@@ -79,6 +80,7 @@ export default function ShopManager() {
   const [editingAccount, setEditingAccount] = useState<InventoryAccount | null>(null);
   const [savingAccount, setSavingAccount] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState<string | null>(null);
+  const [togglingDead, setTogglingDead] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [revealedPasswords, setRevealedPasswords] = useState<Set<string>>(new Set());
@@ -252,6 +254,21 @@ export default function ShopManager() {
       toast({ title: e.message || "Failed to save", variant: "destructive" });
     } finally {
       setSavingAccount(false);
+    }
+  };
+
+  const handleToggleDead = async (acc: InventoryAccount) => {
+    setTogglingDead(acc.id);
+    try {
+      const res = await fetch(`${getApiBase()}/api/inventory/${acc.id}/toggle-dead`, { method: "PATCH", headers: authHeaders() });
+      if (!res.ok) throw new Error();
+      const updated = await res.json();
+      setInventory(prev => prev.map(a => a.id === acc.id ? { ...a, isDead: updated.isDead } : a));
+      toast({ title: updated.isDead ? "Account marked as Dead" : "Account reactivated" });
+    } catch {
+      toast({ title: "Failed to update account status", variant: "destructive" });
+    } finally {
+      setTogglingDead(null);
     }
   };
 
@@ -607,18 +624,27 @@ export default function ShopManager() {
                       exit={{ opacity: 0, scale: 0.95 }}
                       transition={{ duration: 0.25, ease: "easeInOut" }}
                     >
-                    <Card className={`border transition-colors hover:border-slate-600 h-full ${acc.status === "Full" ? "border-red-500/25 bg-red-950/10" : "border-slate-800 bg-slate-900/60"}`}>
+                    <Card className={`border transition-colors h-full ${acc.isDead ? "border-red-600/60 bg-red-950/20 hover:border-red-500/70" : acc.status === "Full" ? "border-red-500/25 bg-red-950/10 hover:border-slate-600" : "border-slate-800 bg-slate-900/60 hover:border-slate-600"}`}>
                       <CardContent className="p-4">
 
                         {/* Top row: category badge + status */}
                         <div className="flex items-center justify-between gap-2 mb-3">
-                          <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs font-medium px-2 py-0.5">
-                            {acc.product}
-                          </Badge>
-                          <Badge className={`text-xs border flex items-center gap-1 ${acc.status === "Available" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-red-500/10 text-red-400 border-red-500/30"}`}>
-                            {acc.status === "Available" ? <CheckCircle2 size={10} /> : <AlertCircle size={10} />}
-                            {acc.status}
-                          </Badge>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 text-xs font-medium px-2 py-0.5">
+                              {acc.product}
+                            </Badge>
+                            {acc.isDead && (
+                              <Badge className="bg-red-600/20 text-red-400 border-red-600/40 text-xs font-medium px-2 py-0.5 flex items-center gap-1">
+                                <Skull size={9} /> Dead
+                              </Badge>
+                            )}
+                          </div>
+                          {!acc.isDead && (
+                            <Badge className={`text-xs border flex items-center gap-1 ${acc.status === "Available" ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/30" : "bg-red-500/10 text-red-400 border-red-500/30"}`}>
+                              {acc.status === "Available" ? <CheckCircle2 size={10} /> : <AlertCircle size={10} />}
+                              {acc.status}
+                            </Badge>
+                          )}
                         </div>
 
                         {/* Email */}
@@ -689,9 +715,20 @@ export default function ShopManager() {
                         {acc.notes && <p className="text-slate-500 text-xs italic truncate mb-2">{acc.notes}</p>}
 
                         {!isViewOnly && (
-                          <div className="flex gap-2 pt-2 border-t border-slate-800">
+                          <div className="flex gap-2 pt-2 border-t border-slate-800 flex-wrap">
                             <Button variant="ghost" size="sm" className="gap-1.5 text-slate-400 hover:text-white text-xs h-7 px-2" onClick={() => openEditAccount(acc)}>
                               <Pencil size={11} /> Edit
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className={`gap-1.5 text-xs h-7 px-2 ${acc.isDead ? "text-emerald-500 hover:text-emerald-300" : "text-slate-500 hover:text-red-400"}`}
+                              onClick={() => handleToggleDead(acc)}
+                              disabled={togglingDead === acc.id}
+                              title={acc.isDead ? "Reactivate account" : "Mark as Dead"}
+                            >
+                              {togglingDead === acc.id ? <Loader2 size={11} className="animate-spin" /> : acc.isDead ? <RotateCcw size={11} /> : <Skull size={11} />}
+                              {acc.isDead ? "Reactivate" : "Mark Dead"}
                             </Button>
                             <Button variant="ghost" size="sm" className="gap-1.5 text-slate-600 hover:text-red-400 text-xs h-7 px-2" onClick={() => handleDeleteAccount(acc.id)} disabled={deletingAccount === acc.id}>
                               {deletingAccount === acc.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} />} Remove

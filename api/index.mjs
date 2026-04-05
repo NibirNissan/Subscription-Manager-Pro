@@ -122496,6 +122496,7 @@ var accountInventorySchema = new import_mongoose5.default.Schema({
   password: { type: String, default: "" },
   totalSlots: { type: Number, default: 1, min: 1 },
   notes: { type: String, default: "" },
+  isDead: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now }
 });
@@ -138882,6 +138883,7 @@ async function enrichWithSlots(accounts, Sub) {
       mobilePcCount,
       status: usedSlots >= total ? "Full" : "Available",
       notes: acc.notes || "",
+      isDead: acc.isDead ?? false,
       createdAt: acc.createdAt
     };
   });
@@ -138950,19 +138952,39 @@ router20.put("/inventory/:id", requireAuth, requireAdmin, async (req, res) => {
     res.status(400).json({ error: "Invalid id" });
     return;
   }
-  const { product, loginEmail, password, totalSlots, notes } = req.body;
+  const { product, loginEmail, password, totalSlots, notes, isDead } = req.body;
   const update = { updatedAt: /* @__PURE__ */ new Date() };
   if (product !== void 0) update.product = product.trim();
   if (loginEmail !== void 0) update.loginEmail = loginEmail.trim().toLowerCase();
   if (password !== void 0) update.password = password.trim();
   if (totalSlots !== void 0) update.totalSlots = totalSlots;
   if (notes !== void 0) update.notes = notes.trim();
+  if (isDead !== void 0) update.isDead = Boolean(isDead);
   const acc = await Inv.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
   if (!acc) {
     res.status(404).json({ error: "Account not found" });
     return;
   }
   const enriched = await enrichWithSlots([acc], Sub);
+  res.json(enriched[0]);
+});
+router20.patch("/inventory/:id/toggle-dead", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+  const { id } = req.params;
+  if (!isValidId2(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+  const acc = await Inv.findById(id).lean();
+  if (!acc) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
+  const newIsDead = !(acc.isDead ?? false);
+  const updated = await Inv.findByIdAndUpdate(id, { $set: { isDead: newIsDead, updatedAt: /* @__PURE__ */ new Date() } }, { new: true }).lean();
+  const enriched = await enrichWithSlots([updated], Sub);
   res.json(enriched[0]);
 });
 router20.delete("/inventory/:id", requireAuth, requireAdmin, async (req, res) => {

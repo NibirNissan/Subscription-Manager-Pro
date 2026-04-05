@@ -99,6 +99,7 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
       mobilePcCount,
       status: usedSlots >= total ? "Full" : "Available",
       notes: acc.notes || "",
+      isDead: (acc as any).isDead ?? false,
       createdAt: acc.createdAt,
     };
   });
@@ -177,18 +178,36 @@ router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promis
   const { id } = req.params;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
-  const { product, loginEmail, password, totalSlots, notes } = req.body;
+  const { product, loginEmail, password, totalSlots, notes, isDead } = req.body;
   const update: any = { updatedAt: new Date() };
   if (product !== undefined) update.product = product.trim();
   if (loginEmail !== undefined) update.loginEmail = loginEmail.trim().toLowerCase();
   if (password !== undefined) update.password = password.trim();
   if (totalSlots !== undefined) update.totalSlots = totalSlots;
   if (notes !== undefined) update.notes = notes.trim();
+  if (isDead !== undefined) update.isDead = Boolean(isDead);
 
   const acc = await Inv.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
   if (!acc) { res.status(404).json({ error: "Account not found" }); return; }
 
   const enriched = await enrichWithSlots([acc], Sub);
+  res.json(enriched[0]);
+});
+
+router.patch("/inventory/:id/toggle-dead", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Inv = getAccountInventoryModel(db);
+  const Sub = getSubscriptionModel(db);
+
+  const { id } = req.params;
+  if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const acc = await Inv.findById(id).lean();
+  if (!acc) { res.status(404).json({ error: "Account not found" }); return; }
+
+  const newIsDead = !((acc as any).isDead ?? false);
+  const updated = await Inv.findByIdAndUpdate(id, { $set: { isDead: newIsDead, updatedAt: new Date() } }, { new: true }).lean();
+  const enriched = await enrichWithSlots([updated], Sub);
   res.json(enriched[0]);
 });
 

@@ -130,6 +130,7 @@ const accountInventorySchema = new mongoose.Schema({
   password: { type: String, default: "" },
   totalSlots: { type: Number, default: 1, min: 1 },
   notes: { type: String, default: "" },
+  isDead: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });

@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -354,6 +354,52 @@ export default function Dashboard() {
   const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab);
   const showReminders = activeTab === "Today's Reminders";
 
+  const handleCopyCredentials = (sub: any) => {
+    const productLower = (sub.product || "").toLowerCase();
+    const renewalDate = sub.expiryDate ? format(new Date(sub.expiryDate), "dd MMM yyyy") : "N/A";
+    let lines: string[] = [];
+
+    if (productLower.includes("netflix")) {
+      lines = [
+        "🔥Netflix Premium Accounts🔥",
+        `Email 📨: ${sub.gmail || "N/A"}`,
+        `Password 🔑: ${sub.accountPassword || "N/A"}`,
+        `Profile 📺: ${sub.profileName || "N/A"}`,
+        `Renewal Date ⚠️: ${renewalDate}`,
+        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
+        `Customer Portal: https://portal.thesubspot.com`,
+      ];
+    } else if (productLower.includes("prime")) {
+      lines = [
+        "🔥Prime video🔥",
+        `Email 📨: ${sub.gmail || "N/A"}`,
+        `Password 🔑: ${sub.accountPassword || "N/A"}`,
+        `Profile 📺: ${sub.profileName || "N/A"}`,
+        `Renewal Date ⚠️: ${renewalDate}`,
+        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
+      ];
+    } else {
+      lines = [
+        `🔥${sub.product}🔥`,
+        `Email 📨: ${sub.gmail || "N/A"}`,
+        `Password 🔑: ${sub.accountPassword || "N/A"}`,
+        ...(sub.profileName ? [`Profile 📺: ${sub.profileName}`] : []),
+        `Renewal Date ⚠️: ${renewalDate}`,
+        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
+        `Customer Portal: https://portal.thesubspot.com`,
+      ];
+    }
+
+    navigator.clipboard.writeText(lines.join("\n")).then(() => {
+      toast({ title: "Credentials copied to clipboard!" });
+    }).catch(() => {
+      toast({ title: "Copy failed — try again", variant: "destructive" });
+    });
+  };
+
   const handleExportProductCSV = (productName: string, subs: any[]) => {
     if (isTrial) {
       toast({
@@ -457,6 +503,9 @@ export default function Dashboard() {
             )}
             {user.role === "admin" && (
               <>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-sky-400 hover:text-sky-300 hover:bg-sky-500/10" onClick={() => handleCopyCredentials(sub)} title="Copy Credentials">
+                  <Copy size={16} />
+                </Button>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => setEditingSub(sub)} title="Edit">
                   <Pencil size={16} />
                 </Button>
