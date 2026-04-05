@@ -18,7 +18,7 @@ import { setAuthToken } from "@/lib/auth";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { PWAInstallBanner } from "@/components/pwa-install-banner";
 import { FeatureShowcase, FeatureShowcaseMobile } from "@/components/feature-showcase";
-import { KeyRound, ArrowRight } from "lucide-react";
+import { KeyRound, ArrowRight, ExternalLink } from "lucide-react";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -59,6 +59,35 @@ export default function Login() {
         background: "linear-gradient(160deg, #05070f 0%, #090b1e 25%, #0d0828 55%, #080520 80%, #060410 100%)",
       }}
     >
+      {/* ── Customer Portal button — top-right corner ── */}
+      <a
+        href="https://portal.thesubspot.com/portal/subspot"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="absolute top-4 right-4 z-20 flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all group"
+        style={{
+          background: "linear-gradient(135deg, rgba(14,18,38,0.75) 0%, rgba(10,13,30,0.70) 100%)",
+          border: "1px solid rgba(99,102,241,0.30)",
+          backdropFilter: "blur(20px)",
+          WebkitBackdropFilter: "blur(20px)",
+          boxShadow: "0 4px 24px -6px rgba(99,102,241,0.30), inset 0 1px 0 rgba(255,255,255,0.04)",
+          color: "rgba(165,180,252,0.90)",
+        }}
+        onMouseEnter={e => {
+          (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(139,92,246,0.55)";
+          (e.currentTarget as HTMLAnchorElement).style.boxShadow = "0 4px 32px -4px rgba(139,92,246,0.45), inset 0 1px 0 rgba(255,255,255,0.06)";
+          (e.currentTarget as HTMLAnchorElement).style.color = "#c4b5fd";
+        }}
+        onMouseLeave={e => {
+          (e.currentTarget as HTMLAnchorElement).style.borderColor = "rgba(99,102,241,0.30)";
+          (e.currentTarget as HTMLAnchorElement).style.boxShadow = "0 4px 24px -6px rgba(99,102,241,0.30), inset 0 1px 0 rgba(255,255,255,0.04)";
+          (e.currentTarget as HTMLAnchorElement).style.color = "rgba(165,180,252,0.90)";
+        }}
+      >
+        <ExternalLink size={13} className="opacity-70 group-hover:opacity-100 transition-opacity shrink-0" />
+        <span>Are you a Customer?</span>
+      </a>
+
       {/* ── Global neon grid overlay — covers the ENTIRE page ── */}
       <div
         className="absolute inset-0 pointer-events-none z-0"
