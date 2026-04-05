@@ -128649,16 +128649,24 @@ router4.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, 
       res.status(400).json({ error: "The target account is the same as the current account." });
       return;
     }
+    const escapedNew = normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const existingInTarget = await Sub.find({
-      gmail: { $regex: new RegExp(`^${normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+      gmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
       product,
       isDeleted: { $ne: true }
     });
     if (existingInTarget.length === 0) {
-      res.status(400).json({
-        error: `Target account not found. The Gmail "${newGmail.trim()}" has no existing subscriptions for ${product}. Assign at least one profile to it first.`
+      const Inv = getAccountInventoryModel(db);
+      const invEntry = await Inv.findOne({
+        product,
+        loginEmail: { $regex: new RegExp(`^${escapedNew}$`, "i") }
       });
-      return;
+      if (!invEntry) {
+        res.status(400).json({
+          error: `Target account "${newGmail.trim()}" was not found in inventory for ${product}. Add it to the Account Inventory first.`
+        });
+        return;
+      }
     }
     const slotsOccupied = existingInTarget.filter(
       (s2) => s2._id.toString() !== id

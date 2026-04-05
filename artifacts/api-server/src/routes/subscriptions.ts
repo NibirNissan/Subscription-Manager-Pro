@@ -607,18 +607,27 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
       return;
     }
 
-    // Check if target account exists in the system for this product
+    // Check if target account exists — either via active subscriptions or in the AccountInventory
+    const escapedNew = normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const existingInTarget = await Sub.find({
-      gmail: { $regex: new RegExp(`^${normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+      gmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
       product,
       isDeleted: { $ne: true },
     });
 
     if (existingInTarget.length === 0) {
-      res.status(400).json({
-        error: `Target account not found. The Gmail "${newGmail.trim()}" has no existing subscriptions for ${product}. Assign at least one profile to it first.`,
+      // Fall back to checking AccountInventory so freshly-added accounts (0 subs) are accepted
+      const Inv = getAccountInventoryModel(db);
+      const invEntry = await Inv.findOne({
+        product,
+        loginEmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
       });
-      return;
+      if (!invEntry) {
+        res.status(400).json({
+          error: `Target account "${newGmail.trim()}" was not found in inventory for ${product}. Add it to the Account Inventory first.`,
+        });
+        return;
+      }
     }
 
     // Capacity check — exclude the current subscription itself from the target count
