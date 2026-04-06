@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy } from "lucide-react";
-import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, type FollowUpStatus } from "@/components/follow-up-dropdown";
+import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
@@ -77,6 +77,12 @@ export default function Dashboard() {
   const [generalPage, setGeneralPage]           = useState(1);
   const [sharedPage, setSharedPage]             = useState(1);
   const [reminderCategoryTab, setReminderCategoryTab] = useState("All");
+  const [bulkSyncPending, setBulkSyncPending] = useState<{
+    status: FollowUpStatus;
+    ids: string[];
+    customerName: string;
+    count: number;
+  } | null>(null);
 
   const GENERAL_PAGE_SIZE = 20;
   const SHARED_PAGE_SIZE  = 10;
@@ -102,6 +108,7 @@ export default function Dashboard() {
   };
 
   const handleFollowUpStatusChange = (id: string, status: FollowUpStatus) => {
+    // Update primary subscription in cache immediately
     queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
       if (!old) return old;
       const updateSub = (sub: any) => sub.id === id ? { ...sub, followUpStatus: status } : sub;
@@ -114,6 +121,58 @@ export default function Dashboard() {
         })),
       };
     });
+
+    // Find sibling subscriptions (same whatsappNumber, different id)
+    const cached: any = queryClient.getQueryData(getGetSubscriptionsQueryKey());
+    if (cached) {
+      const allSubs: any[] = [
+        ...(cached.generalSubscriptions || []),
+        ...(cached.sharedAccounts || []).flatMap((a: any) => a.profiles || []),
+      ];
+      const changedSub = allSubs.find((s: any) => s.id === id);
+      const phone = (changedSub?.whatsappNumber || "").trim();
+      if (phone) {
+        const siblings = allSubs.filter(
+          (s: any) => s.id !== id && (s.whatsappNumber || "").trim() === phone
+        );
+        if (siblings.length > 0) {
+          setBulkSyncPending({
+            status,
+            ids: siblings.map((s: any) => s.id),
+            customerName: changedSub.customerName,
+            count: siblings.length,
+          });
+        }
+      }
+    }
+  };
+
+  const handleConfirmBulkSync = async () => {
+    if (!bulkSyncPending) return;
+    const { status, ids } = bulkSyncPending;
+    setBulkSyncPending(null);
+    // Update all sibling subs in cache immediately
+    queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
+      if (!old) return old;
+      const idSet = new Set(ids);
+      const updateSub = (sub: any) => idSet.has(sub.id) ? { ...sub, followUpStatus: status } : sub;
+      return {
+        ...old,
+        generalSubscriptions: (old.generalSubscriptions || []).map(updateSub),
+        sharedAccounts: (old.sharedAccounts || []).map((acct: any) => ({
+          ...acct,
+          profiles: (acct.profiles || []).map(updateSub),
+        })),
+      };
+    });
+    // Patch all in parallel
+    const results = await Promise.allSettled(ids.map(id => patchFollowUpStatus(id, status)));
+    const failed = results.filter(r => r.status === "rejected").length;
+    if (failed > 0) {
+      toast({ title: `${ids.length - failed} updated, ${failed} failed`, variant: "destructive" });
+    } else {
+      toast({ title: `Updated all ${ids.length} subscription(s) to "${status}"` });
+    }
   };
 
   const handleNoteChange = (id: string, note: string) => {
@@ -204,21 +263,20 @@ export default function Dashboard() {
     window.location.href = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
   };
 
+  const buildBengaliMsg = (sub: any): string => {
+    const days = sub.daysLeft ?? 0;
+    const daysLine = days <= 0
+      ? "আপনার সাবস্ক্রিপশন শেষ।"
+      : `আপনার সাবস্ক্রিপশন ${days} দিন বাকি আছে।`;
+    return `আশা করি ভালো আছেন ❤\n${daysLine}\nআপনি যদি আবার রিনিউ করতে চান তাহলে আমাদেরকে বলে কনফার্ম করে রাখুন ✅\nBkash: 01887706971\nNagad: 01976816697\n(Send Money)`;
+  };
+
   const handleWhatsApp = (sub: any) => {
-    openWhatsApp(sub.whatsappNumber, `Hi ${sub.customerName}, your subscription is expiring soon. Please renew to continue enjoying the service.`);
+    openWhatsApp(sub.whatsappNumber, buildBengaliMsg(sub));
   };
 
   const handleReminderWhatsApp = (sub: any) => {
-    const daysLeft = sub.daysLeft;
-    let msg: string;
-    if (daysLeft <= 0) {
-      msg = `Hi ${sub.customerName}, your ${sub.product} subscription has expired ${Math.abs(daysLeft)} day(s) ago. Please renew to avoid interruption. Thanks, The Subspot.`;
-    } else if (daysLeft === 0) {
-      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires today. Please renew to avoid interruption. Thanks, The Subspot.`;
-    } else {
-      msg = `Hi ${sub.customerName}, your ${sub.product} subscription expires in ${daysLeft} day(s). Please renew to avoid interruption. Thanks, The Subspot.`;
-    }
-    openWhatsApp(sub.whatsappNumber, msg);
+    openWhatsApp(sub.whatsappNumber, buildBengaliMsg(sub));
   };
 
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];
@@ -1129,6 +1187,37 @@ export default function Dashboard() {
               <Button onClick={handleAddDaysSubmit} className="w-full" disabled={addDaysMutation.isPending || !extraDays}>
                 {addDaysMutation.isPending ? "Adding..." : "Add Extra Days"}
               </Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Status Sync Confirmation */}
+      <Dialog open={!!bulkSyncPending} onOpenChange={(open) => { if (!open) setBulkSyncPending(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Update All Subscriptions?</DialogTitle>
+          </DialogHeader>
+          {bulkSyncPending && (
+            <div className="space-y-4">
+              <p className="text-sm text-muted-foreground">
+                <span className="font-semibold text-foreground">{bulkSyncPending.customerName}</span> has{" "}
+                <span className="font-semibold text-foreground">{bulkSyncPending.count}</span> other active subscription{bulkSyncPending.count !== 1 ? "s" : ""}.
+                Do you want to mark{" "}
+                {bulkSyncPending.count !== 1 ? "all of them" : "it"} as{" "}
+                <span className={`font-semibold ${STATUS_CONFIG[bulkSyncPending.status]?.menuClass}`}>
+                  "{bulkSyncPending.status}"
+                </span>{" "}
+                too?
+              </p>
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1" onClick={() => setBulkSyncPending(null)}>
+                  Just This One
+                </Button>
+                <Button className="flex-1" onClick={handleConfirmBulkSync}>
+                  Update All ({bulkSyncPending.count + 1})
+                </Button>
+              </div>
             </div>
           )}
         </DialogContent>
