@@ -129429,6 +129429,7 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
     };
   });
   const totalDue = parseFloat(partnerList.reduce((s2, p) => s2 + p.balance, 0).toFixed(2));
+  res.set("Cache-Control", "no-store");
   res.json({ totalDue, partners: partnerList, netProfit: parseFloat(netProfit.toFixed(2)), totalRevenue: parseFloat(totalRevenue.toFixed(2)), totalExpenses: parseFloat(totalExpenses.toFixed(2)) });
 });
 router5.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res) => {

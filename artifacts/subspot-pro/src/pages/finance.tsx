@@ -315,7 +315,7 @@ export default function Finance() {
   const [integrityExpanded, setIntegrityExpanded]   = useState(false);
 
   const [isPayoutsOpen, setIsPayoutsOpen]           = useState(false);
-  const [payoutsSummary, setPayoutsSummary]         = useState<{ totalDue: number; partners: PayoutPartner[] } | null>(null);
+  const [payoutsSummary, setPayoutsSummary]         = useState<{ totalDue: number; partners: PayoutPartner[]; netProfit?: number; totalRevenue?: number; totalExpenses?: number } | null>(null);
   const [payoutsLoading, setPayoutsLoading]         = useState(false);
 
   const [selectedPayPartner, setSelectedPayPartner] = useState<PayoutPartner | null>(null);
@@ -425,7 +425,7 @@ export default function Finance() {
     setPayoutsLoading(true);
     try {
       const token = getAuthToken();
-      const res = await fetch(`${apiBase}/api/finance/partners/payouts-summary`, { headers: { Authorization: `Bearer ${token}` } });
+      const res = await fetch(`${apiBase}/api/finance/partners/payouts-summary?_t=${Date.now()}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
       if (res.ok) setPayoutsSummary(await res.json());
     } finally { setPayoutsLoading(false); }
   };
@@ -2144,9 +2144,16 @@ export default function Finance() {
       <Sheet open={isPayoutsOpen} onOpenChange={setIsPayoutsOpen}>
         <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
           <SheetHeader className="mb-5">
-            <SheetTitle className="flex items-center gap-2">
-              <Banknote size={16} className="text-indigo-400" />
-              Partner Payout Center
+            <SheetTitle className="flex items-center justify-between gap-2">
+              <span className="flex items-center gap-2">
+                <Banknote size={16} className="text-indigo-400" />
+                Partner Payout Center
+              </span>
+              <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs gap-1 text-slate-400 hover:text-white border-slate-700"
+                onClick={fetchPayoutsSummary} disabled={payoutsLoading}>
+                <RefreshCcw size={11} className={payoutsLoading ? "animate-spin" : ""} />
+                Refresh
+              </Button>
             </SheetTitle>
           </SheetHeader>
 
@@ -2159,11 +2166,25 @@ export default function Finance() {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Net Profit Formula Banner */}
+              {(payoutsSummary.totalRevenue !== undefined) && (
+                <div className="rounded-xl px-3 py-2.5 flex items-center gap-2 flex-wrap text-xs" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.2)" }}>
+                  <span className="text-emerald-400/70 font-medium uppercase tracking-wider">Net Profit Basis</span>
+                  <span className="text-emerald-300 font-bold tabular-nums">৳{(payoutsSummary.totalRevenue ?? 0).toFixed(2)}</span>
+                  <span className="text-muted-foreground">Revenue</span>
+                  <span className="text-muted-foreground">−</span>
+                  <span className="text-red-300 font-bold tabular-nums">৳{(payoutsSummary.totalExpenses ?? 0).toFixed(2)}</span>
+                  <span className="text-muted-foreground">Expenses</span>
+                  <span className="text-muted-foreground">=</span>
+                  <span className="text-emerald-300 font-black tabular-nums">৳{(payoutsSummary.netProfit ?? 0).toFixed(2)}</span>
+                  <span className="text-muted-foreground">Net Profit</span>
+                </div>
+              )}
               {/* Total Due Banner */}
               <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
                 <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners)</p>
                 <p className="text-3xl font-black text-indigo-300 mt-1">৳{payoutsSummary.totalDue.toFixed(2)}</p>
-                <p className="text-[10px] text-indigo-400/60 mt-1">Based on Net Profit (Revenue − Expenses)</p>
+                <p className="text-[10px] text-indigo-400/60 mt-1">Partner shares scaled to Net Profit — cannot exceed total Net Profit</p>
               </div>
 
               {/* Per-partner rows */}
