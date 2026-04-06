@@ -544,10 +544,13 @@ export default function Finance() {
     try {
       const res = await fetch(`${apiBase}/api/finance/sync-balances`, { method: "POST", headers: { Authorization: `Bearer ${token}` } });
       const json = await res.json();
-      const { removedCount, newBalance, activePartners } = json;
+      const { removedCount, newBalance, activePartners, netProfit, totalRevenue: syncRev, totalExpenses: syncExp } = json;
+      const profitStr = (netProfit !== undefined)
+        ? ` · Net Profit: ৳${Number(netProfit).toFixed(2)} (৳${Number(syncRev).toFixed(2)} − ৳${Number(syncExp).toFixed(2)})`
+        : "";
       toast({
-        title: removedCount > 0 ? `Sync complete — ${removedCount} ghost record${removedCount > 1 ? "s" : ""} removed` : "Balances are already in sync",
-        description: `${activePartners} active partner${activePartners !== 1 ? "s" : ""} · Total Balance Due: ৳${newBalance.toFixed(2)}`,
+        title: removedCount > 0 ? `Sync complete — ${removedCount} ghost record${removedCount > 1 ? "s" : ""} removed` : "Balances synced from Net Profit",
+        description: `${activePartners} active partner${activePartners !== 1 ? "s" : ""} · Balance Due: ৳${Number(newBalance).toFixed(2)}${profitStr}`,
       });
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
       fetchPayoutsSummary();

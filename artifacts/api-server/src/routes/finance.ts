@@ -136,15 +136,25 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
     .map(([product, revenue]) => ({ product, revenue }))
     .sort((a, b) => b.revenue - a.revenue);
 
-  // Net profit ratios — expenses are distributed proportionally across revenue.
-  // Partner share is applied to net profit, not gross revenue.
-  const allTimeNetRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
-  const monthlyNetRatio = monthlyRevenue > 0 ? Math.max(0, (monthlyRevenue - monthlyExpenses) / monthlyRevenue) : 0;
+  // ── Partner balance calculation ──────────────────────────────────────────
+  // Formula (strict):
+  //   Net Profit        = Total Revenue − Total Expenses          (clamped to 0)
+  //   Partner Net Share = Gross Partner Share × (Net Profit / Total Revenue)
+  //   Balance Due       = Partner Net Share − Payments Already Made
+  //
+  // "Gross Partner Share" is summed ONLY from records that are:
+  //   • NOT settled (partnerShareSettled != true)
+  //   • NOT awaiting customer payment (customerPaymentStatus != "Unpaid")
+  // This ensures balance can never mathematically exceed net profit.
+
+  const allTimeNetProfit   = Math.max(0, totalRevenue   - totalExpenses);
+  const monthlyNetProfit   = Math.max(0, monthlyRevenue - monthlyExpenses);
+  const allTimeNetRatio    = totalRevenue   > 0 ? allTimeNetProfit   / totalRevenue   : 0;
+  const monthlyNetRatioFactor = monthlyRevenue > 0 ? monthlyNetProfit / monthlyRevenue : 0;
 
   let partnerGrossThisMonth = 0;
-  let partnerGrossAllTime = 0;
+  let partnerGrossAllTime   = 0;
   for (const record of records) {
-    // Skip settled records and unpaid-customer records — partner share not yet earned
     if ((record as any).partnerShareSettled) continue;
     if ((record as any).customerPaymentStatus === "Unpaid") continue;
     const product = (record as any).product || "Netflix";
@@ -161,12 +171,11 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
     }
   }
 
-  // Scale gross shares down by net profit ratio → partner earns % of net profit, not gross
-  const partnerEarnedAllTime = partnerGrossAllTime * allTimeNetRatio;
-  const partnerEarnedThisMonth = partnerGrossThisMonth * monthlyNetRatio;
+  // Net Profit × Partner% — partner earns their share of net profit, not gross revenue
+  const partnerEarnedAllTime    = partnerGrossAllTime   * allTimeNetRatio;
+  const partnerEarnedThisMonth  = partnerGrossThisMonth * monthlyNetRatioFactor;
 
-  // Only count payouts to currently active partners — prevents ghost balances
-  // from deleted partners from skewing the balance calculation
+  // Only count payments to currently active partners (exclude ghost/deleted partner payments)
   const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
 
   const partnerPaidThisMonth = activePayments
@@ -177,10 +186,7 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
     .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
 
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
-
-  // All-time balance: net-profit-adjusted earned (non-settled) by active partners minus paid.
-  // Uses same formula as /payouts-summary so both numbers always match.
-  const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
+  const allTimePartnerBalance   = Math.max(0, partnerEarnedAllTime   - partnerPaidAllTime);
 
   res.json({
     records: formatted,
@@ -408,27 +414,37 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
   const grandTotalAdminProfit = parseFloat(summary.reduce((s, r) => s + r.adminProfit, 0).toFixed(2));
   const isBalanced = parseFloat((grandTotalPartnerShare + grandTotalAdminProfit).toFixed(2)) === grandTotalRevenue;
 
-  // Balance coherence: verify sum of individual partner balances (same formula as /payouts-summary)
-  // Each partner: earned from non-settled, customer-paid records − payments received = balance due
+  // ── Balance coherence check — uses strict net-profit formula ────────────
+  // Net Profit = Total Revenue − Total Expenses
+  // Each partner's balance = their gross share (non-settled, customer-paid) × netRatio − paid
+  const Expense = getExpenseModel(db);
+  const icExpensesDocs  = await Expense.find();
+  const icTotalRevenue  = records.reduce((s: number, r: any) => s + (r.price || 0), 0);
+  const icTotalExpenses = icExpensesDocs.reduce((s: number, e: any) => s + ((e as any).amount || 0), 0);
+  const icNetProfit     = Math.max(0, icTotalRevenue - icTotalExpenses);
+  const icNetRatio      = icTotalRevenue > 0 ? icNetProfit / icTotalRevenue : 0;
+
   const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
   const sumOfIndividualBalances = parseFloat(partners.reduce((total: number, partner: any) => {
     const shares = (partner as any).productShares as Map<string, number>;
-    let earnedNonSettled = 0;
+    let grossEarned = 0;
     for (const record of records) {
       if ((record as any).partnerShareSettled) continue;
       if ((record as any).customerPaymentStatus === "Unpaid") continue;
       const product = (record as any).product || "Netflix";
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) earnedNonSettled += ((record as any).price * pct) / 100;
+      if (pct > 0) grossEarned += ((record as any).price * pct) / 100;
     }
+    // Net Profit × Partner% — same formula as /finance and /payouts-summary
+    const netEarned = grossEarned * icNetRatio;
     const paid = allPayments
       .filter((p: any) => String(p.partnerId) === String(partner._id))
       .reduce((s: number, p: any) => s + (p.amount || 0), 0);
-    return total + Math.max(0, earnedNonSettled - paid);
+    return total + Math.max(0, netEarned - paid);
   }, 0).toFixed(2));
 
-  // Global balance card uses: allEarned(non-settled, customer-paid, active partners) - allPaid(active partners)
-  let globalEarned = 0;
+  // Global balance: same formula, across all active partners
+  let globalGrossEarned = 0;
   for (const record of records) {
     if ((record as any).partnerShareSettled) continue;
     if ((record as any).customerPaymentStatus === "Unpaid") continue;
@@ -436,13 +452,14 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) globalEarned += ((record as any).price * pct) / 100;
+      if (pct > 0) globalGrossEarned += ((record as any).price * pct) / 100;
     }
   }
+  const globalNetEarned = globalGrossEarned * icNetRatio;
   const globalPaid = allPayments
     .filter((p: any) => activePartnerIds.has(String(p.partnerId)))
     .reduce((s: number, p: any) => s + (p.amount || 0), 0);
-  const globalBalance = parseFloat(Math.max(0, globalEarned - globalPaid).toFixed(2));
+  const globalBalance = parseFloat(Math.max(0, globalNetEarned - globalPaid).toFixed(2));
   const balancesCoherent = sumOfIndividualBalances === globalBalance;
 
   res.json({
@@ -539,30 +556,35 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
     Expense.find(),
   ]);
 
-  // Compute net profit ratio: partner share is applied to net profit, not gross revenue
-  const totalRevenue = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
+  // ── Strict net-profit-based partner balance formula ──────────────────────
+  // Net Profit = Total Revenue − Total Expenses  (clamped to 0)
+  // Partner Net Share = sum(price × pct%) for qualifying records × (NetProfit / TotalRevenue)
+  // Qualifying records: NOT settled, NOT customer-unpaid
+  // Balance Due = Partner Net Share − Payments Received
+  const totalRevenue  = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
   const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
-  const netRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
+  const netProfit     = Math.max(0, totalRevenue - totalExpenses);
+  const netRatio      = totalRevenue > 0 ? netProfit / totalRevenue : 0;
 
   const partnerList = partners.map((partner: any) => {
     const shares = partner.productShares as Map<string, number>;
-    let grossEarnedAllTime = 0;   // active (non-settled, customer-paid) partner gross share
-    let settledAllTime = 0;       // auto-settled from historical records — already "paid"
-    let pendingAllTime = 0;       // customer hasn't paid yet — partner share not yet earned
+    let grossEarnedAllTime = 0;
+    let settledAllTime     = 0;
+    let pendingAllTime     = 0;
     for (const record of records) {
       const product = (record as any).product || "Netflix";
       const pct = shares?.get(product) ?? 0;
       if (pct <= 0) continue;
       const share = ((record as any).price * pct) / 100;
       if ((record as any).partnerShareSettled) {
-        settledAllTime += share;  // historical auto-settled — NOT added to Balance Due
+        settledAllTime += share;
       } else if ((record as any).customerPaymentStatus === "Unpaid") {
-        pendingAllTime += share;  // customer hasn't paid — NOT added to Balance Due
+        pendingAllTime += share;
       } else {
-        grossEarnedAllTime += share;  // normal records — will be scaled by net ratio
+        grossEarnedAllTime += share;
       }
     }
-    // Scale earned share down to net profit — partner gets their % of net profit, not gross
+    // Partner earns their % of Net Profit, not Gross Revenue
     const earnedAllTime = grossEarnedAllTime * netRatio;
     const paidAllTime = allPayments
       .filter((p: any) => String(p.partnerId) === String(partner._id))
@@ -573,16 +595,16 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
       name: partner.name,
       contact: partner.contact,
       productShares: Object.fromEntries(shares || new Map()),
-      earnedAllTime,
-      settledAllTime,
-      pendingAllTime,
-      paidAllTime,
-      balance,
+      earnedAllTime: parseFloat(earnedAllTime.toFixed(2)),
+      settledAllTime: parseFloat(settledAllTime.toFixed(2)),
+      pendingAllTime: parseFloat(pendingAllTime.toFixed(2)),
+      paidAllTime: parseFloat(paidAllTime.toFixed(2)),
+      balance: parseFloat(balance.toFixed(2)),
     };
   });
 
-  const totalDue = partnerList.reduce((s, p) => s + p.balance, 0);
-  res.json({ totalDue, partners: partnerList });
+  const totalDue = parseFloat(partnerList.reduce((s, p) => s + p.balance, 0).toFixed(2));
+  res.json({ totalDue, partners: partnerList, netProfit: parseFloat(netProfit.toFixed(2)), totalRevenue: parseFloat(totalRevenue.toFixed(2)), totalExpenses: parseFloat(totalExpenses.toFixed(2)) });
 });
 
 router.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res): Promise<void> => {
@@ -698,16 +720,18 @@ router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
   const FinanceRecord = getFinanceRecordModel(db);
+  const Expense = getExpenseModel(db);
 
-  const [partners, allPayments, records] = await Promise.all([
+  const [partners, allPayments, records, expenses] = await Promise.all([
     Partner.find(),
     PartnerPayment.find(),
     FinanceRecord.find({ isDeleted: { $ne: true } }),
+    Expense.find(),
   ]);
 
   const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
 
-  // Find orphaned payments (partnerId references a deleted partner)
+  // Remove orphaned payments (partnerId references a deleted partner)
   const orphanedIds = allPayments
     .filter((p: any) => !activePartnerIds.has(String(p.partnerId)))
     .map((p: any) => p._id);
@@ -718,27 +742,41 @@ router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res
     removedCount = result.deletedCount ?? 0;
   }
 
-  // Recalculate global balance using only active partners
-  const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
+  // ── Strict net-profit formula (same as /finance and /payouts-summary) ────
+  // Net Profit = Total Revenue − Total Expenses  (clamped to 0)
+  // Partner Net Earned = sum(price × pct%) for non-settled, customer-paid records × netRatio
+  // Balance Due = Partner Net Earned − Payments Received
+  const totalRevenue  = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
+  const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
+  const netProfit     = Math.max(0, totalRevenue - totalExpenses);
+  const netRatio      = totalRevenue > 0 ? netProfit / totalRevenue : 0;
 
-  let totalEarned = 0;
+  let totalGrossEarned = 0;
   for (const record of records) {
+    if ((record as any).partnerShareSettled) continue;
+    if ((record as any).customerPaymentStatus === "Unpaid") continue;
     const product = (record as any).product || "Netflix";
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) totalEarned += ((record as any).price * pct) / 100;
+      if (pct > 0) totalGrossEarned += ((record as any).price * pct) / 100;
     }
   }
 
-  const totalPaid = activePayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
-  const newBalance = Math.max(0, totalEarned - totalPaid);
+  // Net earned = gross × (NetProfit / TotalRevenue)
+  const totalNetEarned = totalGrossEarned * netRatio;
+  const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
+  const totalPaid      = activePayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
+  const newBalance     = Math.max(0, totalNetEarned - totalPaid);
 
   res.json({
     removedCount,
-    totalEarned: parseFloat(totalEarned.toFixed(2)),
-    totalPaid: parseFloat(totalPaid.toFixed(2)),
-    newBalance: parseFloat(newBalance.toFixed(2)),
+    totalRevenue:  parseFloat(totalRevenue.toFixed(2)),
+    totalExpenses: parseFloat(totalExpenses.toFixed(2)),
+    netProfit:     parseFloat(netProfit.toFixed(2)),
+    totalEarned:   parseFloat(totalNetEarned.toFixed(2)),
+    totalPaid:     parseFloat(totalPaid.toFixed(2)),
+    newBalance:    parseFloat(newBalance.toFixed(2)),
     activePartners: partners.length,
   });
 });
