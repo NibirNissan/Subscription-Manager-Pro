@@ -127357,57 +127357,70 @@ async function sendInvoiceEmail(to, data) {
     month: "long",
     day: "numeric"
   });
-  const logoHtml = logoUrl ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:48px;max-width:160px;object-fit:contain;display:block;margin:0 auto 12px;" />` : `<div style="display:inline-block;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.3);border-radius:14px;padding:10px 18px;margin-bottom:16px;"><span style="font-size:20px;font-weight:900;color:#a5b4fc;letter-spacing:-0.5px;">${businessName}</span></div>`;
-  const badgeHtml = isNewCustomer ? `<p style="margin:0;color:#34d399;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">\u2726 New Subscription</p>` : `<p style="margin:0;color:#6366f1;font-size:12px;font-weight:600;letter-spacing:3px;text-transform:uppercase;">Subscription Invoice</p>`;
-  const greetingHtml = isNewCustomer ? `<p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
-        Welcome aboard, <strong style="color:#e2e8f0;">${customerName}</strong>!
-      </p>
-      <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
-        Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been activated. Everything is set up and ready to go. Below are your account details \u2014 please save them somewhere safe.
-      </p>` : `<p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 8px;">
-        Hi <strong style="color:#e2e8f0;">${customerName}</strong>,
-      </p>
-      <p style="color:#94a3b8;font-size:15px;line-height:1.7;margin:0 0 24px;">
-        Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. Thank you for staying with <strong style="color:#e2e8f0;">${businessName}</strong>!
-      </p>`;
-  const credentialsLabel = isNewCustomer ? "Login Credentials" : "Current Credentials";
+  const logoHtml = logoUrl ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;margin:0 auto 20px;" />` : `<div style="display:inline-block;background:linear-gradient(135deg,rgba(99,102,241,0.2),rgba(139,92,246,0.15));border:1px solid rgba(139,92,246,0.35);border-radius:16px;padding:10px 22px;margin-bottom:20px;"><span style="font-size:20px;font-weight:900;color:#c4b5fd;letter-spacing:-0.5px;">${businessName}</span></div>`;
+  const credentialsLabel = isNewCustomer ? "Login Credentials" : "Your Credentials";
   const hasCredentials = accountEmail && accountEmail.trim() || accountPassword && accountPassword.trim();
   const credentialsHtml = hasCredentials ? `
+    <!-- Credentials Card -->
     <tr>
-      <td style="padding:0 40px 28px;">
-        <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.25);border-radius:16px;overflow:hidden;">
+      <td style="padding:0 28px 24px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:rgba(255,255,255,0.025);border:1px solid rgba(139,92,246,0.22);border-radius:18px;overflow:hidden;">
           <tr>
-            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-              <p style="color:#6366f1;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;margin:0 0 2px;">\u{1F511} ${credentialsLabel}</p>
+            <td style="padding:13px 22px 11px;background:rgba(139,92,246,0.1);border-bottom:1px solid rgba(139,92,246,0.13);">
+              <p style="margin:0;font-size:10px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:#a78bfa;">\u{1F511} ${credentialsLabel}</p>
             </td>
           </tr>
           ${accountEmail && accountEmail.trim() ? `
           <tr>
-            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Account Email</p>
-              <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;font-family:'Courier New',monospace;">${accountEmail.trim()}</p>
+            <td style="padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);">
+              <p style="margin:0 0 4px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#475569;">Account Email</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="background:rgba(99,102,241,0.08);border:1px solid rgba(99,102,241,0.2);border-radius:10px;padding:10px 14px;">
+                    <p style="margin:0;font-size:14px;font-weight:600;color:#e2e8f0;font-family:'Courier New',Courier,monospace;word-break:break-all;">${accountEmail.trim()}</p>
+                  </td>
+                  <td style="width:32px;vertical-align:middle;text-align:center;padding-left:8px;">
+                    <div style="width:28px;height:28px;background:rgba(99,102,241,0.15);border:1px solid rgba(99,102,241,0.25);border-radius:7px;text-align:center;line-height:28px;font-size:13px;">\u{1F4CB}</div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>` : ""}
           ${accountPassword && accountPassword.trim() ? `
           <tr>
-            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Password</p>
-              <p style="color:#a5b4fc;font-size:16px;font-weight:700;margin:0;font-family:'Courier New',monospace;letter-spacing:2px;">${accountPassword.trim()}</p>
+            <td style="padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);">
+              <p style="margin:0 0 4px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#475569;">Password</p>
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
+                <tr>
+                  <td style="background:rgba(139,92,246,0.1);border:1px solid rgba(139,92,246,0.25);border-radius:10px;padding:10px 14px;">
+                    <p style="margin:0;font-size:15px;font-weight:800;color:#c4b5fd;font-family:'Courier New',Courier,monospace;letter-spacing:2px;">${accountPassword.trim()}</p>
+                  </td>
+                  <td style="width:32px;vertical-align:middle;text-align:center;padding-left:8px;">
+                    <div style="width:28px;height:28px;background:rgba(139,92,246,0.15);border:1px solid rgba(139,92,246,0.25);border-radius:7px;text-align:center;line-height:28px;font-size:13px;">\u{1F4CB}</div>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>` : ""}
           ${profileName && profileName.trim() ? `
           <tr>
-            <td style="padding:16px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-              <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 6px;">Profile / Slot</p>
-              <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${profileName.trim()}</p>
+            <td style="padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);">
+              <p style="margin:0 0 4px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#475569;">Profile / Slot</p>
+              <table role="presentation" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td style="background:rgba(52,211,153,0.08);border:1px solid rgba(52,211,153,0.2);border-radius:8px;padding:6px 14px;">
+                    <p style="margin:0;font-size:14px;font-weight:700;color:#6ee7b7;">\u{1F4FA} ${profileName.trim()}</p>
+                  </td>
+                </tr>
+              </table>
             </td>
           </tr>` : ""}
           <tr>
-            <td style="padding:14px 24px;">
-              <table cellpadding="0" cellspacing="0">
+            <td style="padding:12px 22px 14px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" width="100%">
                 <tr>
-                  <td style="padding:2px 12px 2px 10px;background:rgba(239,68,68,0.12);border:1px solid rgba(239,68,68,0.25);border-radius:8px;">
-                    <p style="color:#fca5a5;font-size:12px;font-weight:600;margin:0;">\u26A0\uFE0F Please do not change the password \u2014 doing so will cancel your subscription.</p>
+                  <td style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);border-radius:9px;padding:9px 14px;">
+                    <p style="margin:0;font-size:12px;font-weight:600;color:#fca5a5;line-height:1.5;">\u26A0\uFE0F Do not change the password \u2014 it will cancel your subscription.</p>
                   </td>
                 </tr>
               </table>
@@ -127416,96 +127429,182 @@ async function sendInvoiceEmail(to, data) {
         </table>
       </td>
     </tr>` : "";
-  const html = `
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-      <meta charset="UTF-8" />
-      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>${subject}</title>
-    </head>
-    <body style="margin:0;padding:0;background:#080c1a;font-family:'Segoe UI',Arial,sans-serif;">
-      <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;padding:48px 16px;">
+  const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1.0" />
+  <title>${subject}</title>
+  <style>
+    @media only screen and (max-width:600px){
+      .ew{width:100%!important;}
+      .ep{padding:28px 18px!important;}
+      .ecp{padding:0 14px 20px!important;}
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#06071a;font-family:'Segoe UI',Helvetica,Arial,sans-serif;">
+
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color:#06071a;padding:44px 16px;">
+  <tr>
+    <td align="center">
+
+      <!-- \u2550\u2550\u2550 MAIN CARD \u2550\u2550\u2550 -->
+      <table role="presentation" class="ew" width="520" cellpadding="0" cellspacing="0"
+             style="max-width:520px;width:100%;background:#0c0f22;border-radius:24px;border:1px solid rgba(139,92,246,0.28);overflow:hidden;">
+
+        <!-- TOP GRADIENT STRIPE -->
         <tr>
-          <td align="center">
-            <table width="480" cellpadding="0" cellspacing="0" style="background:#0f1629;border-radius:20px;border:1px solid rgba(99,102,241,0.2);overflow:hidden;max-width:480px;width:100%;">
+          <td style="height:4px;background:linear-gradient(90deg,#4f46e5,#7c3aed,#a78bfa,#818cf8);font-size:0;line-height:0;">&nbsp;</td>
+        </tr>
 
-              <!-- Header -->
+        <!-- \u2500\u2500\u2500 HEADER \u2500\u2500\u2500 -->
+        <tr>
+          <td style="padding:38px 40px 30px;text-align:center;background:linear-gradient(170deg,#14104a 0%,#0e1038 50%,#0c0f22 100%);">
+            ${logoHtml}
+            <!-- Headline -->
+            <h1 style="margin:0 0 6px;font-size:30px;font-weight:900;letter-spacing:-0.5px;color:#c4b5fd;">${isNewCustomer ? "Welcome Aboard! \u{1F389}" : "Subscription Renewed \u2726"}</h1>
+            <p style="margin:0;font-size:12px;font-weight:600;color:rgba(148,163,184,0.6);letter-spacing:2.5px;text-transform:uppercase;">${isNewCustomer ? "New Activation Confirmed" : "Thank you for staying with us"}</p>
+          </td>
+        </tr>
+
+        <!-- HEADER SEPARATOR -->
+        <tr>
+          <td style="font-size:0;line-height:0;">
+            <div style="height:1px;background:linear-gradient(90deg,transparent,rgba(139,92,246,0.35),transparent);"></div>
+          </td>
+        </tr>
+
+        <!-- \u2500\u2500\u2500 GREETING \u2500\u2500\u2500 -->
+        <tr>
+          <td class="ep" style="padding:28px 36px 22px;">
+            <p style="color:#94a3b8;font-size:15px;line-height:1.75;margin:0 0 6px;">
+              ${isNewCustomer ? "Welcome aboard," : "Hi,"} <strong style="color:#e2e8f0;">${customerName}</strong>!
+            </p>
+            <p style="color:#64748b;font-size:14px;line-height:1.75;margin:0;">
+              ${isNewCustomer ? `Your <strong style="color:#a5b4fc;">${product}</strong> subscription is now active and ready to use. Your login details are below \u2014 please keep them safe.` : `Your <strong style="color:#a5b4fc;">${product}</strong> subscription has been successfully renewed. We're glad to have you with <strong style="color:#c4b5fd;">${businessName}</strong>!`}
+            </p>
+          </td>
+        </tr>
+
+        <!-- \u2500\u2500\u2500 SUBSCRIPTION DETAILS CARD \u2500\u2500\u2500 -->
+        <tr>
+          <td class="ecp" style="padding:0 28px 24px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="background:rgba(255,255,255,0.03);border:1px solid rgba(99,102,241,0.22);border-radius:18px;overflow:hidden;">
+              <!-- Card Header -->
               <tr>
-                <td style="background:linear-gradient(135deg,#1e1b4b,#1a1035);padding:36px 40px 28px;text-align:center;border-bottom:1px solid rgba(99,102,241,0.15);">
-                  ${logoHtml}
-                  ${badgeHtml}
+                <td style="padding:13px 22px 11px;background:rgba(99,102,241,0.09);border-bottom:1px solid rgba(99,102,241,0.13);">
+                  <p style="margin:0;font-size:10px;font-weight:800;letter-spacing:2.5px;text-transform:uppercase;color:#818cf8;">\u{1F4CB} Subscription Details</p>
                 </td>
               </tr>
-
-              <!-- Greeting -->
+              <!-- Product -->
               <tr>
-                <td style="padding:32px 40px 24px;">
-                  ${greetingHtml}
+                <td style="padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <p style="margin:0 0 3px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#334155;">Product</p>
+                  <p style="margin:0;font-size:17px;font-weight:800;color:#e2e8f0;">${product}</p>
                 </td>
               </tr>
-
-              <!-- Subscription Details Card -->
+              ${price !== void 0 && price > 0 ? `
+              <!-- Amount Paid -->
               <tr>
-                <td style="padding:0 40px 28px;">
-                  <table width="100%" cellpadding="0" cellspacing="0" style="background:#080c1a;border:1px solid rgba(99,102,241,0.2);border-radius:16px;overflow:hidden;">
+                <td style="padding:14px 22px;border-bottom:1px solid rgba(255,255,255,0.04);">
+                  <p style="margin:0 0 3px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#334155;">Amount Paid</p>
+                  <p style="margin:0;font-size:22px;font-weight:900;color:#34d399;">\u09F3${price.toFixed(2)}</p>
+                </td>
+              </tr>` : ""}
+              <!-- Valid Until -->
+              <tr>
+                <td style="padding:14px 22px 16px;">
+                  <p style="margin:0 0 6px;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#334155;">${isNewCustomer ? "Next Renewal Date" : "Valid Until"}</p>
+                  <table role="presentation" cellpadding="0" cellspacing="0">
                     <tr>
-                      <td style="padding:16px 24px 0;">
-                        <p style="color:#6366f1;font-size:11px;font-weight:700;letter-spacing:2.5px;text-transform:uppercase;margin:0 0 2px;">\u{1F4CB} Subscription Details</p>
-                      </td>
-                    </tr>
-                    <tr>
-                      <td style="padding:12px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Product</p>
-                        <p style="color:#e2e8f0;font-size:15px;font-weight:600;margin:0;">${product}</p>
-                      </td>
-                    </tr>
-                    ${price !== void 0 && price > 0 ? `
-                    <tr>
-                      <td style="padding:12px 24px;border-bottom:1px solid rgba(255,255,255,0.05);">
-                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">Amount Paid</p>
-                        <p style="color:#34d399;font-size:18px;font-weight:700;margin:0;">\u09F3${price.toFixed(2)}</p>
-                      </td>
-                    </tr>` : ""}
-                    <tr>
-                      <td style="padding:12px 24px;">
-                        <p style="color:#475569;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase;margin:0 0 4px;">${isNewCustomer ? "Next Renewal Date" : "Valid Until"}</p>
-                        <p style="color:#a5b4fc;font-size:15px;font-weight:600;margin:0;">${formattedExpiry}</p>
+                      <td style="background:rgba(99,102,241,0.13);border:1px solid rgba(99,102,241,0.28);border-radius:10px;padding:7px 16px;">
+                        <p style="margin:0;font-size:14px;font-weight:700;color:#a5b4fc;">\u{1F4C5} ${formattedExpiry}</p>
                       </td>
                     </tr>
                   </table>
                 </td>
               </tr>
-
-              <!-- Credentials Card -->
-              ${credentialsHtml}
-
-              <!-- Closing -->
-              <tr>
-                <td style="padding:0 40px 32px;text-align:center;">
-                  <p style="color:#64748b;font-size:13px;line-height:1.7;margin:0;">
-                    Enjoy your <strong style="color:#a5b4fc;">${product}</strong> until <strong style="color:#e2e8f0;">${formattedExpiry}</strong>.<br/>
-                    If you have any questions, just reply to this email.
-                  </p>
-                </td>
-              </tr>
-
-              <!-- Footer -->
-              <tr>
-                <td style="background:#080c1a;border-top:1px solid rgba(255,255,255,0.05);padding:20px 40px;text-align:center;">
-                  <p style="color:#334155;font-size:11px;margin:0;">
-                    &copy; ${(/* @__PURE__ */ new Date()).getFullYear()} ${businessName} &nbsp;&bull;&nbsp; support@thesubspot.com
-                  </p>
-                </td>
-              </tr>
-
             </table>
           </td>
         </tr>
+
+        ${credentialsHtml}
+
+        <!-- \u2500\u2500\u2500 CTA BUTTON \u2500\u2500\u2500 -->
+        <tr>
+          <td style="padding:4px 28px 28px;text-align:center;">
+            <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
+              <tr>
+                <td style="border-radius:14px;background:linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%);">
+                  <a href="https://portal.thesubspot.com" target="_blank"
+                     style="display:inline-block;padding:14px 40px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;letter-spacing:0.3px;">
+                    &#9654;&nbsp; Access Your Portal
+                  </a>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+
+        <!-- \u2500\u2500\u2500 CLOSING NOTE \u2500\u2500\u2500 -->
+        <tr>
+          <td style="padding:0 36px 28px;text-align:center;">
+            <p style="color:#334155;font-size:13px;line-height:1.7;margin:0;">
+              Enjoy <strong style="color:#818cf8;">${product}</strong> until <strong style="color:#cbd5e1;">${formattedExpiry}</strong>.<br/>
+              Reply to this email anytime if you have questions.
+            </p>
+          </td>
+        </tr>
+
+        <!-- FOOTER SEPARATOR -->
+        <tr>
+          <td style="padding:0 36px;">
+            <div style="height:1px;background:linear-gradient(90deg,transparent,rgba(255,255,255,0.06),transparent);"></div>
+          </td>
+        </tr>
+
+        <!-- \u2500\u2500\u2500 FOOTER \u2500\u2500\u2500 -->
+        <tr>
+          <td style="padding:22px 36px 26px;text-align:center;background:rgba(0,0,0,0.18);">
+            <p style="margin:0 0 14px;font-size:13px;color:#475569;">
+              Need help?&nbsp;
+              <a href="mailto:support@thesubspot.com" style="color:#818cf8;text-decoration:none;font-weight:600;">Contact Support</a>
+            </p>
+            <!-- Social Icons -->
+            <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 16px;">
+              <tr>
+                <td style="padding:0 5px;">
+                  <a href="https://wa.me/8801887706971" title="WhatsApp"
+                     style="display:inline-block;width:34px;height:34px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:50%;text-align:center;line-height:34px;text-decoration:none;font-size:16px;">\u{1F4AC}</a>
+                </td>
+                <td style="padding:0 5px;">
+                  <a href="https://portal.thesubspot.com" title="Portal"
+                     style="display:inline-block;width:34px;height:34px;background:rgba(99,102,241,0.13);border:1px solid rgba(99,102,241,0.28);border-radius:50%;text-align:center;line-height:34px;text-decoration:none;font-size:15px;">\u{1F310}</a>
+                </td>
+                <td style="padding:0 5px;">
+                  <a href="mailto:support@thesubspot.com" title="Email"
+                     style="display:inline-block;width:34px;height:34px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:50%;text-align:center;line-height:34px;text-decoration:none;font-size:16px;">\u2709\uFE0F</a>
+                </td>
+              </tr>
+            </table>
+            <p style="margin:0;font-size:11px;color:#1e2640;">&copy; ${(/* @__PURE__ */ new Date()).getFullYear()} ${businessName} &nbsp;&bull;&nbsp; support@thesubspot.com</p>
+          </td>
+        </tr>
+
+        <!-- BOTTOM GRADIENT STRIPE -->
+        <tr>
+          <td style="height:3px;background:linear-gradient(90deg,#7c3aed,#6366f1,#a78bfa,#4f46e5);font-size:0;line-height:0;">&nbsp;</td>
+        </tr>
+
       </table>
-    </body>
-    </html>
-  `;
+    </td>
+  </tr>
+</table>
+
+</body>
+</html>`;
   try {
     const { data: resData, error } = await resend.emails.send({
       from: FROM_ADDRESS,
