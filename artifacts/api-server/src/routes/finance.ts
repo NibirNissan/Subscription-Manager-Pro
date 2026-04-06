@@ -136,8 +136,13 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
     .map(([product, revenue]) => ({ product, revenue }))
     .sort((a, b) => b.revenue - a.revenue);
 
-  let partnerEarnedThisMonth = 0;
-  let partnerEarnedAllTime = 0;
+  // Net profit ratios — expenses are distributed proportionally across revenue.
+  // Partner share is applied to net profit, not gross revenue.
+  const allTimeNetRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
+  const monthlyNetRatio = monthlyRevenue > 0 ? Math.max(0, (monthlyRevenue - monthlyExpenses) / monthlyRevenue) : 0;
+
+  let partnerGrossThisMonth = 0;
+  let partnerGrossAllTime = 0;
   for (const record of records) {
     // Skip settled records and unpaid-customer records — partner share not yet earned
     if ((record as any).partnerShareSettled) continue;
@@ -147,14 +152,18 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
       if (pct > 0) {
-        const share = ((record as any).price * pct) / 100;
-        partnerEarnedAllTime += share;
+        const grossShare = ((record as any).price * pct) / 100;
+        partnerGrossAllTime += grossShare;
         if (new Date((record as any).date) >= startOfMonth) {
-          partnerEarnedThisMonth += share;
+          partnerGrossThisMonth += grossShare;
         }
       }
     }
   }
+
+  // Scale gross shares down by net profit ratio → partner earns % of net profit, not gross
+  const partnerEarnedAllTime = partnerGrossAllTime * allTimeNetRatio;
+  const partnerEarnedThisMonth = partnerGrossThisMonth * monthlyNetRatio;
 
   // Only count payouts to currently active partners — prevents ghost balances
   // from deleted partners from skewing the balance calculation
@@ -169,7 +178,7 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
 
   const partnerPayoutsThisMonth = Math.max(0, partnerEarnedThisMonth - partnerPaidThisMonth);
 
-  // All-time balance: earned (non-settled) by active partners minus paid.
+  // All-time balance: net-profit-adjusted earned (non-settled) by active partners minus paid.
   // Uses same formula as /payouts-summary so both numbers always match.
   const allTimePartnerBalance = Math.max(0, partnerEarnedAllTime - partnerPaidAllTime);
 
@@ -521,18 +530,25 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
   const FinanceRecord = getFinanceRecordModel(db);
+  const Expense = getExpenseModel(db);
 
-  const [partners, allPayments, records] = await Promise.all([
+  const [partners, allPayments, records, expenses] = await Promise.all([
     Partner.find().sort({ createdAt: 1 }),
     PartnerPayment.find().sort({ date: -1 }),
     FinanceRecord.find({ isDeleted: { $ne: true } }),
+    Expense.find(),
   ]);
+
+  // Compute net profit ratio: partner share is applied to net profit, not gross revenue
+  const totalRevenue = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
+  const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
+  const netRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
 
   const partnerList = partners.map((partner: any) => {
     const shares = partner.productShares as Map<string, number>;
-    let earnedAllTime = 0;       // active (non-settled, customer-paid) partner share — contributes to Balance Due
-    let settledAllTime = 0;      // auto-settled from historical records — already "paid"
-    let pendingAllTime = 0;      // customer hasn't paid yet — partner share not yet earned
+    let grossEarnedAllTime = 0;   // active (non-settled, customer-paid) partner gross share
+    let settledAllTime = 0;       // auto-settled from historical records — already "paid"
+    let pendingAllTime = 0;       // customer hasn't paid yet — partner share not yet earned
     for (const record of records) {
       const product = (record as any).product || "Netflix";
       const pct = shares?.get(product) ?? 0;
@@ -543,9 +559,11 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
       } else if ((record as any).customerPaymentStatus === "Unpaid") {
         pendingAllTime += share;  // customer hasn't paid — NOT added to Balance Due
       } else {
-        earnedAllTime += share;   // normal records — counted toward Balance Due
+        grossEarnedAllTime += share;  // normal records — will be scaled by net ratio
       }
     }
+    // Scale earned share down to net profit — partner gets their % of net profit, not gross
+    const earnedAllTime = grossEarnedAllTime * netRatio;
     const paidAllTime = allPayments
       .filter((p: any) => String(p.partnerId) === String(partner._id))
       .reduce((sum: number, p: any) => sum + (p.amount || 0), 0);

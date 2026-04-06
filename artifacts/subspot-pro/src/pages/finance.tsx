@@ -1220,7 +1220,7 @@ export default function Finance() {
                   ) : (
                     <p className="text-sm font-semibold text-indigo-300/60 mt-0.5">Pro feature — upgrade to unlock</p>
                   )}
-                  <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "All-time earned − paid · Click to view & record payments" : "Available on Monthly Starter and above"}</p>
+                  <p className="text-[10px] text-indigo-400/50 mt-0.5">{isPro ? "Based on Net Profit (Revenue − Expenses) · Click to view & record payments" : "Available on Monthly Starter and above"}</p>
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -2160,6 +2160,7 @@ export default function Finance() {
               <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
                 <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners)</p>
                 <p className="text-3xl font-black text-indigo-300 mt-1">৳{payoutsSummary.totalDue.toFixed(2)}</p>
+                <p className="text-[10px] text-indigo-400/60 mt-1">Based on Net Profit (Revenue − Expenses)</p>
               </div>
 
               {/* Per-partner rows */}

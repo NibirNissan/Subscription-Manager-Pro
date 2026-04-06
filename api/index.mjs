@@ -128947,8 +128947,10 @@ router5.get("/finance", requireAuth, requirePermission("finance"), async (req, r
   }));
   const yearlyRevenueBreakdown = Object.entries(revenueByYear).map(([year, revenue]) => ({ year, revenue: parseFloat(revenue.toFixed(2)) })).sort((a, b) => Number(a.year) - Number(b.year));
   const productRevenueChart = Object.entries(revenueByProduct).map(([product, revenue]) => ({ product, revenue })).sort((a, b) => b.revenue - a.revenue);
-  let partnerEarnedThisMonth = 0;
-  let partnerEarnedAllTime = 0;
+  const allTimeNetRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
+  const monthlyNetRatio = monthlyRevenue > 0 ? Math.max(0, (monthlyRevenue - monthlyExpenses) / monthlyRevenue) : 0;
+  let partnerGrossThisMonth = 0;
+  let partnerGrossAllTime = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
     if (record.customerPaymentStatus === "Unpaid") continue;
@@ -128957,14 +128959,16 @@ router5.get("/finance", requireAuth, requirePermission("finance"), async (req, r
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
       if (pct > 0) {
-        const share = record.price * pct / 100;
-        partnerEarnedAllTime += share;
+        const grossShare = record.price * pct / 100;
+        partnerGrossAllTime += grossShare;
         if (new Date(record.date) >= startOfMonth) {
-          partnerEarnedThisMonth += share;
+          partnerGrossThisMonth += grossShare;
         }
       }
     }
   }
+  const partnerEarnedAllTime = partnerGrossAllTime * allTimeNetRatio;
+  const partnerEarnedThisMonth = partnerGrossThisMonth * monthlyNetRatio;
   const activePayments = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId)));
   const partnerPaidThisMonth = activePayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
   const partnerPaidAllTime = activePayments.reduce((sum, p) => sum + (p.amount || 0), 0);
@@ -129271,14 +129275,19 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
   const FinanceRecord = getFinanceRecordModel(db);
-  const [partners, allPayments, records] = await Promise.all([
+  const Expense = getExpenseModel(db);
+  const [partners, allPayments, records, expenses] = await Promise.all([
     Partner.find().sort({ createdAt: 1 }),
     PartnerPayment.find().sort({ date: -1 }),
-    FinanceRecord.find({ isDeleted: { $ne: true } })
+    FinanceRecord.find({ isDeleted: { $ne: true } }),
+    Expense.find()
   ]);
+  const totalRevenue = records.reduce((sum, r2) => sum + (r2.price || 0), 0);
+  const totalExpenses = expenses.reduce((sum, e2) => sum + (e2.amount || 0), 0);
+  const netRatio = totalRevenue > 0 ? Math.max(0, (totalRevenue - totalExpenses) / totalRevenue) : 0;
   const partnerList = partners.map((partner) => {
     const shares = partner.productShares;
-    let earnedAllTime = 0;
+    let grossEarnedAllTime = 0;
     let settledAllTime = 0;
     let pendingAllTime = 0;
     for (const record of records) {
@@ -129291,9 +129300,10 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
       } else if (record.customerPaymentStatus === "Unpaid") {
         pendingAllTime += share;
       } else {
-        earnedAllTime += share;
+        grossEarnedAllTime += share;
       }
     }
+    const earnedAllTime = grossEarnedAllTime * netRatio;
     const paidAllTime = allPayments.filter((p) => String(p.partnerId) === String(partner._id)).reduce((sum, p) => sum + (p.amount || 0), 0);
     const balance = Math.max(0, earnedAllTime - paidAllTime);
     return {
