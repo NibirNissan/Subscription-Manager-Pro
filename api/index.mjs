@@ -138923,11 +138923,11 @@ router20.get("/inventory/suggest", requireAuth, async (req, res) => {
   if (q && q.length > 0) {
     filter.loginEmail = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
   }
-  const accounts = await Inv.find(filter).sort({ loginEmail: 1 }).limit(10).lean();
+  filter.isDead = { $ne: true };
+  const accounts = await Inv.find(filter).sort({ loginEmail: 1 }).limit(20).lean();
   const enriched = await enrichWithSlots(accounts, Sub);
   const available = enriched.filter((a) => a.status === "Available");
-  const full = enriched.filter((a) => a.status === "Full");
-  res.json([...available, ...full]);
+  res.json(available);
 });
 router20.post("/inventory", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;

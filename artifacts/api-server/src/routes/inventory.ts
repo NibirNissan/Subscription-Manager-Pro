@@ -133,12 +133,15 @@ router.get("/inventory/suggest", requireAuth, async (req, res): Promise<void> =>
     filter.loginEmail = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
   }
 
-  const accounts = await Inv.find(filter).sort({ loginEmail: 1 }).limit(10).lean();
+  // Exclude dead accounts from suggestions
+  filter.isDead = { $ne: true };
+
+  const accounts = await Inv.find(filter).sort({ loginEmail: 1 }).limit(20).lean();
   const enriched = await enrichWithSlots(accounts, Sub);
 
+  // Only return accounts that have at least one available slot — never show Full accounts
   const available = enriched.filter(a => a.status === "Available");
-  const full = enriched.filter(a => a.status === "Full");
-  res.json([...available, ...full]);
+  res.json(available);
 });
 
 router.post("/inventory", requireAuth, requireAdmin, async (req, res): Promise<void> => {

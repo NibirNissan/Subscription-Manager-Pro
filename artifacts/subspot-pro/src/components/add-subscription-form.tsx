@@ -53,7 +53,7 @@ interface InventorySuggestion {
   status: "Available" | "Full";
 }
 
-function GmailSuggestInput({
+export function GmailSuggestInput({
   value,
   onChange,
   product,

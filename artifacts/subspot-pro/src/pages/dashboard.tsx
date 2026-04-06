@@ -21,7 +21,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { AddSubscriptionForm } from "@/components/add-subscription-form";
+import { AddSubscriptionForm, GmailSuggestInput } from "@/components/add-subscription-form";
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { EditAccountForm } from "@/components/edit-account-form";
 import { useCategories } from "@/hooks/use-categories";
@@ -1147,8 +1147,17 @@ export default function Dashboard() {
                 <Input value={shiftSub.gmail} disabled className="bg-muted" />
               </div>
               <div className="space-y-2">
-                <Label>New Gmail Account</Label>
-                <Input placeholder="newaccount@gmail.com" value={shiftGmail} onChange={(e) => setShiftGmail(e.target.value)} />
+                <Label className="flex items-center gap-1.5">
+                  New Gmail Account
+                  <span className="text-indigo-400 text-xs font-normal">↓ available slots only</span>
+                </Label>
+                <GmailSuggestInput
+                  value={shiftGmail}
+                  onChange={setShiftGmail}
+                  product={shiftSub.product}
+                  onSelect={(email, _password) => setShiftGmail(email)}
+                  placeholder="Select or type a Gmail…"
+                />
               </div>
               <div className="space-y-2">
                 <Label>New Profile Name (optional)</Label>
