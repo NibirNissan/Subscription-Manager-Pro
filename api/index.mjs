@@ -129391,29 +129391,57 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
     FinanceRecord.find({ isDeleted: { $ne: true } }),
     Expense.find()
   ]);
-  const totalRevenue = records.reduce((sum, r2) => sum + (r2.price || 0), 0);
-  const totalExpenses = expenses.reduce((sum, e2) => sum + (e2.amount || 0), 0);
-  const netProfit = Math.max(0, totalRevenue - totalExpenses);
-  const netRatio = totalRevenue > 0 ? netProfit / totalRevenue : 0;
+  const getYM = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const now = /* @__PURE__ */ new Date();
+  const currentYM = getYM(now);
+  const revenueByMonth = {};
+  for (const r2 of records) {
+    const ym = getYM(new Date(r2.date));
+    revenueByMonth[ym] = (revenueByMonth[ym] || 0) + (r2.price || 0);
+  }
+  const expensesByMonth = {};
+  for (const e2 of expenses) {
+    const ym = getYM(new Date(e2.date));
+    expensesByMonth[ym] = (expensesByMonth[ym] || 0) + Number(e2.amount || 0);
+  }
+  const netRatioByMonth = {};
+  for (const ym of Object.keys(revenueByMonth)) {
+    const rev = revenueByMonth[ym];
+    const exp = expensesByMonth[ym] || 0;
+    const net = Math.max(0, rev - exp);
+    netRatioByMonth[ym] = rev > 0 ? net / rev : 0;
+  }
+  const currentMonthRevenue = revenueByMonth[currentYM] || 0;
+  const currentMonthExpenses = expensesByMonth[currentYM] || 0;
+  const currentMonthNetProfit = Math.max(0, currentMonthRevenue - currentMonthExpenses);
+  const allTimeRevenue = Object.values(revenueByMonth).reduce((s2, v) => s2 + v, 0);
+  const allTimeExpenses = Object.values(expensesByMonth).reduce((s2, v) => s2 + v, 0);
+  const allTimeNetProfit = Math.max(0, allTimeRevenue - allTimeExpenses);
   const partnerList = partners.map((partner) => {
     const shares = partner.productShares;
-    let grossEarnedAllTime = 0;
+    let earnedAllTime = 0;
+    let earnedThisMonth = 0;
     let settledAllTime = 0;
     let pendingAllTime = 0;
     for (const record of records) {
       const product = record.product || "Netflix";
       const pct = shares?.get(product) ?? 0;
       if (pct <= 0) continue;
-      const share = record.price * pct / 100;
+      const grossShare = record.price * pct / 100;
       if (record.partnerShareSettled) {
-        settledAllTime += share;
-      } else if (record.customerPaymentStatus === "Unpaid") {
-        pendingAllTime += share;
-      } else {
-        grossEarnedAllTime += share;
+        settledAllTime += grossShare;
+        continue;
       }
+      if (record.customerPaymentStatus === "Unpaid") {
+        pendingAllTime += grossShare;
+        continue;
+      }
+      const ym = getYM(new Date(record.date));
+      const ratio = netRatioByMonth[ym] ?? 0;
+      const netShare = grossShare * ratio;
+      earnedAllTime += netShare;
+      if (ym === currentYM) earnedThisMonth += netShare;
     }
-    const earnedAllTime = grossEarnedAllTime * netRatio;
     const paidAllTime = allPayments.filter((p) => String(p.partnerId) === String(partner._id)).reduce((sum, p) => sum + (p.amount || 0), 0);
     const balance = Math.max(0, earnedAllTime - paidAllTime);
     return {
@@ -129422,6 +129450,7 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
       contact: partner.contact,
       productShares: Object.fromEntries(shares || /* @__PURE__ */ new Map()),
       earnedAllTime: parseFloat(earnedAllTime.toFixed(2)),
+      earnedThisMonth: parseFloat(earnedThisMonth.toFixed(2)),
       settledAllTime: parseFloat(settledAllTime.toFixed(2)),
       pendingAllTime: parseFloat(pendingAllTime.toFixed(2)),
       paidAllTime: parseFloat(paidAllTime.toFixed(2)),
@@ -129429,8 +129458,27 @@ router5.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, asyn
     };
   });
   const totalDue = parseFloat(partnerList.reduce((s2, p) => s2 + p.balance, 0).toFixed(2));
+  const totalEarnedThisMonth = parseFloat(partnerList.reduce((s2, p) => s2 + p.earnedThisMonth, 0).toFixed(2));
   res.set("Cache-Control", "no-store");
-  res.json({ totalDue, partners: partnerList, netProfit: parseFloat(netProfit.toFixed(2)), totalRevenue: parseFloat(totalRevenue.toFixed(2)), totalExpenses: parseFloat(totalExpenses.toFixed(2)) });
+  res.json({
+    totalDue,
+    totalEarnedThisMonth,
+    partners: partnerList,
+    currentMonth: {
+      revenue: parseFloat(currentMonthRevenue.toFixed(2)),
+      expenses: parseFloat(currentMonthExpenses.toFixed(2)),
+      netProfit: parseFloat(currentMonthNetProfit.toFixed(2))
+    },
+    allTime: {
+      revenue: parseFloat(allTimeRevenue.toFixed(2)),
+      expenses: parseFloat(allTimeExpenses.toFixed(2)),
+      netProfit: parseFloat(allTimeNetProfit.toFixed(2))
+    },
+    // Legacy fields kept for backward compat
+    netProfit: parseFloat(allTimeNetProfit.toFixed(2)),
+    totalRevenue: parseFloat(allTimeRevenue.toFixed(2)),
+    totalExpenses: parseFloat(allTimeExpenses.toFixed(2))
+  });
 });
 router5.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res) => {
   const db = req.tenantDb;

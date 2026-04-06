@@ -52,7 +52,8 @@ type PartnerReport = {
 type PayoutPartner = {
   id: string; name: string; contact: string;
   productShares: Record<string, number>;
-  earnedAllTime: number; settledAllTime?: number; pendingAllTime?: number; paidAllTime: number; balance: number;
+  earnedAllTime: number; earnedThisMonth: number;
+  settledAllTime?: number; pendingAllTime?: number; paidAllTime: number; balance: number;
 };
 
 type PartnerPayment = {
@@ -315,7 +316,12 @@ export default function Finance() {
   const [integrityExpanded, setIntegrityExpanded]   = useState(false);
 
   const [isPayoutsOpen, setIsPayoutsOpen]           = useState(false);
-  const [payoutsSummary, setPayoutsSummary]         = useState<{ totalDue: number; partners: PayoutPartner[]; netProfit?: number; totalRevenue?: number; totalExpenses?: number } | null>(null);
+  const [payoutsSummary, setPayoutsSummary]         = useState<{
+    totalDue: number; totalEarnedThisMonth?: number;
+    partners: PayoutPartner[];
+    currentMonth?: { revenue: number; expenses: number; netProfit: number };
+    allTime?: { revenue: number; expenses: number; netProfit: number };
+  } | null>(null);
   const [payoutsLoading, setPayoutsLoading]         = useState(false);
 
   const [selectedPayPartner, setSelectedPayPartner] = useState<PayoutPartner | null>(null);
@@ -2166,25 +2172,30 @@ export default function Finance() {
             </div>
           ) : (
             <div className="space-y-4">
-              {/* Net Profit Formula Banner */}
-              {(payoutsSummary.totalRevenue !== undefined) && (
-                <div className="rounded-xl px-3 py-2.5 flex items-center gap-2 flex-wrap text-xs" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.2)" }}>
-                  <span className="text-emerald-400/70 font-medium uppercase tracking-wider">Net Profit Basis</span>
-                  <span className="text-emerald-300 font-bold tabular-nums">৳{(payoutsSummary.totalRevenue ?? 0).toFixed(2)}</span>
-                  <span className="text-muted-foreground">Revenue</span>
-                  <span className="text-muted-foreground">−</span>
-                  <span className="text-red-300 font-bold tabular-nums">৳{(payoutsSummary.totalExpenses ?? 0).toFixed(2)}</span>
-                  <span className="text-muted-foreground">Expenses</span>
-                  <span className="text-muted-foreground">=</span>
-                  <span className="text-emerald-300 font-black tabular-nums">৳{(payoutsSummary.netProfit ?? 0).toFixed(2)}</span>
-                  <span className="text-muted-foreground">Net Profit</span>
+              {/* This Month Net Profit Banner */}
+              {payoutsSummary.currentMonth && (
+                <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.2)" }}>
+                  <p className="text-[10px] font-semibold text-emerald-400/70 uppercase tracking-wider">This Month's Net Profit Basis</p>
+                  <div className="flex items-center gap-2 flex-wrap text-xs">
+                    <span className="text-emerald-300 font-bold tabular-nums">৳{payoutsSummary.currentMonth.revenue.toFixed(2)}</span>
+                    <span className="text-muted-foreground/60">Revenue</span>
+                    <span className="text-muted-foreground/40">−</span>
+                    <span className="text-red-300 font-bold tabular-nums">৳{payoutsSummary.currentMonth.expenses.toFixed(2)}</span>
+                    <span className="text-muted-foreground/60">Expenses</span>
+                    <span className="text-muted-foreground/40">=</span>
+                    <span className="text-emerald-300 font-black tabular-nums text-sm">৳{payoutsSummary.currentMonth.netProfit.toFixed(2)}</span>
+                    <span className="text-emerald-400/60 font-semibold">Net Profit</span>
+                  </div>
+                  {payoutsSummary.totalEarnedThisMonth !== undefined && (
+                    <p className="text-[10px] text-emerald-400/50">All partners earned ৳{payoutsSummary.totalEarnedThisMonth.toFixed(2)} from this month's net profit</p>
+                  )}
                 </div>
               )}
-              {/* Total Due Banner */}
+              {/* Total Balance Due Banner */}
               <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
-                <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners)</p>
+                <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners · All Time)</p>
                 <p className="text-3xl font-black text-indigo-300 mt-1">৳{payoutsSummary.totalDue.toFixed(2)}</p>
-                <p className="text-[10px] text-indigo-400/60 mt-1">Partner shares scaled to Net Profit — cannot exceed total Net Profit</p>
+                <p className="text-[10px] text-indigo-400/60 mt-1">Accumulated from per-month net profit — expenses matched to their own month</p>
               </div>
 
               {/* Per-partner rows */}
@@ -2211,11 +2222,18 @@ export default function Finance() {
                   {(() => {
                     const hasSettled = (partner.settledAllTime ?? 0) > 0;
                     const hasPending = (partner.pendingAllTime ?? 0) > 0;
-                    const extraCols = (hasSettled ? 1 : 0) + (hasPending ? 1 : 0);
+                    const hasThisMonth = (partner.earnedThisMonth ?? 0) > 0;
+                    const extraCols = (hasSettled ? 1 : 0) + (hasPending ? 1 : 0) + (hasThisMonth ? 1 : 0);
                     return (
                     <div className="grid gap-2 text-center" style={{ gridTemplateColumns: `repeat(${3 + extraCols}, minmax(0, 1fr))` }}>
+                      {hasThisMonth && (
+                        <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.25)" }}>
+                          <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">This Month</p>
+                          <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{(partner.earnedThisMonth ?? 0).toFixed(0)}</p>
+                        </div>
+                      )}
                       <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
-                        <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">Earned</p>
+                        <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">All Time</p>
                         <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
                       </div>
                       {hasSettled && (
