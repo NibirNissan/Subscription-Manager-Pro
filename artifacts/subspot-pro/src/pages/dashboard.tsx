@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -493,16 +493,31 @@ export default function Dashboard() {
 
   if (!user) return null;
 
-  const renderProfileRow = (sub: any, showProduct = false) => {
+  const deadKeySet = useMemo(() => {
+    const set = new Set<string>();
+    for (const acc of sharedAccounts) {
+      if (acc.isDead) set.add(`${(acc.product || "").trim().toLowerCase()}::${(acc.gmail || "").trim().toLowerCase()}`);
+    }
+    return set;
+  }, [sharedAccounts]);
+
+  const renderProfileRow = (sub: any, showProduct = false, isDead = false) => {
     const followStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
     const statusRowClass = STATUS_CONFIG[followStatus]?.rowClass || "";
+    if (!isDead && showProduct && sub.gmail && sub.product) {
+      isDead = deadKeySet.has(`${(sub.product || "").trim().toLowerCase()}::${(sub.gmail || "").trim().toLowerCase()}`);
+    }
+    const rowBg = isDead ? 'bg-red-950/20' : sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : '';
     return (
-      <div key={sub.id} className={`px-3 sm:px-5 py-2 transition-colors hover:bg-muted/10 ${sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : ''} ${statusRowClass}`}>
+      <div key={sub.id} className={`px-3 sm:px-5 py-2 transition-colors hover:bg-muted/10 ${rowBg} ${isDead ? '' : statusRowClass}`}>
         <div className="flex flex-col lg:flex-row justify-between gap-2">
           <div className="flex flex-wrap items-start gap-x-5 gap-y-1 flex-1 min-w-0">
             <div className="min-w-0 w-36 shrink-0">
               <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
-              <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+              <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>
+                {sub.customerName}
+                {isDead && <span className="text-red-400 text-[9px] font-normal ml-1" title="This customer's account is dead — needs to be shifted">⚠️ Shift needed</span>}
+              </p>
               <p className="text-[11px] text-muted-foreground truncate">{sub.whatsappNumber}</p>
               <div className="mt-0.5"><FollowUpBadge status={followStatus} /></div>
             </div>
@@ -527,7 +542,8 @@ export default function Dashboard() {
                     </Button>
                   )}
                 </div>
-                <p className="text-[11px] text-muted-foreground truncate" title={sub.gmail}>{sub.gmail}</p>
+                <p className={`text-[11px] truncate ${isDead ? "text-red-400 line-through" : "text-muted-foreground"}`} title={isDead ? `⚠️ Account Dead — ${sub.gmail}` : sub.gmail}>{sub.gmail}</p>
+                {isDead && <Badge className="bg-red-500/15 text-red-400 border-red-500/40 text-[9px] px-1 py-0 gap-0.5 mt-0.5"><Skull size={8} /> Dead</Badge>}
                 {sub.accountPassword && <p className="text-[11px] font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
               </div>
             )}
@@ -989,17 +1005,19 @@ export default function Dashboard() {
             <div className="grid grid-cols-1 gap-3 sm:gap-4">
               {filteredShared.slice(0, sharedPage * SHARED_PAGE_SIZE).map((account: any) => {
                 const isFull = account.usedSlots >= account.totalSlots;
-                const slotBorderClass = isFull ? "border-red-500/60" : "border-indigo-500/50";
+                const isDead = account.isDead;
+                const slotBorderClass = isDead ? "border-red-600/70 ring-1 ring-red-600/30" : isFull ? "border-red-500/60" : "border-indigo-500/50";
                 return (
                   <Card key={`${account.product}-${account.gmail}`} className={`overflow-hidden flex flex-col transition-all ${slotBorderClass}`}>
-                    <CardHeader className="border-b border-border py-2.5 px-3 sm:px-5 bg-muted/30">
+                    <CardHeader className={`border-b border-border py-2.5 px-3 sm:px-5 ${isDead ? "bg-red-950/30" : "bg-muted/30"}`}>
                       <div className="flex justify-between items-center gap-2">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2">
                             <Badge variant="secondary" className="text-[10px] px-1.5 py-0 shrink-0">{account.product}</Badge>
-                            <CardTitle className="text-xs font-bold text-foreground truncate" title={account.gmail}>
+                            <CardTitle className={`text-xs font-bold truncate ${isDead ? "text-red-400 line-through" : "text-foreground"}`} title={isDead ? `⚠️ Dead Account — ${account.gmail}` : account.gmail}>
                               {account.gmail}
                             </CardTitle>
+                            {isDead && <Badge className="bg-red-500/20 text-red-400 border-red-500/50 text-[9px] px-1.5 py-0 gap-1 shrink-0"><Skull size={9} /> Dead</Badge>}
                           </div>
                           {account.profiles?.[0]?.accountPassword && (
                             <p className="text-[11px] text-muted-foreground mt-0.5">
@@ -1033,7 +1051,7 @@ export default function Dashboard() {
                           className="divide-y divide-border overflow-y-auto scrollbar-dark"
                           style={{ maxHeight: account.profiles.length > 4 ? "260px" : undefined }}
                         >
-                          {account.profiles.map((sub: any) => renderProfileRow(sub))}
+                          {account.profiles.map((sub: any) => renderProfileRow(sub, false, isDead))}
                         </div>
                       )}
                     </CardContent>

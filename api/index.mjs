@@ -128364,16 +128364,21 @@ router4.get("/subscriptions", requireAuth, async (req, res) => {
       generalSubs.push(formatted);
     }
   }
+  const Inventory = getAccountInventoryModel(req.tenantDb);
+  const deadAccounts = await Inventory.find({ isDead: true }).lean();
+  const deadKeys = new Set(deadAccounts.map((a) => `${(a.product || "").trim().toLowerCase()}::${(a.loginEmail || "").trim().toLowerCase()}`));
   const sharedAccounts = [];
   for (const [product, gmailMap] of Object.entries(sharedGrouped)) {
     const maxSlots = getMaxSlots(categories, product);
     for (const [gmail, profiles] of Object.entries(gmailMap)) {
+      const key = `${product.trim().toLowerCase()}::${(gmail || "").trim().toLowerCase()}`;
       sharedAccounts.push({
         product,
         gmail,
         profiles,
         totalSlots: maxSlots,
-        usedSlots: profiles.length
+        usedSlots: profiles.length,
+        isDead: deadKeys.has(key)
       });
     }
   }
