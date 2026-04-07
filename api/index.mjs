@@ -122316,6 +122316,9 @@ var sellerSchema = new import_mongoose.default.Schema({
   paymentStatus: { type: String, enum: ["none", "pending", "denied"], default: "none" },
   paymentDenialReason: { type: String, default: "" },
   autoInvoiceEnabled: { type: Boolean, default: false },
+  primaryCurrency: { type: String, default: "BDT" },
+  secondaryCurrency: { type: String, default: "USD" },
+  exchangeRate: { type: Number, default: 120 },
   createdAt: { type: Date, default: Date.now }
 });
 var Seller = import_mongoose.default.models.Seller || import_mongoose.default.model("Seller", sellerSchema);
@@ -127975,7 +127978,10 @@ router3.get("/auth/me", async (req, res) => {
       planEndsAt: planEndsAt ? planEndsAt.toISOString() : null,
       paymentStatus: s2.paymentStatus || "none",
       paymentDenialReason: s2.paymentDenialReason || "",
-      autoInvoiceEnabled: s2.autoInvoiceEnabled || false
+      autoInvoiceEnabled: s2.autoInvoiceEnabled || false,
+      primaryCurrency: s2.primaryCurrency || "BDT",
+      secondaryCurrency: s2.secondaryCurrency || "USD",
+      exchangeRate: s2.exchangeRate || 120
     });
   } else {
     const employee = await Employee.findById(session.userId);
@@ -130349,7 +130355,7 @@ router11.patch("/sellers/branding", requireAuth, async (req, res) => {
     res.status(403).json({ error: "Only admin accounts can update branding" });
     return;
   }
-  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled, primaryCurrency, secondaryCurrency, exchangeRate } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -130374,6 +130380,35 @@ router11.patch("/sellers/branding", requireAuth, async (req, res) => {
   };
   if (email !== void 0) updateData.email = email.trim().toLowerCase();
   if (autoInvoiceEnabled !== void 0) updateData.autoInvoiceEnabled = Boolean(autoInvoiceEnabled);
+  if (primaryCurrency !== void 0 || secondaryCurrency !== void 0) {
+    const pc = primaryCurrency !== void 0 ? String(primaryCurrency).trim().toUpperCase() : void 0;
+    const sc = secondaryCurrency !== void 0 ? String(secondaryCurrency).trim().toUpperCase() : void 0;
+    if (pc !== void 0 && !/^[A-Z]{3}$/.test(pc)) {
+      res.status(400).json({ error: "Primary currency must be a 3-letter code (e.g. BDT, USD)" });
+      return;
+    }
+    if (sc !== void 0 && !/^[A-Z]{3}$/.test(sc)) {
+      res.status(400).json({ error: "Secondary currency must be a 3-letter code (e.g. USD, EUR)" });
+      return;
+    }
+    const existingSeller = await Seller.findById(currentUser.id).lean();
+    const effectivePc = pc || existingSeller?.primaryCurrency || "BDT";
+    const effectiveSc = sc || existingSeller?.secondaryCurrency || "USD";
+    if (effectivePc === effectiveSc) {
+      res.status(400).json({ error: "Primary and secondary currencies must be different" });
+      return;
+    }
+    if (pc) updateData.primaryCurrency = pc;
+    if (sc) updateData.secondaryCurrency = sc;
+  }
+  if (exchangeRate !== void 0) {
+    const rate = Number(exchangeRate);
+    if (isNaN(rate) || rate <= 0) {
+      res.status(400).json({ error: "Exchange rate must be a positive number" });
+      return;
+    }
+    updateData.exchangeRate = rate;
+  }
   if (publicBrandName !== void 0) {
     const trimmedBrandName = (publicBrandName || "").trim();
     const generatedSlug = trimmedBrandName.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -130935,7 +130970,10 @@ router12.get("/portal/:sellerUsername/info", async (req, res) => {
     phone: seller.phone || "",
     logoUrl: seller.logoUrl || "",
     publicBrandName: seller.publicBrandName || "",
-    brandSlug: seller.brandSlug || ""
+    brandSlug: seller.brandSlug || "",
+    primaryCurrency: seller.primaryCurrency || "BDT",
+    secondaryCurrency: seller.secondaryCurrency || "USD",
+    exchangeRate: seller.exchangeRate || 120
   });
 });
 var rateLimiter = /* @__PURE__ */ new Map();

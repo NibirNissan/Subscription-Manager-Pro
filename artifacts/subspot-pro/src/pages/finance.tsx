@@ -288,7 +288,7 @@ export default function Finance() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const { symbol, convert, formatPrice } = useCurrency();
+  const { symbol, convert, formatPrice, currency } = useCurrency();
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
   const [expenseDesc, setExpenseDesc] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
@@ -959,7 +959,7 @@ export default function Finance() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Finance</h1>
-            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in {symbol} {symbol === "৳" ? "BDT" : "USD"}.</p>
+            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in {symbol} {currency}.</p>
           </div>
           <div className="flex gap-2 w-full sm:w-auto flex-wrap">
             {activeTab === "overview" && (

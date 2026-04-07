@@ -15,7 +15,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled } = req.body;
+  const { businessName, logoUrl, phone, email, publicBrandName, autoInvoiceEnabled, primaryCurrency, secondaryCurrency, exchangeRate } = req.body;
   if (!businessName || businessName.trim() === "") {
     res.status(400).json({ error: "Business name is required" });
     return;
@@ -42,6 +42,35 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
   };
   if (email !== undefined) updateData.email = email.trim().toLowerCase();
   if (autoInvoiceEnabled !== undefined) updateData.autoInvoiceEnabled = Boolean(autoInvoiceEnabled);
+  if (primaryCurrency !== undefined || secondaryCurrency !== undefined) {
+    const pc = primaryCurrency !== undefined ? String(primaryCurrency).trim().toUpperCase() : undefined;
+    const sc = secondaryCurrency !== undefined ? String(secondaryCurrency).trim().toUpperCase() : undefined;
+    if (pc !== undefined && !/^[A-Z]{3}$/.test(pc)) {
+      res.status(400).json({ error: "Primary currency must be a 3-letter code (e.g. BDT, USD)" });
+      return;
+    }
+    if (sc !== undefined && !/^[A-Z]{3}$/.test(sc)) {
+      res.status(400).json({ error: "Secondary currency must be a 3-letter code (e.g. USD, EUR)" });
+      return;
+    }
+    const existingSeller = await Seller.findById(currentUser.id).lean() as any;
+    const effectivePc = pc || existingSeller?.primaryCurrency || "BDT";
+    const effectiveSc = sc || existingSeller?.secondaryCurrency || "USD";
+    if (effectivePc === effectiveSc) {
+      res.status(400).json({ error: "Primary and secondary currencies must be different" });
+      return;
+    }
+    if (pc) updateData.primaryCurrency = pc;
+    if (sc) updateData.secondaryCurrency = sc;
+  }
+  if (exchangeRate !== undefined) {
+    const rate = Number(exchangeRate);
+    if (isNaN(rate) || rate <= 0) {
+      res.status(400).json({ error: "Exchange rate must be a positive number" });
+      return;
+    }
+    updateData.exchangeRate = rate;
+  }
 
   if (publicBrandName !== undefined) {
     const trimmedBrandName = (publicBrandName || "").trim();

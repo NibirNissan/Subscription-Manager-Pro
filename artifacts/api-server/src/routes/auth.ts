@@ -279,6 +279,9 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       paymentStatus: s.paymentStatus || "none",
       paymentDenialReason: s.paymentDenialReason || "",
       autoInvoiceEnabled: s.autoInvoiceEnabled || false,
+      primaryCurrency: s.primaryCurrency || "BDT",
+      secondaryCurrency: s.secondaryCurrency || "USD",
+      exchangeRate: s.exchangeRate || 120,
     });
   } else {
     const employee = await Employee.findById(session.userId);

@@ -9,8 +9,9 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Palette, Building2, Phone, Image, Save, CheckCircle2,
   Globe, RefreshCw, Mail, ShieldCheck, Lock, Eye, EyeOff,
-  Tag, Link, Copy, Upload, X, Bell, ShieldOff,
+  Tag, Link, Copy, Upload, X, Bell, ShieldOff, ArrowLeftRight, DollarSign,
 } from "lucide-react";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
@@ -62,6 +63,13 @@ export default function BrandingSettings() {
   const [savedPwd, setSavedPwd] = useState(false);
   const [pwdError, setPwdError] = useState("");
 
+  const { config: currencyConfig, setConfig: setCurrencyConfig } = useCurrency();
+  const [primaryCurrency, setPrimaryCurrency] = useState(currencyConfig.primary);
+  const [secondaryCurrency, setSecondaryCurrency] = useState(currencyConfig.secondary);
+  const [exchangeRate, setExchangeRate] = useState(String(currencyConfig.exchangeRate));
+  const [savingCurrency, setSavingCurrency] = useState(false);
+  const [savedCurrency, setSavedCurrency] = useState(false);
+
   useEffect(() => {
     if (user) {
       setBusinessName((user as any).businessName || "");
@@ -70,6 +78,9 @@ export default function BrandingSettings() {
       setPhone((user as any).phone || "");
       setEmail((user as any).email || "");
       setAutoInvoiceEnabled((user as any).autoInvoiceEnabled || false);
+      setPrimaryCurrency((user as any).primaryCurrency || "BDT");
+      setSecondaryCurrency((user as any).secondaryCurrency || "USD");
+      setExchangeRate(String((user as any).exchangeRate || 120));
     }
   }, [user]);
 
@@ -108,6 +119,54 @@ export default function BrandingSettings() {
       toast({ title: "Network error. Please try again.", variant: "destructive" });
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleCurrencySave() {
+    const rate = Number(exchangeRate);
+    if (!primaryCurrency.trim() || !secondaryCurrency.trim()) {
+      toast({ title: "Both currency codes are required", variant: "destructive" });
+      return;
+    }
+    if (primaryCurrency.trim().toUpperCase() === secondaryCurrency.trim().toUpperCase()) {
+      toast({ title: "Primary and secondary currencies must be different", variant: "destructive" });
+      return;
+    }
+    if (isNaN(rate) || rate <= 0) {
+      toast({ title: "Exchange rate must be a positive number", variant: "destructive" });
+      return;
+    }
+    setSavingCurrency(true);
+    setSavedCurrency(false);
+    try {
+      const res = await fetch(`${getApiBase()}/api/sellers/branding`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({
+          businessName: businessName.trim(),
+          primaryCurrency: primaryCurrency.trim().toUpperCase(),
+          secondaryCurrency: secondaryCurrency.trim().toUpperCase(),
+          exchangeRate: rate,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        toast({ title: data.error || "Failed to save", variant: "destructive" });
+        return;
+      }
+      setCurrencyConfig({
+        primary: primaryCurrency.trim().toUpperCase(),
+        secondary: secondaryCurrency.trim().toUpperCase(),
+        exchangeRate: rate,
+      });
+      await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
+      setSavedCurrency(true);
+      setTimeout(() => setSavedCurrency(false), 3000);
+      toast({ title: "Currency settings updated" });
+    } catch {
+      toast({ title: "Network error. Please try again.", variant: "destructive" });
+    } finally {
+      setSavingCurrency(false);
     }
   }
 
@@ -481,6 +540,95 @@ export default function BrandingSettings() {
                 </p>
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        {/* Currency Settings */}
+        <Card className="border-slate-800">
+          <CardHeader>
+            <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+              <DollarSign size={16} className="text-amber-400" /> Currency Settings
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/8 border border-amber-500/20">
+              <ArrowLeftRight size={14} className="text-amber-400 mt-0.5 shrink-0" />
+              <p className="text-amber-300 text-xs leading-relaxed">
+                Configure the currencies your dashboard and customer portal use. Users can toggle between these two currencies using the sidebar switch. The exchange rate determines how amounts convert.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-slate-300 text-sm font-medium">Primary Currency</Label>
+                <Input
+                  value={primaryCurrency}
+                  onChange={(e) => setPrimaryCurrency(e.target.value.toUpperCase().slice(0, 3))}
+                  placeholder="BDT"
+                  maxLength={3}
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 font-mono uppercase"
+                />
+                <p className="text-slate-600 text-[11px]">Your base currency (e.g. BDT, USD, EUR)</p>
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300 text-sm font-medium">Secondary Currency</Label>
+                <Input
+                  value={secondaryCurrency}
+                  onChange={(e) => setSecondaryCurrency(e.target.value.toUpperCase().slice(0, 3))}
+                  placeholder="USD"
+                  maxLength={3}
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 font-mono uppercase"
+                />
+                <p className="text-slate-600 text-[11px]">The alternate currency (e.g. USD, EUR, GBP)</p>
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium">Exchange Rate</Label>
+              <div className="flex items-center gap-2">
+                <span className="text-slate-400 text-sm font-mono shrink-0">1 {secondaryCurrency || "USD"} =</span>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="0.001"
+                  value={exchangeRate}
+                  onChange={(e) => setExchangeRate(e.target.value)}
+                  placeholder="120"
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 font-mono w-32"
+                />
+                <span className="text-slate-400 text-sm font-mono shrink-0">{primaryCurrency || "BDT"}</span>
+              </div>
+              <p className="text-slate-600 text-[11px]">How many units of your primary currency equal 1 unit of the secondary currency</p>
+            </div>
+
+            {Number(exchangeRate) > 0 && primaryCurrency && secondaryCurrency && (
+              <div className="p-3 rounded-lg bg-slate-800/40 border border-slate-700/50">
+                <p className="text-slate-400 text-xs">
+                  Preview: <span className="text-white font-semibold">1,000 {primaryCurrency}</span> = <span className="text-indigo-300 font-semibold">{(1000 / Number(exchangeRate)).toFixed(2)} {secondaryCurrency}</span>
+                </p>
+              </div>
+            )}
+
+            <div className="pt-2 flex items-center gap-3">
+              <Button
+                onClick={handleCurrencySave}
+                disabled={savingCurrency || !primaryCurrency.trim() || !secondaryCurrency.trim() || !exchangeRate}
+                className="bg-amber-600 hover:bg-amber-500 text-white font-semibold gap-2"
+              >
+                {savingCurrency ? (
+                  <><RefreshCw size={14} className="animate-spin" /> Saving...</>
+                ) : savedCurrency ? (
+                  <><CheckCircle2 size={14} className="text-emerald-300" /> Saved!</>
+                ) : (
+                  <><Save size={14} /> Save Currency Settings</>
+                )}
+              </Button>
+              {savedCurrency && (
+                <span className="text-emerald-400 text-sm flex items-center gap-1">
+                  <CheckCircle2 size={14} /> Currency settings applied
+                </span>
+              )}
+            </div>
           </CardContent>
         </Card>
 

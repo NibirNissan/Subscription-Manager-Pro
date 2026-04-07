@@ -61,6 +61,9 @@ interface SellerInfo {
   logoUrl?: string;
   publicBrandName?: string;
   brandSlug?: string;
+  primaryCurrency?: string;
+  secondaryCurrency?: string;
+  exchangeRate?: number;
 }
 
 interface PriceItem {
@@ -142,7 +145,7 @@ function normalizePhone(phone: string): string {
 }
 
 export default function DynamicPortal() {
-  const { symbol, formatPrice } = useCurrency();
+  const { symbol, formatPrice, setConfig } = useCurrency();
   const params = useParams<{ brandSlug?: string }>();
   // Fall back to "subspot" so the portal works at /portal (no slug in URL)
   const brandSlug = params.brandSlug || import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
@@ -233,8 +236,17 @@ export default function DynamicPortal() {
         fetch(`${getApiBase()}/api/portal/${brandSlug}/kb`),
       ]);
       try {
-        if (infoResult.status === "fulfilled" && infoResult.value.ok)
-          setSellerInfo(await infoResult.value.json());
+        if (infoResult.status === "fulfilled" && infoResult.value.ok) {
+          const info = await infoResult.value.json();
+          setSellerInfo(info);
+          if (info.primaryCurrency && info.secondaryCurrency && info.exchangeRate) {
+            setConfig({
+              primary: info.primaryCurrency,
+              secondary: info.secondaryCurrency,
+              exchangeRate: info.exchangeRate,
+            });
+          }
+        }
       } catch {}
       try {
         if (priceResult.status === "fulfilled" && priceResult.value.ok) {

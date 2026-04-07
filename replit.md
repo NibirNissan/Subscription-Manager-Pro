@@ -2,7 +2,7 @@
 
 ## Overview
 
-A full-stack **multi-tenant SaaS** subscription business management platform. Sellers register their own business, get an isolated MongoDB database per tenant, and manage subscriptions for their customers. Each seller gets a public `/portal/:sellerUsername` customer portal. Super admin has a SaaS Network view of all tenants. All currency in ৳ BDT.
+A full-stack **multi-tenant SaaS** subscription business management platform. Sellers register their own business, get an isolated MongoDB database per tenant, and manage subscriptions for their customers. Each seller gets a public `/portal/:sellerUsername` customer portal. Super admin has a SaaS Network view of all tenants. Multi-currency support with admin-configurable primary/secondary currencies and exchange rate (default: BDT/USD at 120). Users can toggle currencies via sidebar switch; manual toggles override IP-based detection.
 
 ## Stack
 

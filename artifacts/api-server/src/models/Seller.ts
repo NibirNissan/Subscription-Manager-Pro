@@ -34,6 +34,9 @@ const sellerSchema = new mongoose.Schema({
   paymentStatus: { type: String, enum: ["none", "pending", "denied"], default: "none" },
   paymentDenialReason: { type: String, default: "" },
   autoInvoiceEnabled: { type: Boolean, default: false },
+  primaryCurrency: { type: String, default: "BDT" },
+  secondaryCurrency: { type: String, default: "USD" },
+  exchangeRate: { type: Number, default: 120 },
   createdAt: { type: Date, default: Date.now },
 });
 

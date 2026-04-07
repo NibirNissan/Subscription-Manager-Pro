@@ -156,6 +156,9 @@ router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
     logoUrl: (seller as any).logoUrl || "",
     publicBrandName: (seller as any).publicBrandName || "",
     brandSlug: (seller as any).brandSlug || "",
+    primaryCurrency: (seller as any).primaryCurrency || "BDT",
+    secondaryCurrency: (seller as any).secondaryCurrency || "USD",
+    exchangeRate: (seller as any).exchangeRate || 120,
   });
 });
 
