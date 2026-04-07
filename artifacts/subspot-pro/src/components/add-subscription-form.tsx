@@ -366,7 +366,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               <FormItem>
                 <FormLabel>WhatsApp Number</FormLabel>
                 <FormControl>
-                  <Input placeholder="+8801XXXXXXXXX" {...field} />
+                  <Input placeholder="+8801XXXXXXXXX or international number" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>

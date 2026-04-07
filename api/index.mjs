@@ -128202,6 +128202,26 @@ var router4 = (0, import_express4.Router)();
 function isValidId(id) {
   return import_mongoose7.default.Types.ObjectId.isValid(id);
 }
+function normalizePhoneNumber(raw) {
+  let phone = raw.trim();
+  if (!phone) return phone;
+  if (phone.startsWith("+")) return phone;
+  const digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("880") && digits.length >= 13) {
+    const inner = digits.slice(3);
+    if (!inner.startsWith("1")) {
+      return "+" + inner;
+    }
+    return "+" + digits;
+  }
+  if (digits.startsWith("01") && digits.length === 11) {
+    return "+880" + digits.slice(1);
+  }
+  if (digits.startsWith("880") && digits.length >= 10) {
+    return "+" + digits;
+  }
+  return phone;
+}
 var DEFAULT_FIELDS_BY_TYPE = {
   shared: ["phone", "email", "password", "profileName", "deviceName", "expiryDate"],
   individual: ["phone", "email", "password", "deviceName", "expiryDate"],
@@ -128421,7 +128441,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     accountPassword: accountPassword || "",
     pin: pin || "",
     customerName,
-    whatsappNumber: whatsappNumber || "",
+    whatsappNumber: normalizePhoneNumber(whatsappNumber || ""),
     customerEmail: cleanEmail,
     startDate: start,
     expiryDate: expiry,
@@ -128440,7 +128460,7 @@ router4.post("/subscriptions", requireAuth, async (req, res) => {
     customerEmail: cleanEmail
   });
   if (whatsappNumber) {
-    await upsertCustomer(db, whatsappNumber, customerName, productName, cleanEmail || void 0);
+    await upsertCustomer(db, normalizePhoneNumber(whatsappNumber), customerName, productName, cleanEmail || void 0);
   }
   if (cleanEmail) {
     try {
@@ -128514,7 +128534,7 @@ router4.put("/subscriptions/:id", requireAuth, async (req, res) => {
   if (deviceName !== void 0) updateData.deviceName = deviceName;
   if (deviceType !== void 0) updateData.deviceType = deviceType;
   if (customerName !== void 0) updateData.customerName = customerName;
-  if (whatsappNumber !== void 0) updateData.whatsappNumber = whatsappNumber;
+  if (whatsappNumber !== void 0) updateData.whatsappNumber = normalizePhoneNumber(whatsappNumber);
   if (customerEmail !== void 0) updateData.customerEmail = customerEmail.trim().toLowerCase();
   if (price !== void 0) updateData.price = price;
   if (gmail !== void 0) updateData.gmail = gmail;
@@ -128848,7 +128868,7 @@ router4.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req
         deviceName,
         accountPassword,
         customerName,
-        whatsappNumber,
+        whatsappNumber: normalizePhoneNumber(whatsappNumber),
         startDate,
         expiryDate,
         durationMonths,
@@ -128863,7 +128883,7 @@ router4.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req
         type: "new",
         date: startDate
       });
-      await upsertCustomer(db, whatsappNumber, customerName, product);
+      await upsertCustomer(db, normalizePhoneNumber(whatsappNumber), customerName, product);
       succeeded.push(i2 + 1);
     } catch (err) {
       failed.push({ row: i2 + 1, reason: err?.message || "Unknown error" });
@@ -128937,6 +128957,36 @@ router4.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, 
   res.json({
     updated: result.modifiedCount,
     message: `Backfill complete \u2014 ${result.modifiedCount} subscription(s) updated to deviceType="TV".`
+  });
+});
+router4.post("/subscriptions/fix-phone-numbers", requireAuth, requireAdmin, async (req, res) => {
+  const db = req.tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
+  let subFixed = 0;
+  let custFixed = 0;
+  const subs = await Sub.find({ isDeleted: { $ne: true } });
+  for (const sub of subs) {
+    const raw = sub.whatsappNumber || "";
+    const normalized = normalizePhoneNumber(raw);
+    if (normalized !== raw) {
+      await Sub.updateOne({ _id: sub._id }, { $set: { whatsappNumber: normalized } });
+      subFixed++;
+    }
+  }
+  const custs = await Cust.find({});
+  for (const c of custs) {
+    const raw = c.whatsappNumber || "";
+    const normalized = normalizePhoneNumber(raw);
+    if (normalized !== raw) {
+      await Cust.updateOne({ _id: c._id }, { $set: { whatsappNumber: normalized } });
+      custFixed++;
+    }
+  }
+  res.json({
+    subscriptionsFixed: subFixed,
+    customersFixed: custFixed,
+    message: `Fixed ${subFixed} subscription(s) and ${custFixed} customer(s) phone numbers.`
   });
 });
 var subscriptions_default = router4;

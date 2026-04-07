@@ -12,6 +12,33 @@ function isValidId(id: string): boolean {
   return mongoose.Types.ObjectId.isValid(id);
 }
 
+function normalizePhoneNumber(raw: string): string {
+  let phone = raw.trim();
+  if (!phone) return phone;
+
+  if (phone.startsWith("+")) return phone;
+
+  const digits = phone.replace(/\D/g, "");
+
+  if (digits.startsWith("880") && digits.length >= 13) {
+    const inner = digits.slice(3);
+    if (!inner.startsWith("1")) {
+      return "+" + inner;
+    }
+    return "+" + digits;
+  }
+
+  if (digits.startsWith("01") && digits.length === 11) {
+    return "+880" + digits.slice(1);
+  }
+
+  if (digits.startsWith("880") && digits.length >= 10) {
+    return "+" + digits;
+  }
+
+  return phone;
+}
+
 interface SellerCategory {
   name: string;
   type: string;
@@ -274,7 +301,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
     accountPassword: accountPassword || "",
     pin: pin || "",
     customerName,
-    whatsappNumber: whatsappNumber || "",
+    whatsappNumber: normalizePhoneNumber(whatsappNumber || ""),
     customerEmail: cleanEmail,
     startDate: start,
     expiryDate: expiry,
@@ -295,7 +322,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   });
 
   if (whatsappNumber) {
-    await upsertCustomer(db, whatsappNumber, customerName, productName, cleanEmail || undefined);
+    await upsertCustomer(db, normalizePhoneNumber(whatsappNumber), customerName, productName, cleanEmail || undefined);
   }
 
   if (cleanEmail) {
@@ -371,7 +398,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   if (deviceName !== undefined) updateData.deviceName = deviceName;
   if (deviceType !== undefined) updateData.deviceType = deviceType;
   if (customerName !== undefined) updateData.customerName = customerName;
-  if (whatsappNumber !== undefined) updateData.whatsappNumber = whatsappNumber;
+  if (whatsappNumber !== undefined) updateData.whatsappNumber = normalizePhoneNumber(whatsappNumber);
   if (customerEmail !== undefined) updateData.customerEmail = customerEmail.trim().toLowerCase();
   if (price !== undefined) updateData.price = price;
   if (gmail !== undefined) updateData.gmail = gmail;
@@ -725,7 +752,7 @@ router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req,
         deviceName,
         accountPassword,
         customerName,
-        whatsappNumber,
+        whatsappNumber: normalizePhoneNumber(whatsappNumber),
         startDate,
         expiryDate,
         durationMonths,
@@ -742,7 +769,7 @@ router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req,
         date: startDate,
       });
 
-      await upsertCustomer(db, whatsappNumber, customerName, product);
+      await upsertCustomer(db, normalizePhoneNumber(whatsappNumber), customerName, product);
 
       succeeded.push(i + 1);
     } catch (err: any) {
@@ -831,6 +858,41 @@ router.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, a
   res.json({
     updated: result.modifiedCount,
     message: `Backfill complete — ${result.modifiedCount} subscription(s) updated to deviceType="TV".`,
+  });
+});
+
+router.post("/subscriptions/fix-phone-numbers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const Sub = getSubscriptionModel(db);
+  const Cust = getCustomerModel(db);
+
+  let subFixed = 0;
+  let custFixed = 0;
+
+  const subs = await Sub.find({ isDeleted: { $ne: true } });
+  for (const sub of subs) {
+    const raw = (sub as any).whatsappNumber || "";
+    const normalized = normalizePhoneNumber(raw);
+    if (normalized !== raw) {
+      await Sub.updateOne({ _id: sub._id }, { $set: { whatsappNumber: normalized } });
+      subFixed++;
+    }
+  }
+
+  const custs = await Cust.find({});
+  for (const c of custs) {
+    const raw = (c as any).whatsappNumber || "";
+    const normalized = normalizePhoneNumber(raw);
+    if (normalized !== raw) {
+      await Cust.updateOne({ _id: c._id }, { $set: { whatsappNumber: normalized } });
+      custFixed++;
+    }
+  }
+
+  res.json({
+    subscriptionsFixed: subFixed,
+    customersFixed: custFixed,
+    message: `Fixed ${subFixed} subscription(s) and ${custFixed} customer(s) phone numbers.`,
   });
 });
 

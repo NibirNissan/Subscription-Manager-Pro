@@ -124,9 +124,15 @@ function getDaysLeftBadge(days: number) {
 }
 
 function normalizePhone(phone: string): string {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("0")) return "880" + digits.slice(1);
-  if (!digits.startsWith("880")) return "880" + digits;
+  const clean = phone.replace(/\s+/g, "");
+  if (clean.startsWith("+")) return clean.slice(1);
+  const digits = clean.replace(/\D/g, "");
+  if (digits.startsWith("01") && digits.length === 11) return "880" + digits.slice(1);
+  if (digits.startsWith("880") && digits.length >= 13) {
+    const inner = digits.slice(3);
+    if (!inner.startsWith("1")) return inner;
+  }
+  if (digits.startsWith("880")) return digits;
   return digits;
 }
 

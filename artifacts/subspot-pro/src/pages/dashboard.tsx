@@ -253,9 +253,16 @@ export default function Dashboard() {
   };
 
   const formatWaNumber = (phone: string): string => {
-    let clean = phone.replace(/\s+/g, "").replace(/^\+/, "");
-    if (clean.startsWith("0")) clean = "880" + clean.slice(1);
-    return clean;
+    let clean = phone.replace(/\s+/g, "");
+    if (clean.startsWith("+")) return clean.slice(1);
+    const digits = clean.replace(/\D/g, "");
+    if (digits.startsWith("01") && digits.length === 11) return "880" + digits.slice(1);
+    if (digits.startsWith("880") && digits.length >= 13) {
+      const inner = digits.slice(3);
+      if (!inner.startsWith("1")) return inner;
+    }
+    if (digits.startsWith("880")) return digits;
+    return digits;
   };
 
   const openWhatsApp = (phone: string, message: string) => {
