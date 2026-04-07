@@ -214,18 +214,27 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   }
 
   const Inventory = getAccountInventoryModel((req as any).tenantDb);
-  const deadAccounts = await Inventory.find({ isDead: true }).lean();
-  const deadKeys = new Set(deadAccounts.map((a: any) => `${(a.product || "").trim().toLowerCase()}::${(a.loginEmail || "").trim().toLowerCase()}`));
+  const allInventory = await Inventory.find({}).lean();
+  const deadKeys = new Set<string>();
+  const inventoryPasswordMap = new Map<string, string>();
+  for (const acc of allInventory) {
+    const key = `${((acc as any).product || "").trim().toLowerCase()}::${((acc as any).loginEmail || "").trim().toLowerCase()}`;
+    if ((acc as any).isDead) deadKeys.add(key);
+    if ((acc as any).password !== undefined) inventoryPasswordMap.set(key, (acc as any).password || "");
+  }
 
   const sharedAccounts: any[] = [];
   for (const [product, gmailMap] of Object.entries(sharedGrouped)) {
     const maxSlots = getMaxSlots(categories, product);
     for (const [gmail, profiles] of Object.entries(gmailMap)) {
       const key = `${product.trim().toLowerCase()}::${(gmail || "").trim().toLowerCase()}`;
+      const enrichedProfiles = inventoryPasswordMap.has(key)
+        ? profiles.map((p: any) => ({ ...p, accountPassword: inventoryPasswordMap.get(key) }))
+        : profiles;
       sharedAccounts.push({
         product,
         gmail,
-        profiles,
+        profiles: enrichedProfiles,
         totalSlots: maxSlots,
         usedSlots: profiles.length,
         isDead: deadKeys.has(key),

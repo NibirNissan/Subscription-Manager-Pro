@@ -128365,17 +128365,24 @@ router4.get("/subscriptions", requireAuth, async (req, res) => {
     }
   }
   const Inventory = getAccountInventoryModel(req.tenantDb);
-  const deadAccounts = await Inventory.find({ isDead: true }).lean();
-  const deadKeys = new Set(deadAccounts.map((a) => `${(a.product || "").trim().toLowerCase()}::${(a.loginEmail || "").trim().toLowerCase()}`));
+  const allInventory = await Inventory.find({}).lean();
+  const deadKeys = /* @__PURE__ */ new Set();
+  const inventoryPasswordMap = /* @__PURE__ */ new Map();
+  for (const acc of allInventory) {
+    const key = `${(acc.product || "").trim().toLowerCase()}::${(acc.loginEmail || "").trim().toLowerCase()}`;
+    if (acc.isDead) deadKeys.add(key);
+    if (acc.password !== void 0) inventoryPasswordMap.set(key, acc.password || "");
+  }
   const sharedAccounts = [];
   for (const [product, gmailMap] of Object.entries(sharedGrouped)) {
     const maxSlots = getMaxSlots(categories, product);
     for (const [gmail, profiles] of Object.entries(gmailMap)) {
       const key = `${product.trim().toLowerCase()}::${(gmail || "").trim().toLowerCase()}`;
+      const enrichedProfiles = inventoryPasswordMap.has(key) ? profiles.map((p) => ({ ...p, accountPassword: inventoryPasswordMap.get(key) })) : profiles;
       sharedAccounts.push({
         product,
         gmail,
-        profiles,
+        profiles: enrichedProfiles,
         totalSlots: maxSlots,
         usedSlots: profiles.length,
         isDead: deadKeys.has(key)
@@ -139206,6 +139213,11 @@ router20.put("/inventory/:id", requireAuth, requireAdmin, async (req, res) => {
     return;
   }
   const { product, loginEmail, password, totalSlots, notes, isDead } = req.body;
+  const oldAcc = await Inv.findById(id).lean();
+  if (!oldAcc) {
+    res.status(404).json({ error: "Account not found" });
+    return;
+  }
   const update = { updatedAt: /* @__PURE__ */ new Date() };
   if (product !== void 0) update.product = product.trim();
   if (loginEmail !== void 0) update.loginEmail = loginEmail.trim().toLowerCase();
@@ -139217,6 +139229,16 @@ router20.put("/inventory/:id", requireAuth, requireAdmin, async (req, res) => {
   if (!acc) {
     res.status(404).json({ error: "Account not found" });
     return;
+  }
+  if (update.password !== void 0) {
+    const syncEmail = oldAcc.loginEmail || "";
+    const syncProduct = oldAcc.product || "";
+    if (syncEmail) {
+      await Sub.updateMany(
+        { gmail: { $regex: new RegExp(`^${syncEmail.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }, product: { $regex: new RegExp(`^${syncProduct.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }, isDeleted: { $ne: true }, isCancelled: { $ne: true } },
+        { $set: { accountPassword: update.password } }
+      );
+    }
   }
   const enriched = await enrichWithSlots([acc], Sub);
   res.json(enriched[0]);

@@ -182,6 +182,10 @@ router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promis
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
   const { product, loginEmail, password, totalSlots, notes, isDead } = req.body;
+
+  const oldAcc = await Inv.findById(id).lean();
+  if (!oldAcc) { res.status(404).json({ error: "Account not found" }); return; }
+
   const update: any = { updatedAt: new Date() };
   if (product !== undefined) update.product = product.trim();
   if (loginEmail !== undefined) update.loginEmail = loginEmail.trim().toLowerCase();
@@ -192,6 +196,17 @@ router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promis
 
   const acc = await Inv.findByIdAndUpdate(id, { $set: update }, { new: true }).lean();
   if (!acc) { res.status(404).json({ error: "Account not found" }); return; }
+
+  if (update.password !== undefined) {
+    const syncEmail = (oldAcc as any).loginEmail || "";
+    const syncProduct = (oldAcc as any).product || "";
+    if (syncEmail) {
+      await Sub.updateMany(
+        { gmail: { $regex: new RegExp(`^${syncEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }, product: { $regex: new RegExp(`^${syncProduct.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') }, isDeleted: { $ne: true }, isCancelled: { $ne: true } },
+        { $set: { accountPassword: update.password } }
+      );
+    }
+  }
 
   const enriched = await enrichWithSlots([acc], Sub);
   res.json(enriched[0]);
