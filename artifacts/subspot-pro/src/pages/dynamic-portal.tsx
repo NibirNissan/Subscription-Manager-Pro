@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useCurrency } from "@/contexts/currency-context";
+import { CurrencyToggle } from "@/components/currency-toggle";
 import { useParams } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -140,6 +142,7 @@ function normalizePhone(phone: string): string {
 }
 
 export default function DynamicPortal() {
+  const { symbol, formatPrice } = useCurrency();
   const params = useParams<{ brandSlug?: string }>();
   // Fall back to "subspot" so the portal works at /portal (no slug in URL)
   const brandSlug = params.brandSlug || import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
@@ -355,7 +358,7 @@ export default function DynamicPortal() {
   }
 
   function buildOrderUrl(productName: string, price: number): string {
-    const msg = `Hello ${businessName}, I want to order ${productName} for ৳${price}.`;
+    const msg = `Hello ${businessName}, I want to order ${productName} for ${formatPrice(price)}.`;
     return waNumber ? `https://wa.me/${waNumber}?text=${encodeURIComponent(msg)}` : "#";
   }
 
@@ -407,6 +410,7 @@ export default function DynamicPortal() {
             <span className="font-bold text-white tracking-tight truncate max-w-[140px] sm:max-w-xs text-sm">{businessName}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
+            <CurrencyToggle compact />
             <span className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-semibold">
               <ShieldCheck size={11} />
               Customer Portal
@@ -838,7 +842,7 @@ export default function DynamicPortal() {
                         <h3 className="font-semibold text-slate-200 text-sm truncate">{item.productName}</h3>
                       </div>
                       <span className="text-lg font-bold text-white font-mono shrink-0">
-                        ৳<span className="text-slate-300">{item.price}</span>
+                        <span className="text-slate-300">{formatPrice(item.price)}</span>
                       </span>
                     </div>
                     {item.details && (
@@ -933,8 +937,7 @@ export default function DynamicPortal() {
                         <div className="text-right shrink-0">
                           <p className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
                           <p className="text-xl font-bold font-mono leading-none">
-                            <span className="text-indigo-400">৳</span>
-                            <span className="text-white">{product.price}</span>
+                            <span className="text-white">{formatPrice(product.price)}</span>
                           </p>
                         </div>
                       </div>

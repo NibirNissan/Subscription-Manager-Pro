@@ -1,4 +1,5 @@
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -95,8 +96,8 @@ const FR_STATUS_CFG = {
 const PLAN_OPTIONS: Array<{
   id: PlanId;
   label: string;
-  sublabel: string;
-  price: string;
+  sublabel?: string;
+  priceBdt: number;
   days: number | null;
   color: string;
   border: string;
@@ -107,7 +108,7 @@ const PLAN_OPTIONS: Array<{
     id: "trial",
     label: "Free Trial",
     sublabel: "30 Days",
-    price: "৳0",
+    priceBdt: 0,
     days: 30,
     color: "text-emerald-300",
     border: "border-slate-700",
@@ -117,8 +118,7 @@ const PLAN_OPTIONS: Array<{
   {
     id: "starter",
     label: "Monthly",
-    sublabel: "৳1,200",
-    price: "৳1,200",
+    priceBdt: 1200,
     days: 30,
     color: "text-blue-300",
     border: "border-slate-700",
@@ -128,8 +128,7 @@ const PLAN_OPTIONS: Array<{
   {
     id: "standard",
     label: "Standard",
-    sublabel: "6 Months — ৳5,400",
-    price: "৳5,400",
+    priceBdt: 5400,
     days: 180,
     color: "text-violet-300",
     border: "border-slate-700",
@@ -139,8 +138,7 @@ const PLAN_OPTIONS: Array<{
   {
     id: "yearly",
     label: "Enterprise",
-    sublabel: "12 Months — ৳6,000",
-    price: "৳6,000",
+    priceBdt: 6000,
     days: 365,
     color: "text-amber-300",
     border: "border-slate-700",
@@ -151,7 +149,7 @@ const PLAN_OPTIONS: Array<{
     id: "custom",
     label: "Custom Setup",
     sublabel: "One-time Setup",
-    price: "৳10,000",
+    priceBdt: 10000,
     days: null,
     color: "text-rose-300",
     border: "border-slate-700",
@@ -184,6 +182,7 @@ const EMPTY_EDIT = {
 };
 
 export default function SaasNetwork() {
+  const { symbol, formatPrice } = useCurrency();
   const qc = useQueryClient();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -493,10 +492,10 @@ export default function SaasNetwork() {
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
-              { label: "All-Time Revenue", value: `৳${(profitData?.totalRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.totalApproved ?? 0} payments`, color: "text-emerald-400", icon: <ArrowUpRight size={13} className="text-emerald-400" /> },
-              { label: "This Month", value: `৳${(profitData?.thisMonthRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.thisMonthCount ?? 0} approved`, color: "text-indigo-300", icon: <TrendingUp size={13} className="text-indigo-300" /> },
-              { label: "This Week", value: `৳${(profitData?.thisWeekRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.thisWeekCount ?? 0} approved`, color: "text-violet-300", icon: <TrendingUp size={13} className="text-violet-300" /> },
-              { label: "Last Month", value: `৳${(profitData?.lastMonthRevenue ?? 0).toLocaleString()}`, sub: `${profitData?.lastMonthCount ?? 0} approved`, color: "text-slate-300", icon: <TrendingUp size={13} className="text-slate-300" /> },
+              { label: "All-Time Revenue", value: formatPrice(profitData?.totalRevenue ?? 0, 0), sub: `${profitData?.totalApproved ?? 0} payments`, color: "text-emerald-400", icon: <ArrowUpRight size={13} className="text-emerald-400" /> },
+              { label: "This Month", value: formatPrice(profitData?.thisMonthRevenue ?? 0, 0), sub: `${profitData?.thisMonthCount ?? 0} approved`, color: "text-indigo-300", icon: <TrendingUp size={13} className="text-indigo-300" /> },
+              { label: "This Week", value: formatPrice(profitData?.thisWeekRevenue ?? 0, 0), sub: `${profitData?.thisWeekCount ?? 0} approved`, color: "text-violet-300", icon: <TrendingUp size={13} className="text-violet-300" /> },
+              { label: "Last Month", value: formatPrice(profitData?.lastMonthRevenue ?? 0, 0), sub: `${profitData?.lastMonthCount ?? 0} approved`, color: "text-slate-300", icon: <TrendingUp size={13} className="text-slate-300" /> },
             ].map(({ label, value, sub, color, icon }) => (
               <div key={label} className="rounded-lg p-3" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.07)" }}>
                 <div className="flex items-center justify-between mb-1">
@@ -1000,7 +999,7 @@ export default function SaasNetwork() {
                               <span className="text-slate-400 text-xs capitalize">{tx.planType}</span>
                             </td>
                             <td className="py-3 px-2 text-right">
-                              <span className="text-white font-bold text-sm font-mono">৳{(tx.amount ?? 0).toLocaleString()}</span>
+                              <span className="text-white font-bold text-sm font-mono">{formatPrice(tx.amount ?? 0, 0)}</span>
                             </td>
                             <td className="py-3 px-2 hidden md:table-cell">
                               <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full capitalize" style={{ background: mColor.bg, color: mColor.color, border: `1px solid ${mColor.border}` }}>
@@ -1324,7 +1323,7 @@ export default function SaasNetwork() {
                         <p className={`text-xs font-semibold truncate ${active ? plan.color : "text-slate-300"}`}>
                           {plan.label}
                         </p>
-                        <p className="text-[11px] text-slate-500 truncate">{plan.sublabel}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{plan.sublabel || formatPrice(plan.priceBdt, 0)}</p>
                       </div>
                       {active && (
                         <span className={`text-[10px] font-bold shrink-0 ${plan.color}`}>✓ Selected</span>

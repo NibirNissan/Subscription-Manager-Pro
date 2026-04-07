@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import Papa from "papaparse";
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -29,7 +30,7 @@ const COLUMN_MAP = [
   { csv: "startDate",      field: "Start Date",        required: false, example: "2025-01-01",        note: "Format: YYYY-MM-DD (defaults to today)" },
   { csv: "expiryDate",     field: "Expiry Date",       required: false, example: "2025-02-01",        note: "Format: YYYY-MM-DD" },
   { csv: "durationMonths", field: "Duration (months)", required: false, example: "1",                 note: "Used if expiryDate is not provided" },
-  { csv: "price",          field: "Price (৳)",         required: false, example: "280",               note: "Amount paid in BDT" },
+  { csv: "price",          field: "Price",                    required: false, example: "280",               note: "Amount paid" },
 ];
 
 const FIELD_ALIASES: Record<string, string[]> = {
@@ -104,6 +105,7 @@ function applyMapping(row: ParsedRow, mapping: Record<string, string>): ParsedRo
 }
 
 export default function ImportSubscriptions() {
+  const { symbol } = useCurrency();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);

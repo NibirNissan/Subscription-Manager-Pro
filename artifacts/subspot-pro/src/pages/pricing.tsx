@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { useAuth, getAuthToken } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
@@ -105,6 +106,7 @@ const CUSTOM_PLAN = {
 };
 
 export default function Pricing() {
+  const { symbol, formatPrice, convert } = useCurrency();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -230,11 +232,11 @@ export default function Pricing() {
                 </div>
                 <div className="mt-2">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-extrabold text-white">৳{plan.pricePerMonth.toLocaleString()}</span>
+                    <span className="text-3xl font-extrabold text-white">{formatPrice(plan.pricePerMonth, 0)}</span>
                     <span className="text-slate-400 text-sm">/mo</span>
                   </div>
                   <p className="text-slate-500 text-xs mt-0.5">
-                    ৳{plan.totalPrice.toLocaleString()} billed for {plan.duration}
+                    {formatPrice(plan.totalPrice, 0)} billed for {plan.duration}
                   </p>
                 </div>
               </div>
@@ -295,7 +297,7 @@ export default function Pricing() {
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-2xl font-extrabold text-white mb-1">৳{CUSTOM_PLAN.price.toLocaleString()}</p>
+              <p className="text-2xl font-extrabold text-white mb-1">{formatPrice(CUSTOM_PLAN.price, 0)}</p>
               <p className="text-slate-500 text-xs mb-2">One-time payment</p>
               <Button
                 onClick={() => handleSelectPlan("custom")}

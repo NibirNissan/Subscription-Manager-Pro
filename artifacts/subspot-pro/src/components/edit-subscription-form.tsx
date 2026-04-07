@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useCurrency } from "@/contexts/currency-context";
 import { useUpdateSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { useCategories } from "@/hooks/use-categories";
 import { useQueryClient } from "@tanstack/react-query";
@@ -179,6 +180,7 @@ function toLocalDateValue(isoString?: string): string {
 }
 
 export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscriptionFormProps) {
+  const { symbol } = useCurrency();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const updateMutation = useUpdateSubscription();
@@ -418,7 +420,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
           name="price"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Price (৳)</FormLabel>
+              <FormLabel>Price ({symbol})</FormLabel>
               <FormControl>
                 <Input type="number" step="0.01" {...field} />
               </FormControl>

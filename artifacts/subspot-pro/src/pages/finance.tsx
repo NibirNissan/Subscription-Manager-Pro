@@ -1,6 +1,7 @@
 import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense, useDeleteFinanceRecord } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { useEffect, useState, useMemo, useRef } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -222,24 +223,24 @@ function exportCSV(records: any[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
-const BDTTooltip = ({ active, payload, label }: any) => {
+const BDTTooltip = ({ active, payload, label, formatPrice: fp }: any) => {
   if (active && payload && payload.length) {
     return (
       <div className="glass-card rounded-xl shadow-2xl p-3 border border-slate-700/60">
         <p className="text-sm font-medium text-slate-300">{label}</p>
-        <p className="text-sm text-indigo-400 font-bold">৳{payload[0].value.toFixed(2)}</p>
+        <p className="text-sm text-indigo-400 font-bold">{fp ? fp(payload[0].value) : payload[0].value.toFixed(2)}</p>
       </div>
     );
   }
   return null;
 };
 
-const PieTooltip = ({ active, payload }: any) => {
+const PieTooltip = ({ active, payload, formatPrice: fp }: any) => {
   if (active && payload && payload.length) {
     return (
       <div className="glass-card rounded-xl shadow-2xl p-3 border border-slate-700/60">
         <p className="text-sm font-medium text-slate-300">{payload[0].name}</p>
-        <p className="text-sm font-bold" style={{ color: payload[0].payload.fill }}>৳{payload[0].value.toFixed(2)}</p>
+        <p className="text-sm font-bold" style={{ color: payload[0].payload.fill }}>{fp ? fp(payload[0].value) : payload[0].value.toFixed(2)}</p>
       </div>
     );
   }
@@ -287,6 +288,7 @@ export default function Finance() {
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const { symbol, convert, formatPrice } = useCurrency();
   const [isExpenseOpen, setIsExpenseOpen] = useState(false);
   const [expenseDesc, setExpenseDesc] = useState("");
   const [expenseAmount, setExpenseAmount] = useState("");
@@ -472,7 +474,7 @@ export default function Finance() {
         body: JSON.stringify({ amount, note: payNote, method: payMethod }),
       });
       if (!res.ok) { toast({ title: "Failed to record payment", variant: "destructive" }); return; }
-      toast({ title: `Payment recorded`, description: `৳${amount.toFixed(2)} paid to ${selectedPayPartner.name} via ${payMethod}` });
+      toast({ title: `Payment recorded`, description: `${formatPrice(amount)} paid to ${selectedPayPartner.name} via ${payMethod}` });
       setIsPaymentOpen(false);
       fetchPayoutsSummary();
       fetchIntegrityCheck();
@@ -552,11 +554,11 @@ export default function Finance() {
       const json = await res.json();
       const { removedCount, newBalance, activePartners, netProfit, totalRevenue: syncRev, totalExpenses: syncExp } = json;
       const profitStr = (netProfit !== undefined)
-        ? ` · Net Profit: ৳${Number(netProfit).toFixed(2)} (৳${Number(syncRev).toFixed(2)} − ৳${Number(syncExp).toFixed(2)})`
+        ? ` · Net Profit: ${formatPrice(Number(netProfit))} (${formatPrice(Number(syncRev))} − ${formatPrice(Number(syncExp))})`
         : "";
       toast({
         title: removedCount > 0 ? `Sync complete — ${removedCount} ghost record${removedCount > 1 ? "s" : ""} removed` : "Balances synced from Net Profit",
-        description: `${activePartners} active partner${activePartners !== 1 ? "s" : ""} · Balance Due: ৳${Number(newBalance).toFixed(2)}${profitStr}`,
+        description: `${activePartners} active partner${activePartners !== 1 ? "s" : ""} · Balance Due: ${formatPrice(Number(newBalance))}${profitStr}`,
       });
       queryClient.invalidateQueries({ queryKey: getGetFinanceRecordsQueryKey() });
       fetchPayoutsSummary();
@@ -957,7 +959,7 @@ export default function Finance() {
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Finance</h1>
-            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in ৳ BDT.</p>
+            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Revenue, expenses, and profit tracking in {symbol} {symbol === "৳" ? "BDT" : "USD"}.</p>
           </div>
           <div className="flex gap-2 w-full sm:w-auto flex-wrap">
             {activeTab === "overview" && (
@@ -1014,7 +1016,7 @@ export default function Finance() {
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label>Amount (৳)</Label>
+                      <Label>Amount ({symbol})</Label>
                       <Input type="number" step="0.01" placeholder="0.00" value={expenseAmount} onChange={(e) => setExpenseAmount(e.target.value)} />
                     </div>
                     <div className="space-y-2">
@@ -1081,7 +1083,7 @@ export default function Finance() {
               )}
               {isFilterActive && (
                 <span className="text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
-                  {filterYear !== "all" ? filterYear : ""}{filterMonth !== "all" ? ` ${MONTH_NAMES[parseInt(filterMonth) - 1]}` : " (full year)"} · ৳{filteredRevenue.toFixed(2)}
+                  {filterYear !== "all" ? filterYear : ""}{filterMonth !== "all" ? ` ${MONTH_NAMES[parseInt(filterMonth) - 1]}` : " (full year)"} · {formatPrice(filteredRevenue)}
                 </span>
               )}
             </div>
@@ -1098,7 +1100,7 @@ export default function Finance() {
                   {isFilterActive ? "Period Revenue" : "Monthly Revenue"}
                 </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold">৳{isFilterActive ? filteredRevenue.toFixed(2) : (data?.monthlyRevenue?.toFixed(2) || "0.00")}</h2>
+              <h2 className="text-xl sm:text-3xl font-bold">{isFilterActive ? formatPrice(filteredRevenue) : formatPrice(data?.monthlyRevenue ?? 0)}</h2>
               {isFilterActive ? (
                 <p className="text-[10px] text-primary-foreground/60 mt-1">{periodRecords.length} records in selected period</p>
               ) : monthlyRevenueByProduct.length > 0 && (
@@ -1107,7 +1109,7 @@ export default function Finance() {
                     {monthlyRevenueByProduct.map(([product, amount]) => (
                       <div key={product} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-primary-foreground/65 truncate leading-tight">{product}</span>
-                        <span className="text-[10px] font-bold text-primary-foreground/95 shrink-0 tabular-nums">৳{(amount as number).toFixed(0)}</span>
+                        <span className="text-[10px] font-bold text-primary-foreground/95 shrink-0 tabular-nums">{formatPrice(amount as number, 0)}</span>
                       </div>
                     ))}
                   </div>
@@ -1125,14 +1127,14 @@ export default function Finance() {
                   {isFilterActive ? "Period Expenses" : "Monthly Expenses"}
                 </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold text-destructive">৳{isFilterActive ? filteredExpensesTotal.toFixed(2) : (data?.monthlyExpenses?.toFixed(2) || "0.00")}</h2>
+              <h2 className="text-xl sm:text-3xl font-bold text-destructive">{isFilterActive ? formatPrice(filteredExpensesTotal) : formatPrice(data?.monthlyExpenses ?? 0)}</h2>
               {!isFilterActive && monthlyExpensesByCategory.length > 0 && (
                 <div className="mt-2.5 border-t border-border pt-2">
                   <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(239,68,68,0.35) transparent" }}>
                     {monthlyExpensesByCategory.map(([cat, amount]) => (
                       <div key={cat} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-muted-foreground truncate leading-tight">{CATEGORY_LABELS[cat] || cat}</span>
-                        <span className="text-[10px] font-bold text-destructive shrink-0 tabular-nums">৳{(amount as number).toFixed(0)}</span>
+                        <span className="text-[10px] font-bold text-destructive shrink-0 tabular-nums">{formatPrice(amount as number, 0)}</span>
                       </div>
                     ))}
                   </div>
@@ -1151,7 +1153,7 @@ export default function Finance() {
                     <DollarSign size={14} className={`shrink-0 ${displayProfit >= 0 ? 'text-emerald-600' : 'text-destructive'}`} />
                     <p className="text-muted-foreground font-medium text-xs sm:text-sm">{isFilterActive ? "Period Net Profit" : "Monthly Net Profit"}</p>
                   </div>
-                  <h2 className={`text-xl sm:text-3xl font-bold ${displayProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>৳{displayProfit.toFixed(2)}</h2>
+                  <h2 className={`text-xl sm:text-3xl font-bold ${displayProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>{formatPrice(displayProfit)}</h2>
                 </CardContent>
               </Card>
             );
@@ -1164,8 +1166,8 @@ export default function Finance() {
                 <DollarSign size={14} className="text-muted-foreground shrink-0" />
                 <p className="text-muted-foreground font-medium text-xs sm:text-sm">All-Time Net Profit</p>
               </div>
-              <h2 className={`text-xl sm:text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>৳{totalNetProfit.toFixed(2)}</h2>
-              <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">Rev: ৳{data?.totalRevenue?.toFixed(2) || "0.00"} − Exp: ৳{data?.totalExpenses?.toFixed(2) || "0.00"}</p>
+              <h2 className={`text-xl sm:text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>{formatPrice(totalNetProfit)}</h2>
+              <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">Rev: {formatPrice(data?.totalRevenue ?? 0)} − Exp: {formatPrice(data?.totalExpenses ?? 0)}</p>
             </CardContent>
           </Card>
 
@@ -1180,7 +1182,7 @@ export default function Finance() {
               </div>
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium text-emerald-400/80">All-Time Gross Revenue</p>
-                <h2 className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums">৳{allTimeGrossRevenue.toFixed(2)}</h2>
+                <h2 className="text-2xl sm:text-3xl font-black text-emerald-300 tabular-nums">{formatPrice(allTimeGrossRevenue)}</h2>
                 <p className="text-[10px] text-emerald-400/50 mt-0.5">Historical + current · {allRecords.length} total records</p>
               </div>
             </CardContent>
@@ -1198,7 +1200,7 @@ export default function Finance() {
               <div className="flex-1 min-w-0">
                 <p className="text-xs font-medium text-amber-400/80">Year-over-Year · {MONTH_NAMES[yoyMonth - 1]}</p>
                 <div className="flex items-baseline gap-2 flex-wrap">
-                  <h2 className="text-2xl sm:text-3xl font-black text-amber-300 tabular-nums">৳{yoyCurrentRevenue.toFixed(0)}</h2>
+                  <h2 className="text-2xl sm:text-3xl font-black text-amber-300 tabular-nums">{formatPrice(yoyCurrentRevenue, 0)}</h2>
                   {yoyGrowthPct !== null ? (
                     <span className={`text-sm font-bold px-2 py-0.5 rounded-lg ${yoyGrowthPct >= 0 ? "text-emerald-300" : "text-rose-300"}`}
                       style={{ background: yoyGrowthPct >= 0 ? "rgba(16,185,129,0.15)" : "rgba(239,68,68,0.12)" }}>
@@ -1208,7 +1210,7 @@ export default function Finance() {
                     <span className="text-xs text-amber-400/50">No {yoyYear - 1} data</span>
                   )}
                 </div>
-                <p className="text-[10px] text-amber-400/50 mt-0.5">{MONTH_NAMES[yoyMonth - 1]} {yoyYear} vs {MONTH_NAMES[yoyMonth - 1]} {yoyYear - 1} (৳{yoyPrevRevenue.toFixed(0)})</p>
+                <p className="text-[10px] text-amber-400/50 mt-0.5">{MONTH_NAMES[yoyMonth - 1]} {yoyYear} vs {MONTH_NAMES[yoyMonth - 1]} {yoyYear - 1} ({formatPrice(yoyPrevRevenue, 0)})</p>
               </div>
             </CardContent>
           </Card>
@@ -1225,7 +1227,7 @@ export default function Finance() {
                 <div>
                   <p className="text-xs font-medium text-indigo-300/70">Partner Balance Due</p>
                   {isPro ? (
-                    <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">৳{allTimePartnerBalance.toFixed(2)}</h2>
+                    <h2 className="text-xl sm:text-2xl font-bold text-indigo-300">{formatPrice(allTimePartnerBalance)}</h2>
                   ) : (
                     <p className="text-sm font-semibold text-indigo-300/60 mt-0.5">Pro feature — upgrade to unlock</p>
                   )}
@@ -1297,7 +1299,7 @@ export default function Finance() {
                         <p className="text-sm font-bold text-red-300">Data Integrity Issue Detected</p>
                         <p className="text-[11px] text-red-400/70 mt-0.5">
                           {!integrityData.balancesCoherent
-                            ? `Global balance card (৳${integrityData.globalBalance.toFixed(2)}) doesn't match sum of partner balances (৳${integrityData.sumOfIndividualBalances.toFixed(2)})`
+                            ? `Global balance card (${formatPrice(integrityData.globalBalance)}) doesn't match sum of partner balances (${formatPrice(integrityData.sumOfIndividualBalances)})`
                             : integrityData.productWarnings.length > 0
                               ? `${integrityData.productWarnings.length} product${integrityData.productWarnings.length > 1 ? "s" : ""} with partner shares exceeding 100%`
                               : `${integrityData.totalViolations} record${integrityData.totalViolations > 1 ? "s" : ""} with negative admin profit`
@@ -1326,12 +1328,12 @@ export default function Finance() {
                         <div className="grid grid-cols-2 gap-3 text-center">
                           <div>
                             <p className="text-[10px] text-slate-500 font-medium">Global Balance Card</p>
-                            <p className="text-sm font-bold text-indigo-300 mt-0.5 tabular-nums">৳{integrityData.globalBalance.toFixed(2)}</p>
+                            <p className="text-sm font-bold text-indigo-300 mt-0.5 tabular-nums">{formatPrice(integrityData.globalBalance)}</p>
                           </div>
                           <div>
                             <p className="text-[10px] text-slate-500 font-medium">Sum of Partner Balances</p>
                             <p className={`text-sm font-bold mt-0.5 tabular-nums ${integrityData.balancesCoherent ? "text-emerald-300" : "text-red-300"}`}>
-                              ৳{integrityData.sumOfIndividualBalances.toFixed(2)}
+                              {formatPrice(integrityData.sumOfIndividualBalances)}
                             </p>
                           </div>
                         </div>
@@ -1348,16 +1350,16 @@ export default function Finance() {
                       >
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Total Revenue</p>
-                          <p className="text-sm font-bold text-white mt-0.5">৳{integrityData.grandTotalRevenue.toFixed(2)}</p>
+                          <p className="text-sm font-bold text-white mt-0.5">{formatPrice(integrityData.grandTotalRevenue)}</p>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Partner Share</p>
-                          <p className="text-sm font-bold text-indigo-300 mt-0.5">৳{integrityData.grandTotalPartnerShare.toFixed(2)}</p>
+                          <p className="text-sm font-bold text-indigo-300 mt-0.5">{formatPrice(integrityData.grandTotalPartnerShare)}</p>
                         </div>
                         <div>
                           <p className="text-[10px] uppercase tracking-wider text-slate-500 font-semibold">Admin Profit</p>
                           <p className={`text-sm font-bold mt-0.5 ${integrityData.grandTotalAdminProfit < 0 ? "text-red-300" : "text-emerald-300"}`}>
-                            ৳{integrityData.grandTotalAdminProfit.toFixed(2)}
+                            {formatPrice(integrityData.grandTotalAdminProfit)}
                           </p>
                         </div>
                       </div>
@@ -1405,9 +1407,9 @@ export default function Finance() {
                                 <span className="text-slate-500 tabular-nums">{format(new Date(v.date), "dd MMM")}</span>
                                 <span className="text-slate-300 truncate col-span-1">{v.customerName}</span>
                                 <span className="text-indigo-300/80 truncate">{v.product}</span>
-                                <span className="text-slate-400 tabular-nums">৳{v.revenue.toFixed(0)} · {v.totalPartnerSharePct.toFixed(0)}%</span>
+                                <span className="text-slate-400 tabular-nums">{formatPrice(v.revenue, 0)} · {v.totalPartnerSharePct.toFixed(0)}%</span>
                                 <span className={`font-bold tabular-nums text-right ${v.adminProfit < 0 ? "text-red-300" : "text-emerald-300"}`}>
-                                  ৳{v.adminProfit.toFixed(2)}
+                                  {formatPrice(v.adminProfit)}
                                 </span>
                               </div>
                             ))}
@@ -1441,11 +1443,11 @@ export default function Finance() {
                   </div>
                   <div className="text-right shrink-0 hidden sm:block space-y-0.5">
                     <p className="text-[10px] text-emerald-400/50 font-medium tabular-nums">
-                      ৳{integrityData.grandTotalRevenue.toFixed(2)} = ৳{integrityData.grandTotalPartnerShare.toFixed(2)} + ৳{integrityData.grandTotalAdminProfit.toFixed(2)}
+                      {formatPrice(integrityData.grandTotalRevenue)} = {formatPrice(integrityData.grandTotalPartnerShare)} + {formatPrice(integrityData.grandTotalAdminProfit)}
                     </p>
                     {integrityData.globalBalance != null && integrityData.sumOfIndividualBalances != null && (
                       <p className="text-[10px] text-emerald-400/40 font-medium tabular-nums">
-                        Balance Due ৳{integrityData.globalBalance.toFixed(2)} = Σ Partner Balances ৳{integrityData.sumOfIndividualBalances.toFixed(2)}
+                        Balance Due {formatPrice(integrityData.globalBalance)} = Σ Partner Balances {formatPrice(integrityData.sumOfIndividualBalances)}
                       </p>
                     )}
                   </div>
@@ -1738,8 +1740,8 @@ export default function Finance() {
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} interval={2} />
-                    <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v: number) => `৳${v >= 1000 ? `${(v/1000).toFixed(1)}k` : v}`} />
-                    <RechartsTooltip content={<BDTTooltip />} />
+                    <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v: number) => `${symbol}${convert(v) >= 1000 ? `${(convert(v)/1000).toFixed(1)}k` : convert(v).toFixed(0)}`} />
+                    <RechartsTooltip content={<BDTTooltip formatPrice={formatPrice} />} />
                     <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2.5} fill="url(#revenueGrad)" dot={false} activeDot={{ r: 5, fill: "#6366f1" }} />
                   </AreaChart>
                 </ResponsiveContainer>
@@ -1760,8 +1762,8 @@ export default function Finance() {
                   <BarChart data={monthlyRevenueChart} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#94a3b8" }} />
-                    <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} tickFormatter={(v: number) => `৳${v}`} />
-                    <RechartsTooltip content={<BDTTooltip />} />
+                    <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} tickFormatter={(v: number) => `${symbol}${convert(v).toFixed(0)}`} />
+                    <RechartsTooltip content={<BDTTooltip formatPrice={formatPrice} />} />
                     <Bar dataKey="revenue" fill="#6366f1" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
@@ -1794,7 +1796,7 @@ export default function Finance() {
                         <Cell key={`cell-${index}`} fill={entry.fill} />
                       ))}
                     </Pie>
-                    <RechartsTooltip content={<PieTooltip />} />
+                    <RechartsTooltip content={<PieTooltip formatPrice={formatPrice} />} />
                     <Legend formatter={(value: string) => <span className="text-sm">{value}</span>} />
                   </PieChart>
                 </ResponsiveContainer>
@@ -1901,7 +1903,7 @@ export default function Finance() {
                           <Badge variant="secondary" className="bg-blue-100 text-blue-800 hover:bg-blue-100 border-blue-200 gap-1 pr-2"><RefreshCcw size={12} /> Renewal</Badge>
                         )}
                       </TableCell>
-                      <TableCell className="text-right font-bold text-foreground whitespace-nowrap">৳{record.price.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-bold text-foreground whitespace-nowrap">{formatPrice(record.price)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
                         {!isViewOnly && (
                           <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive h-7 w-7 p-0" onClick={() => handleDeleteRecord(record.id)}>
@@ -1975,7 +1977,7 @@ export default function Finance() {
                       <TableCell className="pl-4 sm:pl-6 font-medium text-muted-foreground whitespace-nowrap text-xs sm:text-sm">{format(new Date(expense.date), "MMM d, yyyy")}</TableCell>
                       <TableCell className="font-medium text-sm">{expense.description}</TableCell>
                       <TableCell className="hidden sm:table-cell"><Badge variant="outline" className="capitalize">{expense.category.replace(/_/g, ' ')}</Badge></TableCell>
-                      <TableCell className="text-right font-bold text-destructive whitespace-nowrap">−৳{expense.amount.toFixed(2)}</TableCell>
+                      <TableCell className="text-right font-bold text-destructive whitespace-nowrap">−{formatPrice(expense.amount)}</TableCell>
                       <TableCell className="text-right pr-4 sm:pr-6">
                         {!isViewOnly && (
                           <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-destructive" onClick={() => handleDeleteExpense(expense.id)}>
@@ -2062,11 +2064,11 @@ export default function Finance() {
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl p-4" style={{ background: "rgba(59,130,246,0.1)", border: "1px solid rgba(59,130,246,0.2)" }}>
                   <p className="text-xs text-blue-300/70 font-medium uppercase tracking-wider">Total Revenue</p>
-                  <p className="text-xl font-bold text-blue-300 mt-1">৳{partnerReport.totalRevenue.toFixed(2)}</p>
+                  <p className="text-xl font-bold text-blue-300 mt-1">{formatPrice(partnerReport.totalRevenue)}</p>
                 </div>
                 <div className="rounded-xl p-4" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
                   <p className="text-xs text-indigo-300/70 font-medium uppercase tracking-wider">Total Share</p>
-                  <p className="text-xl font-bold text-indigo-300 mt-1">৳{partnerReport.totalPartnerShare.toFixed(2)}</p>
+                  <p className="text-xl font-bold text-indigo-300 mt-1">{formatPrice(partnerReport.totalPartnerShare)}</p>
                 </div>
               </div>
               <div className="space-y-2">
@@ -2130,9 +2132,9 @@ export default function Finance() {
                           )}
                         </div>
                         <div className="text-right shrink-0">
-                          <p className="text-xs text-muted-foreground">৳{tx.revenue.toFixed(0)}</p>
+                          <p className="text-xs text-muted-foreground">{formatPrice(tx.revenue, 0)}</p>
                           <p className={`text-sm font-bold ${isSettled ? "text-sky-400/70 line-through" : isPending ? "text-amber-400/60 italic" : "text-indigo-400"}`}>
-                            ৳{tx.partnerShare.toFixed(2)}
+                            {formatPrice(tx.partnerShare)}
                           </p>
                         </div>
                       </div>
@@ -2177,24 +2179,24 @@ export default function Finance() {
                 <div className="rounded-xl p-3 space-y-2" style={{ background: "rgba(16,185,129,0.07)", border: "1px solid rgba(16,185,129,0.2)" }}>
                   <p className="text-[10px] font-semibold text-emerald-400/70 uppercase tracking-wider">This Month's Net Profit Basis</p>
                   <div className="flex items-center gap-2 flex-wrap text-xs">
-                    <span className="text-emerald-300 font-bold tabular-nums">৳{payoutsSummary.currentMonth.revenue.toFixed(2)}</span>
+                    <span className="text-emerald-300 font-bold tabular-nums">{formatPrice(payoutsSummary.currentMonth.revenue)}</span>
                     <span className="text-muted-foreground/60">Revenue</span>
                     <span className="text-muted-foreground/40">−</span>
-                    <span className="text-red-300 font-bold tabular-nums">৳{payoutsSummary.currentMonth.expenses.toFixed(2)}</span>
+                    <span className="text-red-300 font-bold tabular-nums">{formatPrice(payoutsSummary.currentMonth.expenses)}</span>
                     <span className="text-muted-foreground/60">Expenses</span>
                     <span className="text-muted-foreground/40">=</span>
-                    <span className="text-emerald-300 font-black tabular-nums text-sm">৳{payoutsSummary.currentMonth.netProfit.toFixed(2)}</span>
+                    <span className="text-emerald-300 font-black tabular-nums text-sm">{formatPrice(payoutsSummary.currentMonth.netProfit)}</span>
                     <span className="text-emerald-400/60 font-semibold">Net Profit</span>
                   </div>
                   {payoutsSummary.totalEarnedThisMonth !== undefined && (
-                    <p className="text-[10px] text-emerald-400/50">All partners earned ৳{payoutsSummary.totalEarnedThisMonth.toFixed(2)} from this month's net profit</p>
+                    <p className="text-[10px] text-emerald-400/50">All partners earned {formatPrice(payoutsSummary.totalEarnedThisMonth)} from this month's net profit</p>
                   )}
                 </div>
               )}
               {/* Total Balance Due Banner */}
               <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
                 <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners · All Time)</p>
-                <p className="text-3xl font-black text-indigo-300 mt-1">৳{payoutsSummary.totalDue.toFixed(2)}</p>
+                <p className="text-3xl font-black text-indigo-300 mt-1">{formatPrice(payoutsSummary.totalDue)}</p>
                 <p className="text-[10px] text-indigo-400/60 mt-1">Accumulated from per-month net profit — expenses matched to their own month</p>
               </div>
 
@@ -2229,32 +2231,32 @@ export default function Finance() {
                       {hasThisMonth && (
                         <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.25)" }}>
                           <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">This Month</p>
-                          <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{(partner.earnedThisMonth ?? 0).toFixed(0)}</p>
+                          <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">{formatPrice(partner.earnedThisMonth ?? 0, 0)}</p>
                         </div>
                       )}
                       <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(59,130,246,0.08)", border: "1px solid rgba(59,130,246,0.18)" }}>
                         <p className="text-[10px] text-blue-400/70 font-medium uppercase tracking-wider">All Time</p>
-                        <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">৳{partner.earnedAllTime.toFixed(0)}</p>
+                        <p className="text-sm font-bold text-blue-300 mt-0.5 tabular-nums">{formatPrice(partner.earnedAllTime, 0)}</p>
                       </div>
                       {hasSettled && (
                         <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(14,165,233,0.07)", border: "1px solid rgba(14,165,233,0.18)" }}>
                           <p className="text-[10px] text-sky-400/70 font-medium uppercase tracking-wider">Settled</p>
-                          <p className="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">৳{(partner.settledAllTime ?? 0).toFixed(0)}</p>
+                          <p className="text-sm font-bold text-sky-300 mt-0.5 tabular-nums">{formatPrice(partner.settledAllTime ?? 0, 0)}</p>
                         </div>
                       )}
                       {hasPending && (
                         <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(245,158,11,0.07)", border: "1px solid rgba(245,158,11,0.2)" }}>
                           <p className="text-[10px] text-amber-400/70 font-medium uppercase tracking-wider">Pending</p>
-                          <p className="text-sm font-bold text-amber-300 mt-0.5 tabular-nums">৳{(partner.pendingAllTime ?? 0).toFixed(0)}</p>
+                          <p className="text-sm font-bold text-amber-300 mt-0.5 tabular-nums">{formatPrice(partner.pendingAllTime ?? 0, 0)}</p>
                         </div>
                       )}
                       <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.08)", border: "1px solid rgba(16,185,129,0.18)" }}>
                         <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
-                        <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">৳{partner.paidAllTime.toFixed(0)}</p>
+                        <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">{formatPrice(partner.paidAllTime, 0)}</p>
                       </div>
                       <div className="rounded-xl py-2.5 px-2" style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
                         <p className={`text-[10px] font-medium uppercase tracking-wider ${partner.balance > 0 ? "text-red-400/70" : "text-muted-foreground"}`}>Balance</p>
-                        <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>৳{partner.balance.toFixed(0)}</p>
+                        <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>{formatPrice(partner.balance, 0)}</p>
                       </div>
                     </div>
                     );
@@ -2281,11 +2283,11 @@ export default function Finance() {
               {selectedPayPartner && (
                 <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
                   <p className="text-xs text-indigo-300/70">Balance Due</p>
-                  <p className="text-lg font-black text-indigo-300">৳{selectedPayPartner.balance.toFixed(2)}</p>
+                  <p className="text-lg font-black text-indigo-300">{formatPrice(selectedPayPartner.balance)}</p>
                 </div>
               )}
               <div className="space-y-1.5">
-                <Label>Amount (৳) <span className="text-destructive">*</span></Label>
+                <Label>Amount ({symbol}) <span className="text-destructive">*</span></Label>
                 <Input type="number" min="0.01" step="0.01" placeholder="0.00"
                   value={payAmount} onChange={e => setPayAmount(e.target.value)} className="text-lg font-bold h-11" />
               </div>
@@ -2314,7 +2316,7 @@ export default function Finance() {
             <div className="space-y-4 pt-1">
               <div className="rounded-2xl p-4 space-y-2" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.25)" }}>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Partner</span><span className="font-bold">{selectedPayPartner?.name}</span></div>
-                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Amount</span><span className="font-black text-indigo-300 text-base">৳{parseFloat(payAmount || "0").toFixed(2)}</span></div>
+                <div className="flex justify-between text-sm"><span className="text-muted-foreground">Amount</span><span className="font-black text-indigo-300 text-base">{formatPrice(parseFloat(payAmount || "0"))}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Method</span><span className="font-semibold">{payMethod}</span></div>
                 {payNote && <div className="flex justify-between text-sm"><span className="text-muted-foreground">Note</span><span className="font-medium text-right max-w-[200px] truncate">{payNote}</span></div>}
               </div>
@@ -2366,7 +2368,7 @@ export default function Finance() {
                 <div key={pmt.id} className="rounded-xl p-4 flex items-center justify-between gap-3" style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.08)" }}>
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
-                      <span className="text-base font-black text-emerald-300 tabular-nums">৳{Number(pmt.amount).toFixed(2)}</span>
+                      <span className="text-base font-black text-emerald-300 tabular-nums">{formatPrice(Number(pmt.amount))}</span>
                       <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc" }}>{pmt.method}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">{format(new Date(pmt.date), "dd MMM yyyy, h:mm a")}</p>
@@ -2492,9 +2494,9 @@ export default function Finance() {
                   Amount Paid
                 </div>
                 <div style={{ fontSize: 36, fontWeight: 900, color: "#a5b4fc", letterSpacing: -1, lineHeight: 1 }}>
-                  ৳{Number(invoiceData.payment.amount).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {symbol}{convert(Number(invoiceData.payment.amount)).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
-                <div style={{ fontSize: 10, color: "rgba(165,180,252,0.4)", marginTop: 4 }}>Bangladeshi Taka (BDT)</div>
+                <div style={{ fontSize: 10, color: "rgba(165,180,252,0.4)", marginTop: 4 }}>{symbol === "$" ? "US Dollar (USD)" : "Bangladeshi Taka (BDT)"}</div>
               </div>
               <div style={{
                 width: 52, height: 52, borderRadius: 14,
@@ -2515,7 +2517,7 @@ export default function Finance() {
               }}>
                 <span style={{ fontSize: 11, fontWeight: 600, color: "rgba(252,165,165,0.8)" }}>Remaining Balance Due</span>
                 <span style={{ fontSize: 13, fontWeight: 800, color: "#fca5a5" }}>
-                  ৳{invoiceData.balance.toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  {symbol}{convert(invoiceData.balance).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </span>
               </div>
             ) : (
@@ -2670,7 +2672,7 @@ export default function Finance() {
                           <tr key={i} className="border-b border-white/5">
                             <td className="py-1 pr-3">{row.date}</td>
                             <td className="py-1 pr-3">{row.customerName}</td>
-                            <td className="py-1 pr-3 text-right text-emerald-400">৳{parseFloat(row.amount).toFixed(2)}</td>
+                            <td className="py-1 pr-3 text-right text-emerald-400">{formatPrice(parseFloat(row.amount))}</td>
                             <td className="py-1 pr-3">{row.product}</td>
                             {importParsed.some((r: any) => r.whatsappNumber) && <td className="py-1 pr-3 text-blue-300">{row.whatsappNumber || "—"}</td>}
                             {importParsed.some((r: any) => r.facebookId) && (

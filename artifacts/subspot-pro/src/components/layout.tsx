@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
+import { CurrencyToggle } from "@/components/currency-toggle";
 
 function fetchUnreadFR() {
   const token = getAuthToken();
@@ -244,6 +245,10 @@ export function Layout({ children }: LayoutProps) {
         )}
 
         <div className="p-3 border-t border-slate-800/50">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold">Currency</span>
+            <CurrencyToggle />
+          </div>
           <div className="flex items-center justify-between">
             <div className="flex flex-col min-w-0">
               <span className="text-sm font-medium text-slate-200 truncate">{user.displayName}</span>
@@ -402,7 +407,7 @@ export function Layout({ children }: LayoutProps) {
             </Button>
           </Link>
           <p className="text-center text-xs text-slate-600">
-            Plans from ৳500/mo · bKash & Nagad accepted
+            bKash & Nagad accepted
           </p>
         </div>
       </DialogContent>

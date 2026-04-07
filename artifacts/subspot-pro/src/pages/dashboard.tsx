@@ -1,5 +1,6 @@
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -52,6 +53,7 @@ function exportCSV(records: any[], filename: string) {
 }
 
 export default function Dashboard() {
+  const { symbol, formatPrice } = useCurrency();
   const { user } = useAuth();
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const isTrial = (user as any)?.planStatus === "trial" && !(user as any)?.isSuperAdmin;
@@ -561,13 +563,13 @@ export default function Dashboard() {
               <div className="min-w-0 w-28 shrink-0">
                 <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry</p>
                 <p className="text-xs font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-                <p className="text-[11px] text-muted-foreground">৳{sub.price}</p>
+                <p className="text-[11px] text-muted-foreground">{formatPrice(sub.price)}</p>
               </div>
             )}
             {sub.isOneTime && (
               <div className="min-w-0 w-20 shrink-0">
                 <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Price</p>
-                <p className="text-[11px] text-muted-foreground">৳{sub.price}</p>
+                <p className="text-[11px] text-muted-foreground">{formatPrice(sub.price)}</p>
               </div>
             )}
           </div>
@@ -706,7 +708,7 @@ export default function Dashboard() {
             <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-600/10 to-green-600/5 shadow-lg shadow-emerald-500/10">
               <CardContent className="p-4 sm:p-6">
                 <p className="text-xs sm:text-sm font-medium text-emerald-300/80">Collected Revenue</p>
-                <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-300">৳{(summary?.collectedMonthlyRevenue ?? 0).toFixed(2)}</h3>
+                <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-300">{formatPrice(summary?.collectedMonthlyRevenue ?? 0)}</h3>
                 <p className="text-[10px] text-emerald-400/50 mt-1 leading-tight">Paid this month</p>
               </CardContent>
             </Card>
@@ -1185,7 +1187,7 @@ export default function Dashboard() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label>Renewal Price (৳)</Label>
+                <Label>Renewal Price ({symbol})</Label>
                 <Input type="number" step="0.01" placeholder="Enter price" value={renewPrice} onChange={(e) => setRenewPrice(e.target.value)} />
               </div>
               <Button onClick={handleRenewSubmit} className="w-full" disabled={renewMutation.isPending || !renewPrice}>

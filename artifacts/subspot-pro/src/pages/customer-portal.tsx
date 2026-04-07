@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -57,7 +58,7 @@ function getApiBase() {
 }
 
 function buildWhatsAppUrl(productName: string, price: number): string {
-  const msg = `Hello Bhai, I am interested in buying ${productName} for ৳${price}. Please guide me with the payment.`;
+  const msg = `Hello Bhai, I am interested in buying ${productName} for ${price} BDT. Please guide me with the payment.`;
   return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(msg)}`;
 }
 
@@ -131,6 +132,7 @@ function avatarColor(name: string): string {
 }
 
 export default function CustomerPortal() {
+  const { symbol, formatPrice } = useCurrency();
   const [, setLocation] = useLocation();
   const [subscriptions, setSubscriptions] = useState<SubResult[]>([]);
   const [priceList, setPriceList] = useState<PriceItem[]>([]);
@@ -534,7 +536,7 @@ export default function CustomerPortal() {
                       <h3 className="font-semibold text-slate-200 text-sm truncate">{item.productName}</h3>
                     </div>
                     <span className="text-lg font-bold text-white font-mono shrink-0">
-                      ৳<span className="text-slate-300">{item.price}</span>
+                      {symbol}<span className="text-slate-300">{item.price}</span>
                     </span>
                   </div>
                   {item.details && (
@@ -625,7 +627,7 @@ export default function CustomerPortal() {
                         <div className="text-right shrink-0">
                           <p className="text-[9px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">price</p>
                           <p className="text-xl font-bold font-mono leading-none">
-                            <span className="text-indigo-400">৳</span>
+                            <span className="text-indigo-400">{symbol}</span>
                             <span className="text-white">{product.price}</span>
                           </p>
                         </div>

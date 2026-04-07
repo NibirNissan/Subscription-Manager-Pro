@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -34,6 +35,7 @@ function authHeaders(): Record<string, string> {
 }
 
 export default function ManagePricing() {
+  const { symbol, formatPrice } = useCurrency();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -184,7 +186,7 @@ export default function ManagePricing() {
                       )}
                     </div>
                     <Badge className="bg-indigo-500/15 text-indigo-300 border-indigo-500/30 font-mono text-sm shrink-0 px-3 py-1">
-                      ৳{item.price}
+                      {formatPrice(item.price)}
                     </Badge>
                   </div>
                   {!isViewOnly && (
@@ -226,7 +228,7 @@ export default function ManagePricing() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-slate-300">Price (৳ BDT)</Label>
+              <Label className="text-slate-300">Price ({symbol})</Label>
               <Input
                 type="number"
                 placeholder="e.g. 150"

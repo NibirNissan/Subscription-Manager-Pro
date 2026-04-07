@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,9 +28,9 @@ interface Plan {
   id: PlanId;
   name: string;
   tagline: string;
-  price: string;
+  priceBdt: number;
+  totalBdt?: number;
   period: string;
-  total?: string;
   badge?: string;
   badgeColor?: string;
   features: string[];
@@ -44,7 +45,7 @@ const PLANS: Plan[] = [
     id: "trial",
     name: "Free Trial",
     tagline: "30 Days",
-    price: "৳0",
+    priceBdt: 0,
     period: "free",
     badge: "Get Started",
     badgeColor: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
@@ -57,7 +58,7 @@ const PLANS: Plan[] = [
     id: "starter",
     name: "Monthly Starter",
     tagline: "Most Flexible",
-    price: "৳1,200",
+    priceBdt: 1200,
     period: "/month",
     badge: "No Commitment",
     badgeColor: "bg-blue-500/15 text-blue-400 border-blue-500/30",
@@ -70,9 +71,9 @@ const PLANS: Plan[] = [
     id: "standard",
     name: "Standard",
     tagline: "6 Months",
-    price: "৳900",
+    priceBdt: 900,
+    totalBdt: 5400,
     period: "/month",
-    total: "৳5,400 total",
     badge: "Save 25%",
     badgeColor: "bg-violet-500/15 text-violet-400 border-violet-500/30",
     features: ["Everything in Starter", "Priority support", "Employee accounts (5)", "Advanced analytics"],
@@ -84,9 +85,9 @@ const PLANS: Plan[] = [
     id: "yearly",
     name: "Enterprise",
     tagline: "12 Months",
-    price: "৳500",
+    priceBdt: 500,
+    totalBdt: 6000,
     period: "/month",
-    total: "৳6,000 total",
     badge: "Best Value",
     badgeColor: "bg-amber-500/20 text-amber-300 border-amber-500/40",
     features: ["Everything in Standard", "Save 58% vs monthly", "Feature request priority", "Dedicated setup help"],
@@ -99,7 +100,7 @@ const PLANS: Plan[] = [
     id: "custom",
     name: "Custom Setup",
     tagline: "One-time",
-    price: "৳10,000",
+    priceBdt: 10000,
     period: "one-time",
     badge: "White-Glove",
     badgeColor: "bg-rose-500/15 text-rose-400 border-rose-500/30",
@@ -110,15 +111,8 @@ const PLANS: Plan[] = [
   },
 ];
 
-const PLAN_LABELS: Record<PlanId, string> = {
-  trial: "Free Trial (30 Days)",
-  starter: "Monthly Starter — ৳1,200/mo",
-  standard: "Standard 6-Month — ৳900/mo",
-  yearly: "Enterprise 12-Month — ৳500/mo",
-  custom: "Custom Setup — ৳10,000",
-};
-
 export default function Register() {
+  const { symbol, formatPrice, convert } = useCurrency();
   const [, setLocation] = useLocation();
   const [step, setStep] = useState<"plan" | "form">("plan");
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
@@ -299,11 +293,11 @@ export default function Register() {
                   {/* Price */}
                   <div>
                     <div className="flex items-baseline gap-1">
-                      <span className="text-2xl font-bold text-white">{plan.price}</span>
+                      <span className="text-2xl font-bold text-white">{formatPrice(plan.priceBdt, 0)}</span>
                       <span className="text-slate-500 text-xs">{plan.period}</span>
                     </div>
-                    {plan.total && (
-                      <p className="text-[10px] text-slate-500 mt-0.5">{plan.total} · billed upfront</p>
+                    {plan.totalBdt && (
+                      <p className="text-[10px] text-slate-500 mt-0.5">{formatPrice(plan.totalBdt, 0)} total · billed upfront</p>
                     )}
                     {plan.id === "yearly" && (
                       <p className="text-[10px] text-amber-400 font-semibold mt-0.5">Save 58% vs monthly billing</p>
@@ -389,7 +383,7 @@ export default function Register() {
                     {selectedPlan.icon}
                   </div>
                   <div>
-                    <p className="text-white text-xs font-semibold leading-tight">{PLAN_LABELS[selectedPlan.id]}</p>
+                    <p className="text-white text-xs font-semibold leading-tight">{selectedPlan.name} — {formatPrice(selectedPlan.priceBdt, 0)}{selectedPlan.period !== "free" && selectedPlan.period !== "one-time" ? selectedPlan.period : ""}</p>
                     <p className="text-slate-500 text-[10px]">Selected plan</p>
                   </div>
                 </div>

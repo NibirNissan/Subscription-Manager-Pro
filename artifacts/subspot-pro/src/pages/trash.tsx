@@ -3,6 +3,7 @@ import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { getAuthToken } from "@/lib/auth";
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -66,6 +67,7 @@ function useApiCall() {
 }
 
 export default function Trash() {
+  const { symbol, formatPrice } = useCurrency();
   const { user, isLoading: isAuthLoading } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -281,7 +283,7 @@ export default function Trash() {
                                 {sub.expiryDate ? format(new Date(sub.expiryDate), "MMM d, yyyy") : "—"}
                               </TableCell>
                               <TableCell className="hidden lg:table-cell text-sm font-medium">
-                                ৳{sub.price?.toFixed(2) ?? "0.00"}
+                                {formatPrice(sub.price ?? 0)}
                               </TableCell>
                               <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
                                 {sub.deletedAt ? format(new Date(sub.deletedAt), "MMM d, yyyy") : "—"}
@@ -415,7 +417,7 @@ export default function Trash() {
                                 </Badge>
                               </TableCell>
                               <TableCell className="text-right font-bold text-foreground">
-                                ৳{rec.price?.toFixed(2) ?? "0.00"}
+                                {formatPrice(rec.price ?? 0)}
                               </TableCell>
                               <TableCell className="hidden md:table-cell text-xs text-muted-foreground">
                                 {rec.date ? format(new Date(rec.date), "MMM d, yyyy") : "—"}
@@ -445,7 +447,7 @@ export default function Trash() {
                                       <AlertDialogHeader>
                                         <AlertDialogTitle>Permanently delete?</AlertDialogTitle>
                                         <AlertDialogDescription>
-                                          This will permanently remove the ৳{rec.price?.toFixed(2)} transaction for <strong>{rec.customerName}</strong>. This action cannot be undone.
+                                          This will permanently remove the {formatPrice(rec.price ?? 0)} transaction for <strong>{rec.customerName}</strong>. This action cannot be undone.
                                         </AlertDialogDescription>
                                       </AlertDialogHeader>
                                       <AlertDialogFooter>

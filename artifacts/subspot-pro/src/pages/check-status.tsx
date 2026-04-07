@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { useCurrency } from "@/contexts/currency-context";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +31,7 @@ function getApiBase() {
 }
 
 export default function CheckStatus() {
+  const { symbol, formatPrice } = useCurrency();
   const [phone, setPhone] = useState("");
   const [results, setResults] = useState<SubResult[] | null>(null);
   const [notFound, setNotFound] = useState(false);
@@ -192,7 +194,7 @@ export default function CheckStatus() {
                       <div className="flex flex-col items-end">
                         <span className="text-[10px] text-slate-500 uppercase tracking-wider font-semibold leading-none mb-0.5">per month</span>
                         <span className="text-xl font-bold text-white font-mono leading-none">
-                          ৳<span className="text-indigo-400">{item.price}</span>
+                          {symbol}<span className="text-indigo-400">{item.price}</span>
                         </span>
                       </div>
                     </div>

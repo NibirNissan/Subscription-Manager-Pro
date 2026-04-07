@@ -1,4 +1,5 @@
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { getAuthToken, useAuth } from "@/lib/auth";
@@ -75,6 +76,7 @@ interface BillingRecord {
 }
 
 export default function BillingHistory() {
+  const { formatPrice } = useCurrency();
   const { user } = useAuth();
   const isSuperAdmin = (user as any)?.isSuperAdmin === true;
 
@@ -110,7 +112,7 @@ export default function BillingHistory() {
           <Card className="bg-slate-900/60 border-slate-800">
             <CardContent className="p-4">
               <p className="text-slate-400 text-xs mb-1">Total Paid</p>
-              <p className="text-white text-xl font-bold">৳{totalPaid.toLocaleString()}</p>
+              <p className="text-white text-xl font-bold">{formatPrice(totalPaid, 0)}</p>
             </CardContent>
           </Card>
           <Card className="bg-slate-900/60 border-slate-800">
@@ -190,7 +192,7 @@ export default function BillingHistory() {
                           </td>
                           <td className="py-3.5 px-2 text-right">
                             <span className="text-white font-semibold text-sm font-mono">
-                              ৳{(rec.amount ?? 0).toLocaleString()}
+                              {formatPrice(rec.amount ?? 0, 0)}
                             </span>
                           </td>
                           <td className="py-3.5 px-2 hidden sm:table-cell">

@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Layout } from "@/components/layout";
+import { useCurrency } from "@/contexts/currency-context";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -58,6 +59,7 @@ function authHeaders(): Record<string, string> {
 const CATEGORIES = ["General", "Streaming", "Software", "Gaming", "Education", "Other"];
 
 export default function ShopManager() {
+  const { symbol, formatPrice } = useCurrency();
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -470,7 +472,7 @@ export default function ShopManager() {
                                     <Tag size={15} className="text-indigo-400" />
                                   </div>
                                 </div>
-                                <span className="text-xl font-bold text-white font-mono">৳<span className="text-indigo-400">{item.price}</span></span>
+                                <span className="text-xl font-bold text-white font-mono">{symbol}<span className="text-indigo-400">{item.price}</span></span>
                               </div>
                               <h3 className="font-semibold text-white text-sm mb-1 truncate" title={item.productName}>{item.productName}</h3>
                               {item.description && <p className="text-slate-500 text-xs leading-relaxed line-clamp-2 mb-3">{item.description}</p>}
@@ -759,7 +761,7 @@ export default function ShopManager() {
               <Input placeholder="e.g. Netflix Premium 1 Month" value={productForm.productName} onChange={(e) => setProductForm(f => ({ ...f, productName: e.target.value }))} className="bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-500" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-slate-300">Price (৳ BDT)</Label>
+              <Label className="text-slate-300">Price ({symbol})</Label>
               <Input type="number" placeholder="e.g. 150" value={productForm.price} onChange={(e) => setProductForm(f => ({ ...f, price: e.target.value }))} className="bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-500" />
             </div>
             <div className="space-y-1.5">

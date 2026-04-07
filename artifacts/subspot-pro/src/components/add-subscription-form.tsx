@@ -1,6 +1,7 @@
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { useCurrency } from "@/contexts/currency-context";
 import { useCreateSubscription, useGetSubscriptions, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetCustomersQueryKey, getGetFinanceRecordsQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
@@ -195,6 +196,7 @@ function hasField(fields: string[], key: string) {
 }
 
 export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
+  const { symbol } = useCurrency();
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const { data: subsData } = useGetSubscriptions();
@@ -624,7 +626,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
               name="price"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Price (৳)</FormLabel>
+                  <FormLabel>Price ({symbol})</FormLabel>
                   <FormControl>
                     <Input type="number" step="0.01" {...field} />
                   </FormControl>
@@ -639,7 +641,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
             name="price"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>Price (৳)</FormLabel>
+                <FormLabel>Price ({symbol})</FormLabel>
                 <FormControl>
                   <Input type="number" step="0.01" {...field} />
                 </FormControl>

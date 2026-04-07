@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { useAuth, getAuthToken, clearAuthToken } from "@/lib/auth";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -30,11 +31,11 @@ async function apiFetch(path: string, opts?: RequestInit) {
   return data;
 }
 
-const PLAN_INFO: Record<string, { name: string; price: string; period: string; color: string; icon: any }> = {
-  starter: { name: "Monthly Starter", price: "৳1,200", period: "per month", color: "#3b82f6", icon: Zap },
-  standard: { name: "Standard 6-Month", price: "৳5,400", period: "total (৳900/mo)", color: "#8b5cf6", icon: Star },
-  yearly: { name: "Enterprise 12-Month", price: "৳6,000", period: "total (৳500/mo)", color: "#f59e0b", icon: Crown },
-  custom: { name: "Custom Setup", price: "৳10,000", period: "one-time", color: "#f43f5e", icon: Rocket },
+const PLAN_INFO: Record<string, { name: string; priceBdt: number; monthlyBdt?: number; period: string; color: string; icon: any }> = {
+  starter: { name: "Monthly Starter", priceBdt: 1200, period: "per month", color: "#3b82f6", icon: Zap },
+  standard: { name: "Standard 6-Month", priceBdt: 5400, monthlyBdt: 900, period: "6 months", color: "#8b5cf6", icon: Star },
+  yearly: { name: "Enterprise 12-Month", priceBdt: 6000, monthlyBdt: 500, period: "12 months", color: "#f59e0b", icon: Crown },
+  custom: { name: "Custom Setup", priceBdt: 10000, period: "one-time", color: "#f43f5e", icon: Rocket },
 };
 
 function Countdown({ submittedAt }: { submittedAt: string }) {
@@ -77,6 +78,7 @@ function CopyButton({ value }: { value: string }) {
 }
 
 export default function Payment() {
+  const { symbol, formatPrice } = useCurrency();
   const { user, isLoading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -332,7 +334,7 @@ export default function Payment() {
           </div>
           <div>
             <p className="text-white font-bold text-sm">{planInfo.name}</p>
-            <p className="text-slate-400 text-xs">{planInfo.price} <span className="text-slate-600">{planInfo.period}</span></p>
+            <p className="text-slate-400 text-xs">{formatPrice(planInfo.priceBdt, 0)} {planInfo.monthlyBdt ? `(${formatPrice(planInfo.monthlyBdt, 0)}/mo)` : ""} <span className="text-slate-600">{planInfo.period}</span></p>
           </div>
           {!showResubmitForm && (
             <button
@@ -421,7 +423,7 @@ export default function Payment() {
               ) : (
                 <>
                   <p className="text-slate-400 text-xs leading-relaxed">
-                    Open your <span className="font-semibold text-white capitalize">{method}</span> app and send <span className="font-semibold" style={{ color: planInfo.color }}>{planInfo.price}</span> to the following number:
+                    Open your <span className="font-semibold text-white capitalize">{method}</span> app and send <span className="font-semibold" style={{ color: planInfo.color }}>{formatPrice(planInfo.priceBdt, 0)}</span> to the following number:
                   </p>
                   <div className="flex items-center justify-between p-3 rounded-lg" style={{ background: "rgba(0,0,0,0.3)" }}>
                     <div>
