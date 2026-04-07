@@ -128948,6 +128948,26 @@ var router5 = (0, import_express5.Router)();
 function getMonthKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
+function buildMonthlyNetRatios(records, expenses) {
+  const revenueByMonth = {};
+  for (const r2 of records) {
+    const ym = getMonthKey(new Date(r2.date));
+    revenueByMonth[ym] = (revenueByMonth[ym] || 0) + (r2.price || 0);
+  }
+  const expensesByMonth = {};
+  for (const e2 of expenses) {
+    const ym = getMonthKey(new Date(e2.date));
+    expensesByMonth[ym] = (expensesByMonth[ym] || 0) + Number(e2.amount || 0);
+  }
+  const ratios = {};
+  for (const ym of /* @__PURE__ */ new Set([...Object.keys(revenueByMonth), ...Object.keys(expensesByMonth)])) {
+    const rev = revenueByMonth[ym] || 0;
+    const exp = expensesByMonth[ym] || 0;
+    const net = Math.max(0, rev - exp);
+    ratios[ym] = rev > 0 ? net / rev : 0;
+  }
+  return ratios;
+}
 function getMonthLabel(key) {
   const [y, m2] = key.split("-");
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -129046,30 +129066,26 @@ router5.get("/finance", requireAuth, requirePermission("finance"), async (req, r
   }));
   const yearlyRevenueBreakdown = Object.entries(revenueByYear).map(([year, revenue]) => ({ year, revenue: parseFloat(revenue.toFixed(2)) })).sort((a, b) => Number(a.year) - Number(b.year));
   const productRevenueChart = Object.entries(revenueByProduct).map(([product, revenue]) => ({ product, revenue })).sort((a, b) => b.revenue - a.revenue);
-  const allTimeNetProfit = Math.max(0, totalRevenue - totalExpenses);
-  const monthlyNetProfit = Math.max(0, monthlyRevenue - monthlyExpenses);
-  const allTimeNetRatio = totalRevenue > 0 ? allTimeNetProfit / totalRevenue : 0;
-  const monthlyNetRatioFactor = monthlyRevenue > 0 ? monthlyNetProfit / monthlyRevenue : 0;
-  let partnerGrossThisMonth = 0;
-  let partnerGrossAllTime = 0;
+  const monthlyNetRatios = buildMonthlyNetRatios(records, expenses);
+  const currentYM = getMonthKey(now);
+  let partnerEarnedAllTime = 0;
+  let partnerEarnedThisMonth = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
     if (record.customerPaymentStatus === "Unpaid") continue;
     const product = record.product || "Netflix";
+    const ym = getMonthKey(new Date(record.date));
+    const ratio = monthlyNetRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
       if (pct > 0) {
-        const grossShare = record.price * pct / 100;
-        partnerGrossAllTime += grossShare;
-        if (new Date(record.date) >= startOfMonth) {
-          partnerGrossThisMonth += grossShare;
-        }
+        const netShare = record.price * pct / 100 * ratio;
+        partnerEarnedAllTime += netShare;
+        if (ym === currentYM) partnerEarnedThisMonth += netShare;
       }
     }
   }
-  const partnerEarnedAllTime = partnerGrossAllTime * allTimeNetRatio;
-  const partnerEarnedThisMonth = partnerGrossThisMonth * monthlyNetRatioFactor;
   const activePayments = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId)));
   const partnerPaidThisMonth = activePayments.filter((p) => new Date(p.date) >= startOfMonth).reduce((sum, p) => sum + (p.amount || 0), 0);
   const partnerPaidAllTime = activePayments.reduce((sum, p) => sum + (p.amount || 0), 0);
@@ -129258,37 +129274,37 @@ router5.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, r
   const isBalanced = parseFloat((grandTotalPartnerShare + grandTotalAdminProfit).toFixed(2)) === grandTotalRevenue;
   const Expense = getExpenseModel(db);
   const icExpensesDocs = await Expense.find();
-  const icTotalRevenue = records.reduce((s2, r2) => s2 + (r2.price || 0), 0);
-  const icTotalExpenses = icExpensesDocs.reduce((s2, e2) => s2 + (e2.amount || 0), 0);
-  const icNetProfit = Math.max(0, icTotalRevenue - icTotalExpenses);
-  const icNetRatio = icTotalRevenue > 0 ? icNetProfit / icTotalRevenue : 0;
+  const icMonthlyRatios = buildMonthlyNetRatios(records, icExpensesDocs);
   const activePartnerIds = new Set(partners.map((p) => String(p._id)));
   const sumOfIndividualBalances = parseFloat(partners.reduce((total, partner) => {
     const shares = partner.productShares;
-    let grossEarned = 0;
+    let netEarned = 0;
     for (const record of records) {
       if (record.partnerShareSettled) continue;
       if (record.customerPaymentStatus === "Unpaid") continue;
       const product = record.product || "Netflix";
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) grossEarned += record.price * pct / 100;
+      if (pct > 0) {
+        const ym = getMonthKey(new Date(record.date));
+        netEarned += record.price * pct / 100 * (icMonthlyRatios[ym] ?? 0);
+      }
     }
-    const netEarned = grossEarned * icNetRatio;
     const paid = allPayments.filter((p) => String(p.partnerId) === String(partner._id)).reduce((s2, p) => s2 + (p.amount || 0), 0);
     return total + Math.max(0, netEarned - paid);
   }, 0).toFixed(2));
-  let globalGrossEarned = 0;
+  let globalNetEarned = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
     if (record.customerPaymentStatus === "Unpaid") continue;
     const product = record.product || "Netflix";
+    const ym = getMonthKey(new Date(record.date));
+    const ratio = icMonthlyRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) globalGrossEarned += record.price * pct / 100;
+      if (pct > 0) globalNetEarned += record.price * pct / 100 * ratio;
     }
   }
-  const globalNetEarned = globalGrossEarned * icNetRatio;
   const globalPaid = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId))).reduce((s2, p) => s2 + (p.amount || 0), 0);
   const globalBalance = parseFloat(Math.max(0, globalNetEarned - globalPaid).toFixed(2));
   const balancesCoherent = sumOfIndividualBalances === globalBalance;
@@ -129621,25 +129637,26 @@ router5.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, re
     const result = await PartnerPayment.deleteMany({ _id: { $in: orphanedIds } });
     removedCount = result.deletedCount ?? 0;
   }
-  const totalRevenue = records.reduce((sum, r2) => sum + (r2.price || 0), 0);
-  const totalExpenses = expenses.reduce((sum, e2) => sum + (e2.amount || 0), 0);
-  const netProfit = Math.max(0, totalRevenue - totalExpenses);
-  const netRatio = totalRevenue > 0 ? netProfit / totalRevenue : 0;
-  let totalGrossEarned = 0;
+  const syncMonthlyRatios = buildMonthlyNetRatios(records, expenses);
+  let totalNetEarned = 0;
   for (const record of records) {
     if (record.partnerShareSettled) continue;
     if (record.customerPaymentStatus === "Unpaid") continue;
     const product = record.product || "Netflix";
+    const ym = getMonthKey(new Date(record.date));
+    const ratio = syncMonthlyRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = partner.productShares;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) totalGrossEarned += record.price * pct / 100;
+      if (pct > 0) totalNetEarned += record.price * pct / 100 * ratio;
     }
   }
-  const totalNetEarned = totalGrossEarned * netRatio;
   const activePayments = allPayments.filter((p) => activePartnerIds.has(String(p.partnerId)));
   const totalPaid = activePayments.reduce((sum, p) => sum + (p.amount || 0), 0);
   const newBalance = Math.max(0, totalNetEarned - totalPaid);
+  const totalRevenue = records.reduce((sum, r2) => sum + (r2.price || 0), 0);
+  const totalExpenses = expenses.reduce((sum, e2) => sum + Number(e2.amount || 0), 0);
+  const netProfit = Math.max(0, totalRevenue - totalExpenses);
   res.json({
     removedCount,
     totalRevenue: parseFloat(totalRevenue.toFixed(2)),

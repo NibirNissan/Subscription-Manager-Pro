@@ -9,6 +9,27 @@ function getMonthKey(date: Date): string {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
+function buildMonthlyNetRatios(records: any[], expenses: any[]): Record<string, number> {
+  const revenueByMonth: Record<string, number> = {};
+  for (const r of records) {
+    const ym = getMonthKey(new Date(r.date));
+    revenueByMonth[ym] = (revenueByMonth[ym] || 0) + (r.price || 0);
+  }
+  const expensesByMonth: Record<string, number> = {};
+  for (const e of expenses) {
+    const ym = getMonthKey(new Date(e.date));
+    expensesByMonth[ym] = (expensesByMonth[ym] || 0) + Number(e.amount || 0);
+  }
+  const ratios: Record<string, number> = {};
+  for (const ym of new Set([...Object.keys(revenueByMonth), ...Object.keys(expensesByMonth)])) {
+    const rev = revenueByMonth[ym] || 0;
+    const exp = expensesByMonth[ym] || 0;
+    const net = Math.max(0, rev - exp);
+    ratios[ym] = rev > 0 ? net / rev : 0;
+  }
+  return ratios;
+}
+
 function getMonthLabel(key: string): string {
   const [y, m] = key.split("-");
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -136,46 +157,34 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
     .map(([product, revenue]) => ({ product, revenue }))
     .sort((a, b) => b.revenue - a.revenue);
 
-  // ── Partner balance calculation ──────────────────────────────────────────
-  // Formula (strict):
-  //   Net Profit        = Total Revenue − Total Expenses          (clamped to 0)
-  //   Partner Net Share = Gross Partner Share × (Net Profit / Total Revenue)
-  //   Balance Due       = Partner Net Share − Payments Already Made
-  //
-  // "Gross Partner Share" is summed ONLY from records that are:
-  //   • NOT settled (partnerShareSettled != true)
-  //   • NOT awaiting customer payment (customerPaymentStatus != "Unpaid")
-  // This ensures balance can never mathematically exceed net profit.
+  // ── Partner balance calculation (per-month bucketed) ────────────────────
+  // Revenue and expenses bucketed by calendar month independently.
+  // For each month: monthNetRatio = (monthRevenue − monthExpenses) / monthRevenue
+  // Partner earned = sum of (price × pct%) × monthNetRatio for that record's month
+  // Balance Due = all-time earned − payments
 
-  const allTimeNetProfit   = Math.max(0, totalRevenue   - totalExpenses);
-  const monthlyNetProfit   = Math.max(0, monthlyRevenue - monthlyExpenses);
-  const allTimeNetRatio    = totalRevenue   > 0 ? allTimeNetProfit   / totalRevenue   : 0;
-  const monthlyNetRatioFactor = monthlyRevenue > 0 ? monthlyNetProfit / monthlyRevenue : 0;
+  const monthlyNetRatios = buildMonthlyNetRatios(records, expenses);
+  const currentYM = getMonthKey(now);
 
-  let partnerGrossThisMonth = 0;
-  let partnerGrossAllTime   = 0;
+  let partnerEarnedAllTime   = 0;
+  let partnerEarnedThisMonth = 0;
   for (const record of records) {
     if ((record as any).partnerShareSettled) continue;
     if ((record as any).customerPaymentStatus === "Unpaid") continue;
     const product = (record as any).product || "Netflix";
+    const ym = getMonthKey(new Date((record as any).date));
+    const ratio = monthlyNetRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
       if (pct > 0) {
-        const grossShare = ((record as any).price * pct) / 100;
-        partnerGrossAllTime += grossShare;
-        if (new Date((record as any).date) >= startOfMonth) {
-          partnerGrossThisMonth += grossShare;
-        }
+        const netShare = ((record as any).price * pct / 100) * ratio;
+        partnerEarnedAllTime += netShare;
+        if (ym === currentYM) partnerEarnedThisMonth += netShare;
       }
     }
   }
 
-  // Net Profit × Partner% — partner earns their share of net profit, not gross revenue
-  const partnerEarnedAllTime    = partnerGrossAllTime   * allTimeNetRatio;
-  const partnerEarnedThisMonth  = partnerGrossThisMonth * monthlyNetRatioFactor;
-
-  // Only count payments to currently active partners (exclude ghost/deleted partner payments)
   const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
 
   const partnerPaidThisMonth = activePayments
@@ -414,48 +423,44 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
   const grandTotalAdminProfit = parseFloat(summary.reduce((s, r) => s + r.adminProfit, 0).toFixed(2));
   const isBalanced = parseFloat((grandTotalPartnerShare + grandTotalAdminProfit).toFixed(2)) === grandTotalRevenue;
 
-  // ── Balance coherence check — uses strict net-profit formula ────────────
-  // Net Profit = Total Revenue − Total Expenses
-  // Each partner's balance = their gross share (non-settled, customer-paid) × netRatio − paid
+  // ── Balance coherence check — uses per-month net-profit formula ──────────
   const Expense = getExpenseModel(db);
-  const icExpensesDocs  = await Expense.find();
-  const icTotalRevenue  = records.reduce((s: number, r: any) => s + (r.price || 0), 0);
-  const icTotalExpenses = icExpensesDocs.reduce((s: number, e: any) => s + ((e as any).amount || 0), 0);
-  const icNetProfit     = Math.max(0, icTotalRevenue - icTotalExpenses);
-  const icNetRatio      = icTotalRevenue > 0 ? icNetProfit / icTotalRevenue : 0;
+  const icExpensesDocs = await Expense.find();
+  const icMonthlyRatios = buildMonthlyNetRatios(records, icExpensesDocs);
 
   const activePartnerIds = new Set(partners.map((p: any) => String(p._id)));
   const sumOfIndividualBalances = parseFloat(partners.reduce((total: number, partner: any) => {
     const shares = (partner as any).productShares as Map<string, number>;
-    let grossEarned = 0;
+    let netEarned = 0;
     for (const record of records) {
       if ((record as any).partnerShareSettled) continue;
       if ((record as any).customerPaymentStatus === "Unpaid") continue;
       const product = (record as any).product || "Netflix";
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) grossEarned += ((record as any).price * pct) / 100;
+      if (pct > 0) {
+        const ym = getMonthKey(new Date((record as any).date));
+        netEarned += ((record as any).price * pct / 100) * (icMonthlyRatios[ym] ?? 0);
+      }
     }
-    // Net Profit × Partner% — same formula as /finance and /payouts-summary
-    const netEarned = grossEarned * icNetRatio;
     const paid = allPayments
       .filter((p: any) => String(p.partnerId) === String(partner._id))
       .reduce((s: number, p: any) => s + (p.amount || 0), 0);
     return total + Math.max(0, netEarned - paid);
   }, 0).toFixed(2));
 
-  // Global balance: same formula, across all active partners
-  let globalGrossEarned = 0;
+  let globalNetEarned = 0;
   for (const record of records) {
     if ((record as any).partnerShareSettled) continue;
     if ((record as any).customerPaymentStatus === "Unpaid") continue;
     const product = (record as any).product || "Netflix";
+    const ym = getMonthKey(new Date((record as any).date));
+    const ratio = icMonthlyRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) globalGrossEarned += ((record as any).price * pct) / 100;
+      if (pct > 0) globalNetEarned += ((record as any).price * pct / 100) * ratio;
     }
   }
-  const globalNetEarned = globalGrossEarned * icNetRatio;
   const globalPaid = allPayments
     .filter((p: any) => activePartnerIds.has(String(p.partnerId)))
     .reduce((s: number, p: any) => s + (p.amount || 0), 0);
@@ -818,32 +823,30 @@ router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res
     removedCount = result.deletedCount ?? 0;
   }
 
-  // ── Strict net-profit formula (same as /finance and /payouts-summary) ────
-  // Net Profit = Total Revenue − Total Expenses  (clamped to 0)
-  // Partner Net Earned = sum(price × pct%) for non-settled, customer-paid records × netRatio
-  // Balance Due = Partner Net Earned − Payments Received
-  const totalRevenue  = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
-  const totalExpenses = expenses.reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
-  const netProfit     = Math.max(0, totalRevenue - totalExpenses);
-  const netRatio      = totalRevenue > 0 ? netProfit / totalRevenue : 0;
+  // ── Per-month net-profit formula (same as /finance and /payouts-summary) ──
+  const syncMonthlyRatios = buildMonthlyNetRatios(records, expenses);
 
-  let totalGrossEarned = 0;
+  let totalNetEarned = 0;
   for (const record of records) {
     if ((record as any).partnerShareSettled) continue;
     if ((record as any).customerPaymentStatus === "Unpaid") continue;
     const product = (record as any).product || "Netflix";
+    const ym = getMonthKey(new Date((record as any).date));
+    const ratio = syncMonthlyRatios[ym] ?? 0;
     for (const partner of partners) {
       const shares = (partner as any).productShares as Map<string, number>;
       const pct = shares?.get(product) ?? 0;
-      if (pct > 0) totalGrossEarned += ((record as any).price * pct) / 100;
+      if (pct > 0) totalNetEarned += ((record as any).price * pct / 100) * ratio;
     }
   }
 
-  // Net earned = gross × (NetProfit / TotalRevenue)
-  const totalNetEarned = totalGrossEarned * netRatio;
   const activePayments = allPayments.filter((p: any) => activePartnerIds.has(String(p.partnerId)));
   const totalPaid      = activePayments.reduce((sum: number, p: any) => sum + (p.amount || 0), 0);
   const newBalance     = Math.max(0, totalNetEarned - totalPaid);
+
+  const totalRevenue  = records.reduce((sum: number, r: any) => sum + (r.price || 0), 0);
+  const totalExpenses = expenses.reduce((sum: number, e: any) => sum + Number(e.amount || 0), 0);
+  const netProfit     = Math.max(0, totalRevenue - totalExpenses);
 
   res.json({
     removedCount,
