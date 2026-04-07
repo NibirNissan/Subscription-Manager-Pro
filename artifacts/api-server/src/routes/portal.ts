@@ -40,8 +40,23 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
   }
 
   const Sub = getSubscriptionModel(result.db);
+
+  let digits = phone.replace(/\D/g, "");
+  if (digits.startsWith("880")) digits = digits.slice(3);
+  if (digits.startsWith("0")) digits = digits.slice(1);
+
+  if (digits.length < 6) {
+    res.json({ found: false, subscriptions: [] });
+    return;
+  }
+
+  const phonePattern = digits.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";
+  const regex = new RegExp(phonePattern);
+
   const subs = await Sub.find({
-    whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") },
+    whatsappNumber: { $regex: regex },
+    isDeleted: { $ne: true },
+    isCancelled: { $ne: true },
   });
 
   if (subs.length === 0) {
@@ -51,7 +66,8 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
 
   const subscriptions = subs.map((sub: any) => {
     const expiryDate = new Date(sub.expiryDate);
-    const daysLeft = calcDaysLeft(expiryDate);
+    const isOneTime = Boolean(sub.isOneTime);
+    const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
     const deviceName = sub.deviceName || "";
     const isTvDevice = /tv/i.test(deviceName) || sub.deviceType === "TV";
     return {
@@ -64,10 +80,11 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
       deviceName,
       isTvDevice,
       isCancelled: sub.isCancelled || false,
+      isOneTime,
       startDate: new Date(sub.startDate).toISOString(),
       expiryDate: expiryDate.toISOString(),
       daysLeft,
-      isExpired: daysLeft <= 0,
+      isExpired: isOneTime ? false : daysLeft <= 0,
     };
   });
 

@@ -132,7 +132,7 @@ IDs: MongoDB ObjectId strings (not numeric)
 - `DELETE /api/employees/:id` — Remove employee (admin only)
 - `GET /api/saas/sellers` — All sellers (super admin only)
 - `GET /api/portal/:sellerUsername/info` — Public seller info
-- `GET /api/portal/:sellerUsername/check-status` — Public status check by phone
+- `GET /api/portal/:sellerUsername/check-status` — Public status check by phone (flexible phone matching: strips to core digits, end-anchored regex, filters deleted/cancelled, returns isOneTime flag)
 - `GET /api/portal/:sellerUsername/pricelist` — Public seller pricelist
 - `GET /api/portal/:sellerUsername/products` — Public seller products
 - `GET /api/subscriptions` — Returns { sharedAccounts, generalSubscriptions }

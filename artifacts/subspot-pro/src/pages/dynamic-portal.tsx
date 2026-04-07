@@ -29,6 +29,7 @@ interface SubInfo {
   deviceName: string;
   isTvDevice: boolean;
   isCancelled: boolean;
+  isOneTime: boolean;
   startDate: string;
   expiryDate: string;
   daysLeft: number;
@@ -115,7 +116,9 @@ function getServiceBrand(name: string): ServiceBrand {
   return { label: name.charAt(0).toUpperCase(), bg: colors[idx], fg: "#fff", ring: colors[idx] };
 }
 
-function getDaysLeftBadge(days: number) {
+function getDaysLeftBadge(days: number, isOneTime = false) {
+  if (isOneTime)
+    return <Badge className="bg-indigo-500/15 text-indigo-400 border-indigo-500/30 font-mono text-xs">Active</Badge>;
   if (days <= 0)
     return <Badge className="bg-red-500/15 text-red-400 border-red-500/30 font-mono text-xs">Expired {Math.abs(days)}d ago</Badge>;
   if (days <= 7)
@@ -505,8 +508,10 @@ export default function DynamicPortal() {
                     WebkitBackdropFilter: "blur(20px)",
                     borderWidth: 1,
                     borderStyle: "solid",
-                    borderColor: sub.isExpired ? "rgba(239,68,68,0.45)" : "rgba(16,185,129,0.35)",
-                    boxShadow: sub.isExpired
+                    borderColor: sub.isOneTime ? "rgba(99,102,241,0.4)" : sub.isExpired ? "rgba(239,68,68,0.45)" : "rgba(16,185,129,0.35)",
+                    boxShadow: sub.isOneTime
+                      ? "0 0 28px -4px rgba(99,102,241,0.3), inset 0 0 80px -30px rgba(99,102,241,0.07)"
+                      : sub.isExpired
                       ? "0 0 28px -4px rgba(239,68,68,0.4), inset 0 0 80px -30px rgba(239,68,68,0.07)"
                       : "0 0 28px -4px rgba(16,185,129,0.4), inset 0 0 80px -30px rgba(16,185,129,0.07)",
                   }}
@@ -540,7 +545,7 @@ export default function DynamicPortal() {
                           )}
                         </div>
                       </div>
-                      {getDaysLeftBadge(sub.daysLeft)}
+                      {getDaysLeftBadge(sub.daysLeft, sub.isOneTime)}
                     </div>
 
                     {/* Credentials */}
@@ -605,46 +610,58 @@ export default function DynamicPortal() {
                       </div>
                     )}
 
-                    {/* Dates */}
-                    <div className="grid grid-cols-2 gap-3 mb-3">
-                      <div>
-                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
-                        <p className="text-xs text-slate-300 font-medium">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
-                      </div>
-                      <div>
-                        <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Expiry Date</p>
-                        <p className={`text-xs font-bold ${sub.isExpired ? "text-red-400" : "text-white"}`}>
-                          {format(new Date(sub.expiryDate), "MMM d, yyyy")}
-                        </p>
-                      </div>
-                    </div>
-
-                    {/* Progress bar */}
-                    <div className="mb-4">
-                      <div className="flex justify-between items-center mb-1.5">
-                        <div className="flex items-center gap-1.5">
-                          {sub.daysLeft > 0 ? (
-                            <><Clock size={10} className="text-emerald-400" /><span className="text-emerald-400 text-[11px] font-semibold">{sub.daysLeft}d remaining</span></>
-                          ) : (
-                            <><AlertCircle size={10} className="text-red-400" /><span className="text-red-400 text-[11px] font-semibold">Expired</span></>
-                          )}
+                    {/* Dates — hidden for one-time/lifetime subs */}
+                    {!sub.isOneTime && (
+                      <>
+                        <div className="grid grid-cols-2 gap-3 mb-3">
+                          <div>
+                            <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Start Date</p>
+                            <p className="text-xs text-slate-300 font-medium">{format(new Date(sub.startDate), "MMM d, yyyy")}</p>
+                          </div>
+                          <div>
+                            <p className="text-[9px] uppercase tracking-wider text-slate-500 font-semibold mb-1">Expiry Date</p>
+                            <p className={`text-xs font-bold ${sub.isExpired ? "text-red-400" : "text-white"}`}>
+                              {format(new Date(sub.expiryDate), "MMM d, yyyy")}
+                            </p>
+                          </div>
                         </div>
-                        <span className="text-[10px] text-slate-500 font-mono">{pct}%</span>
+
+                        {/* Progress bar */}
+                        <div className="mb-4">
+                          <div className="flex justify-between items-center mb-1.5">
+                            <div className="flex items-center gap-1.5">
+                              {sub.daysLeft > 0 ? (
+                                <><Clock size={10} className="text-emerald-400" /><span className="text-emerald-400 text-[11px] font-semibold">{sub.daysLeft}d remaining</span></>
+                              ) : (
+                                <><AlertCircle size={10} className="text-red-400" /><span className="text-red-400 text-[11px] font-semibold">Expired</span></>
+                              )}
+                            </div>
+                            <span className="text-[10px] text-slate-500 font-mono">{pct}%</span>
+                          </div>
+                          <div className="h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-1000"
+                              style={{
+                                width: `${Math.max(pct > 0 ? 2 : 0, pct)}%`,
+                                background: sub.isExpired
+                                  ? "#ef4444"
+                                  : pct <= 20
+                                  ? "linear-gradient(90deg,#f59e0b,#ef4444)"
+                                  : "linear-gradient(90deg,#10b981,#6366f1)",
+                              }}
+                            />
+                          </div>
+                        </div>
+                      </>
+                    )}
+                    {sub.isOneTime && (
+                      <div className="mb-4 py-2 px-3 rounded-xl bg-indigo-500/10 border border-indigo-500/25">
+                        <div className="flex items-center gap-1.5">
+                          <Check size={12} className="text-indigo-400" />
+                          <span className="text-indigo-300 text-xs font-semibold">Lifetime / One-Time Subscription</span>
+                        </div>
                       </div>
-                      <div className="h-1.5 bg-slate-800/80 rounded-full overflow-hidden">
-                        <div
-                          className="h-full rounded-full transition-all duration-1000"
-                          style={{
-                            width: `${Math.max(pct > 0 ? 2 : 0, pct)}%`,
-                            background: sub.isExpired
-                              ? "#ef4444"
-                              : pct <= 20
-                              ? "linear-gradient(90deg,#f59e0b,#ef4444)"
-                              : "linear-gradient(90deg,#10b981,#6366f1)",
-                          }}
-                        />
-                      </div>
-                    </div>
+                    )}
 
                     {/* Actions */}
                     <div className="flex gap-2 pt-3 border-t border-slate-800/50">
