@@ -491,8 +491,6 @@ export default function Dashboard() {
     toast({ title: `Exported ${productName} data` });
   };
 
-  if (!user) return null;
-
   const deadKeySet = useMemo(() => {
     const set = new Set<string>();
     for (const acc of sharedAccounts) {
@@ -500,6 +498,8 @@ export default function Dashboard() {
     }
     return set;
   }, [sharedAccounts]);
+
+  if (!user) return null;
 
   const renderProfileRow = (sub: any, showProduct = false, isDead = false) => {
     const followStatus = (sub.followUpStatus || "Pending") as FollowUpStatus;
