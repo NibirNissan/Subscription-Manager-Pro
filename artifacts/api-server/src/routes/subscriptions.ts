@@ -650,11 +650,13 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
     }
 
     // Check if target account exists — either via active subscriptions or in the AccountInventory
+    // Only count non-deleted, non-cancelled subscriptions — matching the same logic used by GET /subscriptions
     const escapedNew = normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const existingInTarget = await Sub.find({
       gmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
       product,
       isDeleted: { $ne: true },
+      isCancelled: { $ne: true },
     });
 
     if (existingInTarget.length === 0) {

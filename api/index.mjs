@@ -128791,7 +128791,8 @@ router4.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, 
     const existingInTarget = await Sub.find({
       gmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
       product,
-      isDeleted: { $ne: true }
+      isDeleted: { $ne: true },
+      isCancelled: { $ne: true }
     });
     if (existingInTarget.length === 0) {
       const Inv = getAccountInventoryModel(db);
