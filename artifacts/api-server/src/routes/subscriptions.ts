@@ -297,7 +297,8 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
       res.status(400).json({ error: "Gmail account is required for shared products" });
       return;
     }
-    const existingForGmail = await Sub.find({ gmail, product: productName });
+    // Only count active (non-deleted, non-cancelled) profiles — same logic as GET /subscriptions usedSlots
+    const existingForGmail = await Sub.find({ gmail, product: productName, isDeleted: { $ne: true }, isCancelled: { $ne: true } });
     const maxSlots = getMaxSlots(categories, productName);
     if (existingForGmail.length >= maxSlots) {
       res.status(400).json({ error: `This Gmail account already has ${maxSlots} profiles (maximum for ${productName})` });
