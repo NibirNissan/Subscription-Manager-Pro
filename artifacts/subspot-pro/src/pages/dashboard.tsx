@@ -15,7 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -86,8 +86,18 @@ export default function Dashboard() {
     count: number;
   } | null>(null);
 
+  const [changeCategorySub, setChangeCategorySub] = useState<any | null>(null);
+  const [changeCategoryProduct, setChangeCategoryProduct] = useState("");
+  const [changeCategoryGmail, setChangeCategoryGmail] = useState("");
+  const [changeCategoryProfile, setChangeCategoryProfile] = useState("");
+  const [changeCategoryPending, setChangeCategoryPending] = useState(false);
+
   const GENERAL_PAGE_SIZE = 20;
   const SHARED_PAGE_SIZE  = 10;
+
+  function getApiBase() {
+    return import.meta.env.BASE_URL.replace(/\/$/, "");
+  }
 
   const { data: summary } = useGetDashboardSummary({
     query: { queryKey: getGetDashboardSummaryQueryKey() }
@@ -244,6 +254,42 @@ export default function Dashboard() {
       invalidateAll();
     } catch (error: any) {
       toast({ title: "Failed to cancel", description: error?.data?.error, variant: "destructive" });
+    }
+  };
+
+  const handleChangeCategorySubmit = async () => {
+    if (!changeCategorySub || !changeCategoryProduct) {
+      toast({ title: "Please select a target category", variant: "destructive" });
+      return;
+    }
+    const targetCat = categories.find((c: any) => c.name === changeCategoryProduct);
+    if (targetCat?.isShared && !changeCategoryGmail) {
+      toast({ title: "Please select a Gmail account for this shared category", variant: "destructive" });
+      return;
+    }
+    setChangeCategoryPending(true);
+    try {
+      const token = getAuthToken();
+      const res = await fetch(`${getApiBase()}/api/subscriptions/${changeCategorySub.id}/change-category`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          newProduct: changeCategoryProduct,
+          newGmail: changeCategoryGmail || undefined,
+          newProfileName: changeCategoryProfile || undefined,
+        }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to change category");
+      }
+      toast({ title: "Category changed successfully" });
+      invalidateAll();
+      setChangeCategorySub(null);
+    } catch (err: any) {
+      toast({ title: "Change category failed", description: err.message, variant: "destructive" });
+    } finally {
+      setChangeCategoryPending(false);
     }
   };
 
@@ -591,6 +637,9 @@ export default function Dashboard() {
                 </Button>
                 <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => setEditingSub(sub)} title="Edit">
                   <Pencil size={16} />
+                </Button>
+                <Button variant="ghost" size="icon" className="h-8 w-8 text-teal-400 hover:text-teal-300 hover:bg-teal-500/10" onClick={() => { setChangeCategorySub(sub); setChangeCategoryProduct(sub.product || ""); setChangeCategoryGmail(""); setChangeCategoryProfile(""); }} title="Change Category">
+                  <FolderInput size={16} />
                 </Button>
                 {!sub.isOneTime && (
                   <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
@@ -1247,6 +1296,62 @@ export default function Dashboard() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!changeCategorySub} onOpenChange={(open) => { if (!open) setChangeCategorySub(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader><DialogTitle>Change Category</DialogTitle></DialogHeader>
+          {changeCategorySub && (() => {
+            const targetCat = categories.find((c: any) => c.name === changeCategoryProduct);
+            const isTargetShared = targetCat?.isShared ?? false;
+            return (
+              <div className="space-y-4">
+                <p className="text-sm text-muted-foreground">
+                  Moving <span className="font-semibold text-foreground">{changeCategorySub.customerName}</span> from <span className="font-mono text-xs bg-muted px-1.5 py-0.5 rounded">{changeCategorySub.product}</span> to a new category.
+                </p>
+                <div className="space-y-2">
+                  <Label>Target Category</Label>
+                  <Select value={changeCategoryProduct} onValueChange={(val) => { setChangeCategoryProduct(val); setChangeCategoryGmail(""); setChangeCategoryProfile(""); }}>
+                    <SelectTrigger><SelectValue placeholder="Select category…" /></SelectTrigger>
+                    <SelectContent>
+                      {categories.map((c: any) => (
+                        <SelectItem key={c.name} value={c.name}>{c.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                {isTargetShared && (
+                  <>
+                    <div className="space-y-2">
+                      <Label className="flex items-center gap-1.5">
+                        Gmail / Shared Account
+                        <span className="text-indigo-400 text-xs font-normal">↓ available slots only</span>
+                      </Label>
+                      <GmailSuggestInput
+                        value={changeCategoryGmail}
+                        onChange={setChangeCategoryGmail}
+                        product={changeCategoryProduct}
+                        onSelect={(email, _pw, _tv) => setChangeCategoryGmail(email)}
+                        placeholder="Select or type a Gmail…"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label>Profile Name <span className="text-muted-foreground text-xs font-normal">(optional)</span></Label>
+                      <Input placeholder="e.g. Profile 1" value={changeCategoryProfile} onChange={(e) => setChangeCategoryProfile(e.target.value)} />
+                    </div>
+                  </>
+                )}
+                <Button
+                  onClick={handleChangeCategorySubmit}
+                  className="w-full"
+                  disabled={changeCategoryPending || !changeCategoryProduct || (isTargetShared && !changeCategoryGmail)}
+                >
+                  {changeCategoryPending ? "Changing…" : "Change Category"}
+                </Button>
+              </div>
+            );
+          })()}
         </DialogContent>
       </Dialog>
 

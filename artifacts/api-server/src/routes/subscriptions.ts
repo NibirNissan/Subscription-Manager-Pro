@@ -700,6 +700,72 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
   }
 });
 
+router.post("/subscriptions/:id/change-category", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+  try {
+    const db = (req as any).tenantDb;
+    const Sub = getSubscriptionModel(db);
+    const id = req.params.id;
+    if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+
+    const { newProduct, newGmail, newProfileName } = req.body;
+    if (!newProduct?.trim()) { res.status(400).json({ error: "New product category is required" }); return; }
+
+    const existing = await Sub.findById(id);
+    if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
+
+    const sellerId = (req as any).currentUser?.sellerId;
+    const categories = await getSellerCategories(sellerId);
+
+    const targetCat = getCategoryForProduct(categories, newProduct.trim());
+    if (!targetCat) {
+      res.status(400).json({ error: `Category "${newProduct}" not found.` });
+      return;
+    }
+
+    const updateData: any = { product: newProduct.trim() };
+
+    if (targetCat.isShared) {
+      if (!newGmail?.trim()) {
+        res.status(400).json({ error: "A Gmail account is required for shared categories." });
+        return;
+      }
+      const normalizedNew = newGmail.trim().toLowerCase();
+      const escapedNew = normalizedNew.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+      // Count only active (non-deleted, non-cancelled) slots — same logic as GET /subscriptions
+      const existingInTarget = await Sub.find({
+        gmail: { $regex: new RegExp(`^${escapedNew}$`, "i") },
+        product: newProduct.trim(),
+        isDeleted: { $ne: true },
+        isCancelled: { $ne: true },
+      });
+
+      const maxSlots = targetCat.slotCount;
+      const slotsOccupied = existingInTarget.filter((s: any) => s._id.toString() !== id).length;
+      if (slotsOccupied >= maxSlots) {
+        res.status(400).json({
+          error: `Target account "${newGmail.trim()}" is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account or free up a slot first.`,
+        });
+        return;
+      }
+
+      updateData.gmail = newGmail.trim();
+      if (newProfileName?.trim()) updateData.profileName = newProfileName.trim();
+    } else {
+      // Moving to non-shared category — clear shared account fields
+      updateData.gmail = "";
+      updateData.profileName = newProfileName?.trim() || "";
+    }
+
+    const updated = await Sub.findByIdAndUpdate(id, { $set: updateData }, { new: true });
+    console.log(`[ChangeCategory] "${(existing as any).customerName}" moved from "${(existing as any).product}" → "${newProduct.trim()}"`);
+    res.json(formatSubscription(updated));
+  } catch (err: any) {
+    console.error("[ChangeCategory] Error:", err?.message);
+    res.status(500).json({ error: `Server error: ${err?.message || "Unknown error"}` });
+  }
+});
+
 router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
