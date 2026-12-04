@@ -54,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
   });
 
-  const isPublicRoute = location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location === "/customer" || location === "/customer/" || location === "/portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password" || location === "/pricing" || location === "/payment" || location.startsWith("/payment");
+  const isPublicRoute = (location === "/" && !token) || location === "/welcome" || location === "/login" || location === "/register" || location === "/check-status" || location === "/status" || location === "/customer-portal" || location === "/customer" || location === "/customer/" || location === "/portal" || location.startsWith("/portal/") || location === "/forgot-password" || location === "/verify-otp" || location === "/reset-password" || location === "/pricing" || location === "/payment" || location.startsWith("/payment");
 
   useEffect(() => {
     if (!token && !isPublicRoute) {
