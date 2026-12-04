@@ -17,6 +17,7 @@ import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
 import { applySystemTheme } from "@/lib/theme";
+import { ReferralCard } from "@/components/saas-platform";
 
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -525,6 +526,7 @@ export default function BrandingSettings() {
 
         {user?.role === "admin" && <SystemThemeCard isSuperAdmin={Boolean(user?.isSuperAdmin)} />}
         {user?.role === "admin" && <PortalThemeCard />}
+        {user?.role === "admin" && !user?.isSuperAdmin && <ReferralCard />}
 
         {/* Email Notifications */}
         <Card className="border-slate-800">

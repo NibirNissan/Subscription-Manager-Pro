@@ -1,4 +1,5 @@
 import { createBotJob } from "./bot";
+import { limitsFor } from "../lib/platform";
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
@@ -235,6 +236,16 @@ router.post("/subscriptions", requireAuth, requirePermission("subscriptions"), a
   if (!customerName) {
     res.status(400).json({ error: "Customer name is required" });
     return;
+  }
+
+  // Plan limit set on SaaS Network > Platform (0 = no limit).
+  const { maxCustomers } = await limitsFor(await Seller.findById(sellerId).select("isSuperAdmin planType").lean());
+  if (maxCustomers > 0) {
+    const current = await Sub.countDocuments({ isDeleted: { $ne: true }, isCancelled: { $ne: true } });
+    if (current >= maxCustomers) {
+      res.status(402).json({ error: `Your plan allows ${maxCustomers} active subscriptions. Upgrade your plan to add more.`, requiresUpgrade: true });
+      return;
+    }
   }
 
   const productName = product || "General";

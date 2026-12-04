@@ -16,6 +16,7 @@ import {
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CurrencyToggle } from "@/components/currency-toggle";
+import { AnnouncementBar } from "@/components/announcement-bar";
 
 function fetchPaymentSummary() {
   const token = getAuthToken();
@@ -423,6 +424,7 @@ export function Layout({ children }: LayoutProps) {
           </div>
         )}
 
+        <AnnouncementBar />
         <main className="flex-1 overflow-y-auto">
           {children}
         </main>

@@ -1,3 +1,5 @@
+import { getPlatform, isPastGrace, clearPlatformCache } from "../lib/platform";
+import { PlatformSettings } from "../models/PlatformSettings";
 import { Router, type IRouter } from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
@@ -26,6 +28,16 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return stored === password;
   })();
   if (sellerPasswordMatch) {
+    const approval = (seller as any).approvalStatus || "approved";
+    if (approval === "pending") {
+      res.status(403).json({ error: "Your account is waiting for approval. You will be able to sign in once it is approved.", approvalStatus: "pending" });
+      return;
+    }
+    if (approval === "rejected") {
+      res.status(403).json({ error: "Your registration was not approved. Please contact support.", approvalStatus: "rejected" });
+      return;
+    }
+    Seller.updateOne({ _id: seller._id }, { $set: { lastLoginAt: new Date() } }).catch(() => {});
     const token = await createToken(seller._id.toString(), "seller");
     res.json({
       user: {
@@ -85,7 +97,29 @@ router.post("/auth/login", async (req, res): Promise<void> => {
 });
 
 router.post("/auth/register", async (req, res): Promise<void> => {
-  const { username, password, email, displayName, businessName, phone, estimatedCustomers, tenantMongoUri } = req.body;
+  const { username, password, email, displayName, businessName, phone, estimatedCustomers, tenantMongoUri, inviteCode, referralCode } = req.body;
+
+  // Registration rules from SaaS Network > Platform.
+  const platform = await getPlatform(true);
+  const reg = platform.registration;
+  if (!reg.open) {
+    res.status(403).json({ error: "New registrations are closed right now. Please contact us." });
+    return;
+  }
+  const invite = String(inviteCode || "").trim().toUpperCase();
+  let inviteOk = false;
+  if (invite) {
+    const inv = (platform.invites || []).find((i: any) => i.code === invite);
+    inviteOk = Boolean(inv) && (!inv.maxUses || (inv.usedCount || 0) < inv.maxUses);
+    if (!inviteOk) { res.status(400).json({ error: "This invite code is not valid." }); return; }
+  }
+  if (reg.inviteOnly && !inviteOk) {
+    res.status(403).json({ error: "Registration is by invite only. Please enter your invite code." });
+    return;
+  }
+  const referrer: any = platform.referral?.enabled && referralCode
+    ? await Seller.findOne({ referralCode: String(referralCode).trim().toUpperCase() }).select("_id").lean()
+    : null;
 
   if (!username || !password || !businessName || !tenantMongoUri) {
     res.status(400).json({ error: "username, password, businessName, and tenantMongoUri are required" });
@@ -122,7 +156,8 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     return;
   }
 
-  const trialEndsAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+  const trialDays = Math.max(1, Number(reg.trialDays) || 30);
+  const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
   const seller = await Seller.create({
     username,
     password,
@@ -137,7 +172,17 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     planType: "trial",
     trialEndsAt,
     planEndsAt: trialEndsAt,
+    approvalStatus: reg.requireApproval && !inviteOk ? "pending" : "approved",
+    referredBy: referrer ? referrer._id : null,
   });
+  if (inviteOk) {
+    await PlatformSettings.updateOne({ key: "main", "invites.code": invite }, { $inc: { "invites.$.usedCount": 1 } });
+    clearPlatformCache();
+  }
+  if ((seller as any).approvalStatus === "pending") {
+    res.status(201).json({ pendingApproval: true, message: "Registration received. You can sign in once the admin approves your account." });
+    return;
+  }
 
   const token = await createToken(seller._id.toString(), "seller");
   res.status(201).json({
@@ -255,7 +300,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
 
     let planStatus = s.planStatus || "trial";
     const planEndsAt = s.planEndsAt ? new Date(s.planEndsAt) : null;
-    if (planStatus !== "expired" && planEndsAt && new Date() > planEndsAt) {
+    if (planStatus !== "expired" && planEndsAt && !s.isSuperAdmin && await isPastGrace(planEndsAt)) {
       planStatus = "expired";
       await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
     }
@@ -283,6 +328,9 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       primaryCurrency: s.primaryCurrency || "BDT",
       secondaryCurrency: s.secondaryCurrency || "USD",
       exchangeRate: s.exchangeRate || 120,
+      referralCode: s.referralCode || "",
+      // Days left of the grace period after planEndsAt (0 = none or not expired).
+      inGracePeriod: Boolean(planEndsAt && new Date() > planEndsAt && planStatus !== "expired"),
     });
   } else {
     const employee = await Employee.findById(session.userId);

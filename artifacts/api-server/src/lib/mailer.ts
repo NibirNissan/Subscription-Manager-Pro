@@ -431,3 +431,27 @@ export async function sendOtpEmail(to: string, otp: string, businessName?: strin
     throw err;
   }
 }
+
+/** Reminder to a seller that their Subspot Pro plan ends soon (SaaS Network > Platform > Reminders). */
+export async function sendPlanReminderEmail(to: string, data: { businessName: string; daysLeft: number; planEndsAt: Date; isTrial: boolean }): Promise<void> {
+  const resend = getResend();
+  const when = data.planEndsAt.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const what = data.isTrial ? "free trial" : "plan";
+  const subject = data.daysLeft <= 1
+    ? `Your Subspot Pro ${what} ends tomorrow`
+    : `Your Subspot Pro ${what} ends in ${data.daysLeft} days`;
+  const html = `
+  <div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:24px;color:#0f172a">
+    <h2 style="margin:0 0 12px">Hi ${escapeHtml(data.businessName)},</h2>
+    <p>Your Subspot Pro ${what} ends on <b>${when}</b> (${data.daysLeft} day${data.daysLeft === 1 ? "" : "s"} left).</p>
+    <p>Renew now so your dashboard, reminders and customer portal keep working without a break.</p>
+    <p style="margin:24px 0"><a href="${PUBLIC_APP_URL}/pricing" style="background:#f97316;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;font-weight:bold">Renew my plan</a></p>
+    <p style="color:#64748b;font-size:12px">You get this email because your account uses Subspot Pro.</p>
+  </div>`;
+  const { error } = await resend.emails.send({ from: FROM_ADDRESS, to, subject, html });
+  if (error) throw new Error(error.message);
+}
+
+function escapeHtml(s: string): string {
+  return String(s || "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] as string));
+}

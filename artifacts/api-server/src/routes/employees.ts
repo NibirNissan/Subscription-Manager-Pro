@@ -1,5 +1,7 @@
 import { Router, type IRouter } from "express";
 import { Employee } from "../models/Employee";
+import { Seller } from "../models/Seller";
+import { limitsFor } from "../lib/platform";
 import { requireAuth, requireAdmin, EMPLOYEE_PERMISSIONS } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -33,6 +35,13 @@ router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<v
   const existing = await Employee.findOne({ username });
   if (existing) {
     res.status(400).json({ error: "Username already taken" });
+    return;
+  }
+
+  // Plan limit set on SaaS Network > Platform (0 = no limit).
+  const { maxEmployees } = await limitsFor(await Seller.findById(sellerId).select("isSuperAdmin planType").lean());
+  if (maxEmployees > 0 && (await Employee.countDocuments({ sellerId })) >= maxEmployees) {
+    res.status(402).json({ error: `Your plan allows ${maxEmployees} employee account(s). Upgrade your plan to add more.`, requiresUpgrade: true });
     return;
   }
 

@@ -3,6 +3,7 @@ import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
 import { getSessionFromToken } from "../lib/tokens";
 import { getTenantConnection } from "../lib/tenantDb";
+import { isPastGrace } from "../lib/platform";
 
 export async function requireAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   const authHeader = req.headers.authorization;
@@ -143,7 +144,7 @@ export async function requireActivePlan(req: Request, res: Response, next: NextF
 
   const s = seller as any;
   let planStatus = s.planStatus || "trial";
-  if (planStatus !== "expired" && s.planEndsAt && new Date() > new Date(s.planEndsAt)) {
+  if (planStatus !== "expired" && s.planEndsAt && await isPastGrace(s.planEndsAt)) {
     planStatus = "expired";
     await Seller.findByIdAndUpdate(s._id, { planStatus: "expired" });
   }
