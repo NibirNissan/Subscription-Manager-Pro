@@ -156,6 +156,37 @@ export default function Pricing() {
     }
   }
 
+  // Prices, names and features are edited on SaaS Network > Plans & Rules; the
+  // built-in values above are used until that loads (and keep the card styling).
+  interface LivePlan { id: string; name: string; tagline: string; price: number; days: number; features: string[]; badge: string }
+  const { data: livePlans } = useQuery<LivePlan[]>({
+    queryKey: ["public-plans"],
+    queryFn: async () => {
+      const res = await fetch(`${getApiBase()}/api/public/plans`);
+      return res.ok ? res.json() : null;
+    },
+  });
+  const live = (id: string) => livePlans?.find((p) => p.id === id);
+  const starterLive = live("starter");
+  const starterMonthly = starterLive ? starterLive.price / Math.max(1, Math.round(starterLive.days / 30)) : 1200;
+  const plans = PLANS.filter((p) => !livePlans || !!live(p.id)).map((p) => {
+    const l = live(p.id);
+    if (!l) return p;
+    const months = Math.max(1, Math.round(l.days / 30));
+    const perMonth = Math.round(l.price / months);
+    const save = p.id !== "starter" && starterMonthly > 0 ? Math.round((1 - perMonth / starterMonthly) * 100) : 0;
+    return {
+      ...p, name: l.name, tagline: l.tagline, totalPrice: l.price, pricePerMonth: perMonth, durationMonths: months,
+      duration: months === 1 ? "1 month" : months % 12 === 0 ? `${months / 12} year${months > 12 ? "s" : ""}` : `${months} months`,
+      features: l.features.length ? l.features : p.features, badge: l.badge || null, saveBadge: save > 0 ? `SAVE ${save}%` : null,
+    };
+  });
+  const customLive = live("custom");
+  const customPlan = customLive
+    ? { ...CUSTOM_PLAN, name: customLive.name, tagline: customLive.tagline, price: customLive.price, features: customLive.features.length ? customLive.features : CUSTOM_PLAN.features }
+    : CUSTOM_PLAN;
+  const showCustom = !livePlans || !!customLive;
+
   const durationText = (days: number) =>
     days % 365 === 0 ? `${days / 365} year${days > 365 ? "s" : ""}` : days % 30 === 0 ? `${days / 30} month${days > 30 ? "s" : ""}` : `${days} days`;
 
@@ -261,7 +292,7 @@ export default function Pricing() {
 
         {/* Pricing cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
-          {PLANS.map((plan) => (
+          {plans.map((plan) => (
             <div
               key={plan.id}
               className={`relative rounded-2xl border bg-slate-900/70 backdrop-blur-sm flex flex-col transition-all duration-200 ${plan.color}`}
@@ -342,7 +373,7 @@ export default function Pricing() {
         </div>
 
         {/* Custom plan */}
-        <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/5 to-orange-500/5 p-5 sm:p-6">
+        {showCustom && <div className="rounded-2xl border border-amber-500/25 bg-gradient-to-r from-amber-500/5 to-orange-500/5 p-5 sm:p-6">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-4">
               <div className="w-11 h-11 rounded-xl bg-amber-500/15 flex items-center justify-center shrink-0">
@@ -350,12 +381,12 @@ export default function Pricing() {
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <p className="text-white font-bold">{CUSTOM_PLAN.name}</p>
+                  <p className="text-white font-bold">{customPlan.name}</p>
                   <Badge className="bg-amber-500/20 text-amber-400 border-amber-500/30 text-[10px] font-bold border">ONE-TIME</Badge>
                 </div>
-                <p className="text-slate-400 text-sm">{CUSTOM_PLAN.tagline}</p>
+                <p className="text-slate-400 text-sm">{customPlan.tagline}</p>
                 <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2">
-                  {CUSTOM_PLAN.features.map((f) => (
+                  {customPlan.features.map((f) => (
                     <span key={f} className="flex items-center gap-1 text-xs text-slate-400">
                       <Check size={11} className="text-amber-400 shrink-0" />{f}
                     </span>
@@ -364,7 +395,7 @@ export default function Pricing() {
               </div>
             </div>
             <div className="shrink-0 text-right">
-              <p className="text-2xl font-extrabold text-white mb-1">{formatPrice(CUSTOM_PLAN.price, 0)}</p>
+              <p className="text-2xl font-extrabold text-white mb-1">{formatPrice(customPlan.price, 0)}</p>
               <p className="text-slate-500 text-xs mb-2">One-time payment</p>
               <Button
                 onClick={() => handleSelectPlan("custom")}
@@ -375,7 +406,7 @@ export default function Pricing() {
               </Button>
             </div>
           </div>
-        </div>
+        </div>}
 
         {/* Offer code (offers made with a code are not listed above) */}
         <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 flex flex-col sm:flex-row sm:items-center gap-3">

@@ -39,6 +39,14 @@ const sellerSchema = new mongoose.Schema({
   primaryCurrency: { type: String, default: "BDT" },
   secondaryCurrency: { type: String, default: "USD" },
   exchangeRate: { type: Number, default: 120 },
+  // SaaS Network: sign-up approval, owner's notes, referral, reminder bookkeeping.
+  approvalStatus: { type: String, enum: ["approved", "pending", "rejected"], default: "approved" },
+  adminNote: { type: String, default: "" },
+  lastLoginAt: { type: Date, default: null },
+  referralCode: { type: String, default: "" },
+  referredBy: { type: mongoose.Schema.Types.ObjectId, ref: "Seller", default: null },
+  referralRewarded: { type: Boolean, default: false },
+  remindersSent: { type: [String], default: [] },
   createdAt: { type: Date, default: Date.now },
 });
 

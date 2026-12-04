@@ -5,6 +5,7 @@ import { PaymentRequest } from "../models/PaymentRequest";
 import { Seller } from "../models/Seller";
 import { SaasOffer } from "../models/SaasOffer";
 import { offerProblem } from "./offers";
+import { getPlan, getPlatform, addDaysFrom } from "../lib/platform";
 
 const router: IRouter = Router();
 
@@ -97,7 +98,9 @@ router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const amount = offer ? offer.price : (PLAN_PRICES[planType] ?? 0);
+  // List prices and lengths are edited on SaaS Network > Platform; the old numbers are the fallback.
+  const plan = await getPlan(planType);
+  const amount = offer ? offer.price : (plan?.price ?? PLAN_PRICES[planType] ?? 0);
 
   const pr = await PaymentRequest.create({
     sellerId: seller._id,
@@ -106,7 +109,7 @@ router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
     amount,
     offerId: offer ? offer._id : null,
     offerTitle: offer ? offer.title : "",
-    durationDays: offer ? offer.durationDays : null,
+    durationDays: offer ? offer.durationDays : (plan?.days ?? null),
     method,
     senderNumber: senderNumber.trim(),
     trxId: trxId.trim(),
@@ -252,7 +255,27 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperPerm
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
 
   const planType = (pr as any).planType as string;
-  const days = (pr as any).durationDays || PLAN_DAYS[planType] || 30;
+  let days = (pr as any).durationDays || (await getPlan(planType))?.days || PLAN_DAYS[planType] || 30;
+
+  // Referral: on the referred seller's first approved payment, both get free days.
+  const platform = await getPlatform();
+  const s0: any = seller;
+  let referralNote = "";
+  if (platform.referral?.enabled && s0.referredBy && !s0.referralRewarded) {
+    const referrer: any = await Seller.findById(s0.referredBy);
+    if (referrer) {
+      const extra = Math.max(0, Number(platform.referral.referrerDays) || 0);
+      if (extra > 0) {
+        const newEnd = addDaysFrom(referrer.planEndsAt, extra);
+        await Seller.updateOne({ _id: referrer._id }, {
+          $set: { planEndsAt: newEnd, ...(referrer.planStatus === "trial" ? { trialEndsAt: newEnd } : {}), ...(referrer.planStatus === "expired" ? { planStatus: "active" } : {}) },
+        });
+      }
+      days += Math.max(0, Number(platform.referral.newSellerDays) || 0);
+      referralNote = `Referral: ${referrer.businessName || referrer.username} got ${extra} days`;
+    }
+    await Seller.updateOne({ _id: s0._id }, { $set: { referralRewarded: true } });
+  }
 
   // Smart expiry: if seller has an active plan not yet expired, extend from their
   // existing expiry date. For trial users or expired plans, start fresh from today.
@@ -282,6 +305,7 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperPerm
     success: true,
     planEndsAt: planEndsAt.toISOString(),
     wasExtended,
+    referralNote,
     previousExpiry: existingExpiry ? existingExpiry.toISOString() : null,
   });
 });

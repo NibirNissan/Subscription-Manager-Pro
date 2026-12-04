@@ -442,6 +442,9 @@ function serializeSeller(s: any, employeeCount: number) {
     trialEndsAt: s.trialEndsAt ? new Date(s.trialEndsAt).toISOString() : null,
     planEndsAt: s.planEndsAt ? new Date(s.planEndsAt).toISOString() : null,
     createdAt: s.createdAt.toISOString(),
+    approvalStatus: s.approvalStatus || "approved",
+    lastLoginAt: s.lastLoginAt ? new Date(s.lastLoginAt).toISOString() : null,
+    adminNote: s.adminNote || "",
   };
 }
 

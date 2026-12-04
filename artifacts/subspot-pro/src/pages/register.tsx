@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,30 @@ export default function Register() {
   const [error, setError] = useState("");
   const [transitioning, setTransitioning] = useState(false);
 
+  const [urlParams] = useState(() => new URLSearchParams(window.location.search));
+  const [inviteCode, setInviteCode] = useState(() => (urlParams.get("invite") || "").toUpperCase());
+  const referralCode = (urlParams.get("ref") || "").toUpperCase();
+  const [pendingApproval, setPendingApproval] = useState(false);
+
+  // Sign-up rules and plan prices from SaaS Network > Plans & Rules.
+  const { data: regRules } = useQuery<{ open: boolean; inviteOnly: boolean; requireApproval: boolean; trialDays: number; referralEnabled: boolean; newSellerDays: number }>({
+    queryKey: ["public-registration"],
+    queryFn: async () => { const r = await fetch(`${getApiBase()}/api/public/registration`); return r.ok ? r.json() : null; },
+  });
+  const { data: livePlans } = useQuery<any[]>({
+    queryKey: ["public-plans"],
+    queryFn: async () => { const r = await fetch(`${getApiBase()}/api/public/plans`); return r.ok ? r.json() : null; },
+  });
+  const plans: Plan[] = PLANS.filter((p) => p.id === "trial" || !livePlans || livePlans.some((l) => l.id === p.id)).map((p) => {
+    if (p.id === "trial") return regRules ? { ...p, tagline: `${regRules.trialDays} Days` } : p;
+    const l = livePlans?.find((x) => x.id === p.id);
+    if (!l) return p;
+    const months = Math.max(1, Math.round(l.days / 30));
+    return p.id === "custom"
+      ? { ...p, name: l.name, priceBdt: l.price }
+      : { ...p, name: l.name, priceBdt: Math.round(l.price / months), totalBdt: l.price };
+  });
+
   const [form, setForm] = useState({
     username: "",
     password: "",
@@ -170,10 +195,13 @@ export default function Register() {
           estimatedCustomers: parseInt(form.estimatedCustomers) || 0,
           tenantMongoUri: form.tenantMongoUri,
           selectedPlan: selectedPlan?.id || "trial",
+          inviteCode: inviteCode || undefined,
+          referralCode: referralCode || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Registration failed"); return; }
+      if (data.pendingApproval) { setPendingApproval(true); return; }
       setAuthToken(data.token);
       const plan = selectedPlan?.id || "trial";
       if (plan !== "trial") {
@@ -241,7 +269,7 @@ export default function Register() {
             }}
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-              {PLANS.map((plan) => (
+              {plans.map((plan) => (
                 <div
                   key={plan.id}
                   className="relative rounded-2xl p-5 flex flex-col gap-3 cursor-pointer group transition-all duration-200 hover:scale-[1.02]"
@@ -419,7 +447,27 @@ export default function Register() {
                 </div>
               )}
 
+              {regRules && !regRules.open && (
+                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+                  New seller registration is closed right now. Please contact the admin.
+                </div>
+              )}
+
+              {pendingApproval ? (
+                <div className="p-5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-center space-y-3">
+                  <p className="text-emerald-300 font-semibold text-sm">Account created, waiting for approval</p>
+                  <p className="text-slate-400 text-xs">The admin will review your account. You can log in once it is approved.</p>
+                  <Button type="button" onClick={() => setLocation("/login")} className="w-full">Go to login</Button>
+                </div>
+              ) : (
               <form onSubmit={handleSubmit} className="space-y-3.5">
+                {(regRules?.inviteOnly || inviteCode) && (
+                  <div>
+                    <Label className={LABEL_CLASS}>Invite Code{regRules?.inviteOnly ? " *" : ""}</Label>
+                    <Input value={inviteCode} onChange={(e) => setInviteCode(e.target.value.toUpperCase())}
+                      placeholder="INVITE CODE" required={!!regRules?.inviteOnly} className={FIELD_CLASS} />
+                  </div>
+                )}
                 <div>
                   <Label className={LABEL_CLASS}>
                     <Mail size={10} className="inline mr-1.5" />Email Address *
@@ -491,6 +539,7 @@ export default function Register() {
                   )}
                 </Button>
               </form>
+              )}
 
               <p className="text-center text-slate-600 text-xs mt-5 pt-4 border-t border-slate-800/60">
                 Already have an account?{" "}

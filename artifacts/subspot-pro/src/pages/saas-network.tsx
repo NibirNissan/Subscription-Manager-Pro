@@ -15,8 +15,9 @@ import {
   ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
   MessageSquarePlus, ChevronDown, Sparkles, Search, AlertCircle, RotateCcw,
   CreditCard, Check, X, Smartphone, TrendingUp, Receipt, XCircle, ArrowUpRight,
-  Filter, Gift,
+  Filter, Gift, SlidersHorizontal, BarChart3,
 } from "lucide-react";
+import { PlatformPanel, ReportsPanel, SellerProfileDialog } from "@/components/saas-platform";
 import { SaasOffersPanel } from "@/components/saas-offers";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
@@ -201,7 +202,8 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"sellers" | "offers" | "feature-requests" | "payments" | "transactions" | "settings">("sellers");
+  const [activeTab, setActiveTab] = useState<"sellers" | "offers" | "platform" | "reports" | "feature-requests" | "payments" | "transactions" | "settings">("sellers")
+  const [profileId, setProfileId] = useState<string | null>(null);
   const [txStatusFilter, setTxStatusFilter] = useState<"" | "pending" | "approved" | "denied">("");
   const [frNotes, setFrNotes] = useState<Record<string, string>>({});
   const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
@@ -531,6 +533,24 @@ export default function SaasNetwork() {
             <Gift size={14} /> Offers
           </button>
           <button
+            onClick={() => setActiveTab("platform")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "platform"
+              ? { background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))", color: "#fff", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <SlidersHorizontal size={14} /> Plans & Rules
+          </button>
+          <button
+            onClick={() => setActiveTab("reports")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "reports"
+              ? { background: "linear-gradient(135deg, #0891b2, #0e7490)", color: "#fff", boxShadow: "0 0 20px -4px rgba(8,145,178,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <BarChart3 size={14} /> Reports
+          </button>
+          <button
             onClick={() => { setActiveTab("feature-requests"); qc.invalidateQueries({ queryKey: ["fr-unread-count"] }); }}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all relative"
             style={activeTab === "feature-requests"
@@ -583,6 +603,9 @@ export default function SaasNetwork() {
         </div>
 
         {activeTab === "offers" && <SaasOffersPanel />}
+        {activeTab === "platform" && <PlatformPanel />}
+        {activeTab === "reports" && <ReportsPanel />}
+        <SellerProfileDialog sellerId={profileId} onClose={() => setProfileId(null)} />
 
         {activeTab === "sellers" && (
         <Card className="bg-slate-900/60 border-slate-800">
@@ -628,15 +651,20 @@ export default function SaasNetwork() {
                             {seller.isSuperAdmin && <Crown size={12} className="text-amber-400 shrink-0" />}
                             {seller.suspended && <Ban size={12} className="text-red-400 shrink-0" />}
                             <div>
-                              <p className="text-white font-semibold text-[13px] leading-tight">
+                              <button type="button" onClick={() => setProfileId(seller.id)} className="text-white font-semibold text-[13px] leading-tight hover:text-indigo-300 hover:underline text-left" title="Open seller profile">
                                 {seller.businessName || seller.displayName}
-                              </p>
+                              </button>
                               <p className="text-slate-500 text-[11px]">@{seller.username}</p>
                             </div>
                             {seller.suspended && (
                               <Badge className="bg-red-500/15 text-red-400 border-red-500/30 text-[10px] px-1.5 py-0 border">
                                 Suspended
                               </Badge>
+                            )}
+                            {(seller as any).approvalStatus === "pending" && (
+                              <button type="button" onClick={() => setProfileId(seller.id)}>
+                                <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30 text-[10px] px-1.5 py-0 border">Needs approval</Badge>
+                              </button>
                             )}
                           </div>
                         </td>

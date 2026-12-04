@@ -86,6 +86,11 @@ export default function Payment() {
 
   const [searchParams] = useState(() => new URLSearchParams(window.location.search));
   const offerFromUrl = searchParams.get("offer") || "";
+  const { data: livePlans } = useQuery<any[]>({
+    queryKey: ["public-plans"],
+    queryFn: () => apiFetch("/api/public/plans"),
+    staleTime: 60000,
+  });
   const { data: offer, error: offerError } = useQuery<any>({
     queryKey: ["offer", offerFromUrl],
     queryFn: () => apiFetch(`/api/offers/${encodeURIComponent(offerFromUrl)}`),
@@ -194,7 +199,15 @@ export default function Payment() {
   if (isSuperAdmin) { setLocation("/saas-network"); return null; }
 
   const planKey = (offer?.planType as string) || localPlan || planFromUrl;
-  const basePlanInfo = PLAN_INFO[planKey] || PLAN_INFO.starter;
+  const livePlan = (livePlans || []).find((p: any) => p.id === planKey);
+  const builtInPlan = PLAN_INFO[planKey] || PLAN_INFO.starter;
+  // Price and name as set on SaaS Network > Plans & Rules.
+  const basePlanInfo = livePlan
+    ? (() => {
+        const months = Math.max(1, Math.round(livePlan.days / 30));
+        return { ...builtInPlan, name: livePlan.name, priceBdt: livePlan.price, monthlyBdt: months > 1 ? Math.round(livePlan.price / months) : undefined, period: months === 1 ? "per month" : `${months} months` };
+      })()
+    : builtInPlan;
   // Paying for an offer: show its name, price and length instead of the list plan.
   const planInfo = offer
     ? { ...basePlanInfo, name: offer.title, priceBdt: offer.price, monthlyBdt: undefined, period: `${offer.durationDays} days` }
@@ -206,7 +219,7 @@ export default function Payment() {
   const displayedPlanType = paymentData?.planType || planKey;
   const displayedPlanInfo = paymentData?.offerTitle
     ? { ...(PLAN_INFO[displayedPlanType] || basePlanInfo), name: paymentData.offerTitle, priceBdt: paymentData.amount, monthlyBdt: undefined, period: `${paymentData.durationDays} days` }
-    : (PLAN_INFO[displayedPlanType] || planInfo);
+    : { ...(PLAN_INFO[displayedPlanType] || planInfo), ...(paymentData?.amount ? { priceBdt: paymentData.amount, monthlyBdt: undefined } : {}) };
 
   // ── WAITING SCREEN ────────────────────────────────────────────────────────
   if (isPendingState) {
