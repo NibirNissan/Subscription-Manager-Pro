@@ -4,7 +4,7 @@ import { useAuth, clearAuthToken, setAuthToken, getAuthToken } from "@/lib/auth"
 import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
   ShoppingBag, UserCog, Globe, KeyRound, Settings, LayoutGrid, Trash2, BookOpen,
-  ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt,
+  ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt, Wallet,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,14 @@ import {
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { CurrencyToggle } from "@/components/currency-toggle";
+
+function fetchPaymentSummary() {
+  const token = getAuthToken();
+  return fetch(
+    `${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/customer-payments/summary`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  ).then(r => r.ok ? r.json() : { pending: 0 });
+}
 
 function fetchUnreadFR() {
   const token = getAuthToken();
@@ -67,6 +75,13 @@ export function Layout({ children }: LayoutProps) {
     refetchInterval: 60000,
   });
 
+  const { data: paySummary } = useQuery<{ pending: number }>({
+    queryKey: ["customer-payments-summary"],
+    queryFn: fetchPaymentSummary,
+    enabled: isSuperAdmin,
+    refetchInterval: 60000,
+  });
+
   if (!user) return null;
 
   const planStatus = (user as any).planStatus || "trial";
@@ -93,6 +108,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false, permission: null },
     { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false, permission: "finance" },
     { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false, permission: "customers" },
+    ...(isSuperAdmin ? [{ href: "/admin/customer-payments", label: "Customer Payments", icon: Wallet, roles: ["admin"], pro: false, permission: null }] : []),
     { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false, permission: "pricing" },
     { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false, permission: "pricing" },
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },
@@ -173,7 +189,8 @@ export function Layout({ children }: LayoutProps) {
                 );
               }
 
-              const showFrBadge = item.href === "/saas-network" && frUnreadCount > 0 && !isActive;
+              const badgeCount = item.href === "/saas-network" ? frUnreadCount : item.href === "/admin/customer-payments" ? (paySummary?.pending ?? 0) : 0;
+              const showFrBadge = badgeCount > 0 && !isActive;
               return (
                 <Link
                   key={item.href}
@@ -186,7 +203,7 @@ export function Layout({ children }: LayoutProps) {
                   </div>
                   {showFrBadge && (
                     <span className="min-w-[18px] h-[18px] rounded-full flex items-center justify-center text-[10px] font-bold text-white shrink-0 px-1" style={{ background: "#ef4444" }}>
-                      {frUnreadCount > 9 ? "9+" : frUnreadCount}
+                      {badgeCount > 9 ? "9+" : badgeCount}
                     </span>
                   )}
                 </Link>
