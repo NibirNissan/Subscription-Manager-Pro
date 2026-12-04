@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
-import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails, mailMatchesKind } from "../lib/codeMailbox";
+import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts } from "../lib/codeMailbox";
 import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { getSubscriptionModel } from "../lib/tenantDb";
 
@@ -120,6 +120,43 @@ router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
     res.json({ matches, accounts, mails });
   } catch (err: any) {
     console.error("[code] admin mail search failed:", err?.message || err);
+    res.status(502).json({ error: `Mailbox error: ${err?.message || "unknown"}` });
+  }
+});
+
+// Forwarding overview: accounts that send Netflix mail into the mailbox, and
+// Netflix accounts in active subscriptions that have sent nothing yet.
+router.get("/admin/household-code/accounts", async (req, res): Promise<void> => {
+  if (!mailboxConfigured()) {
+    res.status(503).json({ error: "Mailbox not set." });
+    return;
+  }
+  const days = clampInt(req.query.days, 1, 90, 30);
+  try {
+    const [{ total, accounts }, subs] = await Promise.all([
+      forwardedAccounts(days),
+      getSubscriptionModel((req as any).tenantDb)
+        .find({ product: { $regex: /netflix/i }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, gmail: { $nin: ["", null] } })
+        .select("gmail customerName expiryDate isOneTime")
+        .lean() as Promise<any[]>,
+    ]);
+    const byGmail = new Map<string, { gmail: string; customers: number; active: number }>();
+    for (const s of subs) {
+      const g = String(s.gmail).trim().toLowerCase();
+      const cur = byGmail.get(g) || { gmail: g, customers: 0, active: 0 };
+      cur.customers += 1;
+      if (s.isOneTime || new Date(s.expiryDate).getTime() > Date.now()) cur.active += 1;
+      byGmail.set(g, cur);
+    }
+    const seen = new Set(accounts.map(a => a.account));
+    res.json({
+      days,
+      totalMails: total,
+      forwarding: accounts.map(a => ({ ...a, inSubscriptions: byGmail.has(a.account), customers: byGmail.get(a.account)?.customers || 0 })),
+      missing: [...byGmail.values()].filter(g => !seen.has(g.gmail)).sort((a, b) => b.active - a.active),
+      netflixAccountsTotal: byGmail.size,
+    });
+  } catch (err: any) {
     res.status(502).json({ error: `Mailbox error: ${err?.message || "unknown"}` });
   }
 });

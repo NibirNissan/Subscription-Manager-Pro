@@ -128,13 +128,19 @@ export function extractActionLinks(html: string): MailLink[] {
   return out;
 }
 
+// Subject decides first; the body is only a fallback. (Sign-in mails also
+// say "don't share this code outside your household", so the body alone
+// would misclassify them.)
+function classifyText(t: string): NetflixMail["kind"] | null {
+  if (/sign[- ]?in code|code to sign in|enter this code/.test(t)) return "sign_in_code";
+  if (/temporary access|travel/.test(t)) return "temporary_access";
+  if (/household/.test(t)) return "household";
+  if (/reset.*password|password.*reset/.test(t)) return "password_reset";
+  return null;
+}
+
 function classify(subject: string, text: string): NetflixMail["kind"] {
-  const s = `${subject} ${text}`.toLowerCase();
-  if (/household/.test(s)) return "household";
-  if (/temporary access|travel/.test(s)) return "temporary_access";
-  if (/reset.*password|password.*reset/.test(s)) return "password_reset";
-  if (/sign[- ]?in code|code to sign in|enter this code/.test(s)) return "sign_in_code";
-  return "other";
+  return classifyText(subject.toLowerCase()) || classifyText(text.toLowerCase()) || "other";
 }
 
 function accountFromHeaders(headers: Array<{ key: string; value: string }>, wanted: string[]): string {
@@ -215,4 +221,39 @@ export async function findLatest(accountEmail: string, lookbackMinutes: number, 
   if (kind === "sign_in" && m.code) return { kind: "code", code: m.code, receivedAt: m.receivedAt, subject: m.subject };
   if (kind === "household") return { kind: "links", links: m.links, code: m.code, receivedAt: m.receivedAt, subject: m.subject };
   return { kind: "no_mail" };
+}
+
+// ---------------------------------------------------------------------------
+// Forwarding overview: which Netflix accounts have sent mail into the mailbox
+// (by original To address), how many and when last. Headers only, so fast.
+// ---------------------------------------------------------------------------
+export interface ForwardedAccount { account: string; count: number; lastAt: string }
+
+export async function forwardedAccounts(days: number): Promise<{ total: number; accounts: ForwardedAccount[] }> {
+  const imap = client();
+  await imap.connect();
+  try {
+    const lock = await imap.getMailboxLock("INBOX");
+    try {
+      const uids = await imap.search({ gmraw: `from:netflix.com newer_than:${Math.max(1, Math.min(90, Math.round(days)))}d` }, { uid: true });
+      if (!uids || uids.length === 0) return { total: 0, accounts: [] };
+      const pick = [...uids].sort((a, b) => b - a).slice(0, 3000);
+      const map = new Map<string, ForwardedAccount>();
+      for await (const msg of imap.fetch(pick, { envelope: true, internalDate: true }, { uid: true })) {
+        const when = msg.internalDate ? new Date(msg.internalDate).toISOString() : "";
+        const tos = (msg.envelope?.to || []).map(a => (a.address || "").toLowerCase()).filter(Boolean);
+        for (const t of tos.length ? tos : ["unknown"]) {
+          const cur = map.get(t) || { account: t, count: 0, lastAt: "" };
+          cur.count += 1;
+          if (when > cur.lastAt) cur.lastAt = when;
+          map.set(t, cur);
+        }
+      }
+      return { total: pick.length, accounts: [...map.values()].sort((a, b) => b.lastAt.localeCompare(a.lastAt)) };
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await imap.logout().catch(() => {});
+  }
 }
