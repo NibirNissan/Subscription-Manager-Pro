@@ -13,6 +13,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
+import { useWheelScrollX } from "@/hooks/use-wheel-scroll-x";
 
 // Super-admin page: turn the portal "get Netflix code" feature on/off,
 // set limits, block numbers, test the mailbox, and see every request.
@@ -88,9 +89,10 @@ const TABS = [
 type TabId = (typeof TABS)[number]["id"];
 
 function TabBar({ tab, setTab }: { tab: TabId; setTab: (t: TabId) => void }) {
+  const rowRef = useWheelScrollX<HTMLDivElement>();
   return (
     <div className="sticky top-0 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-background/85 backdrop-blur border-b border-slate-800 sm:border-0 sm:bg-transparent sm:backdrop-blur-0">
-      <div className="flex gap-1 overflow-x-auto rounded-xl sm:border sm:border-slate-800 sm:bg-slate-900/60 sm:p-1 no-scrollbar">
+      <div ref={rowRef} className="flex gap-1 overflow-x-auto sm:flex-wrap sm:overflow-visible rounded-xl sm:border sm:border-slate-800 sm:bg-slate-900/60 sm:p-1 no-scrollbar">
         {TABS.map(t => {
           const Icon = t.icon;
           const active = t.id === tab;
