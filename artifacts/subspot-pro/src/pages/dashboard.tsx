@@ -1,3 +1,4 @@
+import { recordMatches } from "@/lib/search";
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useCurrency } from "@/contexts/currency-context";
@@ -15,7 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput, Bot, ListOrdered, X } from "lucide-react";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -334,6 +335,67 @@ export default function Dashboard() {
     openWhatsApp(sub.whatsappNumber, buildBengaliMsg(sub));
   };
 
+  // One message per WhatsApp number, covering every selected product of that customer.
+  const buildGroupMsg = (subs: any[]): string => {
+    if (subs.length === 1) return buildBengaliMsg(subs[0]);
+    const lines = subs.map((s: any) => {
+      const d = s.daysLeft ?? 0;
+      const when = format(new Date(s.expiryDate), "dd/MM/yyyy");
+      return d <= 0 ? `${s.product}: শেষ হয়ে গেছে (${when})` : `${s.product}: ${d} দিন বাকি (${when})`;
+    });
+    return `আশা করি ভালো আছেন ❤\nআপনার সাবস্ক্রিপশনগুলো:\n${lines.join("\n")}\nআপনি যদি আবার রিনিউ করতে চান তাহলে আমাদেরকে বলে কনফার্ম করে রাখুন ✅\nBkash: 01887706971\nNagad: 01976816697\n(Send Money)`;
+  };
+
+  type StepGroup = { key: string; name: string; phone: string; subs: any[] };
+  const [stepper, setStepper] = useState<{ groups: StepGroup[]; index: number; done: Set<string> } | null>(null);
+
+  const startOneByOne = () => {
+    const picked = filteredSortedReminders.filter((r: any) => reminderSelection.isSelected(r.id) && r.whatsappNumber);
+    const groups = new Map<string, StepGroup>();
+    for (const sub of picked) {
+      const key = formatWaNumber(sub.whatsappNumber);
+      if (!groups.has(key)) groups.set(key, { key, name: sub.customerName, phone: sub.whatsappNumber, subs: [] });
+      groups.get(key)!.subs.push(sub);
+    }
+    if (groups.size === 0) {
+      toast({ title: "No WhatsApp number in the selection", variant: "destructive" });
+      return;
+    }
+    setStepper({ groups: [...groups.values()], index: 0, done: new Set() });
+  };
+
+  const stepOpen = async () => {
+    if (!stepper) return;
+    const g = stepper.groups[stepper.index];
+    // A named window is reused, so one WhatsApp tab is opened instead of one per customer.
+    window.open(`https://wa.me/${g.key}?text=${encodeURIComponent(buildGroupMsg(g.subs))}`, "subspot_wa");
+    setStepper({ ...stepper, done: new Set(stepper.done).add(g.key) });
+    const pending = g.subs.filter((s: any) => (s.followUpStatus || "Pending") === "Pending");
+    if (pending.length) {
+      try {
+        await Promise.all(pending.map((s: any) => patchFollowUpStatus(s.id, "Messaged")));
+        queryClient.setQueryData(getGetSubscriptionsQueryKey(), (old: any) => {
+          if (!old) return old;
+          const ids = new Set(pending.map((s: any) => s.id));
+          const upd = (x: any) => (ids.has(x.id) ? { ...x, followUpStatus: "Messaged" } : x);
+          return {
+            ...old,
+            generalSubscriptions: (old.generalSubscriptions || []).map(upd),
+            sharedAccounts: (old.sharedAccounts || []).map((a: any) => ({ ...a, profiles: (a.profiles || []).map(upd) })),
+          };
+        });
+      } catch {
+        toast({ title: `Could not mark ${g.name} as Messaged`, variant: "destructive" });
+      }
+    }
+  };
+
+  const closeStepper = () => {
+    setStepper(null);
+    reminderSelection.clear();
+    invalidateAll();
+  };
+
   const sharedAccounts = (subsData as any)?.sharedAccounts || [];
   const generalSubs = (subsData as any)?.generalSubscriptions || [];
 
@@ -342,11 +404,7 @@ export default function Dashboard() {
   const matchesSub = (sub: any, accountGmail?: string): boolean => {
     if (!q) return true;
     try {
-      const name = (sub.customerName || "").toLowerCase();
-      const phone = (sub.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
-      const gmail = (accountGmail || sub.gmail || "").toLowerCase();
-      const qNorm = q.replace(/\s+/g, "");
-      return name.includes(q) || phone.includes(qNorm) || gmail.includes(q);
+      return recordMatches(q, { name: sub.customerName, phone: sub.whatsappNumber, other: [accountGmail || sub.gmail, sub.profileName] });
     } catch {
       return false;
     }
@@ -418,7 +476,7 @@ export default function Dashboard() {
     return counts;
   }, [allProfiles, todayReminders]);
 
-  const handleBulkReminderAction = async (action: "mark-messaged" | "hide") => {
+  const handleBulkReminderAction = async (action: "mark-messaged" | "hide" | "queue-bot" | "unqueue-bot") => {
     const ids = [...reminderSelection.selectedIds];
     try {
       const token = getAuthToken();
@@ -431,8 +489,19 @@ export default function Dashboard() {
         body: JSON.stringify({ action, ids }),
       });
       if (!res.ok) throw new Error();
-      const label = action === "mark-messaged" ? "Marked as Messaged" : "Hidden";
-      toast({ title: `${ids.length} reminder(s) ${label}` });
+      const out = await res.json().catch(() => ({}));
+      if (action === "queue-bot") {
+        const n = out.affected ?? ids.length;
+        toast({
+          title: `${n} reminder(s) added to the bot queue`,
+          description: (out.skipped ? `${out.skipped} skipped (not Pending). ` : "") + "On your PC, double-click bulk-send.cmd in E:\\subspot_automation and type yes.",
+        });
+      } else if (action === "unqueue-bot") {
+        toast({ title: `${ids.length} reminder(s) removed from the bot queue` });
+      } else {
+        const label = action === "mark-messaged" ? "Marked as Messaged" : "Hidden";
+        toast({ title: `${ids.length} reminder(s) ${label}` });
+      }
       reminderSelection.clear();
       invalidateAll();
     } catch {
@@ -958,7 +1027,14 @@ export default function Dashboard() {
                                     "{sub.reminderNote}"
                                   </p>
                                 )}
-                                <div className="mt-1"><FollowUpBadge status={reminderStatus} /></div>
+                                <div className="mt-1 flex flex-wrap items-center gap-1">
+                                  <FollowUpBadge status={reminderStatus} />
+                                  {sub.botQueuedAt && reminderStatus === "Pending" && (
+                                    <Badge variant="outline" className="gap-1 text-[10px] bg-violet-500/10 text-violet-300 border-violet-500/30" title={`Queued ${format(new Date(sub.botQueuedAt), "MMM d, h:mm a")}`}>
+                                      <Bot size={10} /> In bot queue
+                                    </Badge>
+                                  )}
+                                </div>
                               </div>
                             </div>
 
@@ -1022,10 +1098,34 @@ export default function Dashboard() {
                 onClear={reminderSelection.clear}
                 actions={[
                   {
+                    label: "Send via Bot",
+                    icon: <Bot size={14} />,
+                    className: "text-violet-300 hover:text-violet-200 hover:bg-violet-500/10",
+                    onClick: () => handleBulkReminderAction("queue-bot"),
+                    confirm: {
+                      title: `Send ${reminderSelection.count} reminder(s) with the WhatsApp bot?`,
+                      description: "They go to the bot queue. On your PC, double-click bulk-send.cmd in E:\\subspot_automation, check the list and type yes. The bot sends one by one with 30-90 second gaps and marks them Messaged. Automated sending can get the WhatsApp number banned.",
+                      confirmLabel: "Add to bot queue",
+                      confirmClassName: "bg-violet-600 hover:bg-violet-700 text-white",
+                    },
+                  },
+                  {
+                    label: "Open one by one",
+                    icon: <ListOrdered size={14} />,
+                    className: "text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10",
+                    onClick: startOneByOne,
+                  },
+                  {
                     label: "Mark as Messaged",
                     icon: <CheckCheck size={14} />,
                     className: "text-blue-400 hover:text-blue-300 hover:bg-blue-500/10",
                     onClick: () => handleBulkReminderAction("mark-messaged"),
+                  },
+                  {
+                    label: "Remove from bot queue",
+                    icon: <X size={14} />,
+                    className: "text-slate-400 hover:text-slate-200 hover:bg-slate-700",
+                    onClick: () => handleBulkReminderAction("unqueue-bot"),
                   },
                   {
                     label: "Hide",
@@ -1036,6 +1136,44 @@ export default function Dashboard() {
                 ]}
               />
             )}
+
+            <Dialog open={!!stepper} onOpenChange={(o) => { if (!o) closeStepper(); }}>
+              <DialogContent className="sm:max-w-md">
+                {stepper && (() => {
+                  const g = stepper.groups[stepper.index];
+                  const isLast = stepper.index === stepper.groups.length - 1;
+                  const opened = stepper.done.has(g.key);
+                  return (
+                    <>
+                      <DialogHeader>
+                        <DialogTitle>Reminder {stepper.index + 1} of {stepper.groups.length}</DialogTitle>
+                      </DialogHeader>
+                      <div className="space-y-3">
+                        <div>
+                          <p className="font-semibold text-foreground">{g.name}</p>
+                          <p className="text-xs text-muted-foreground">{g.phone} · {g.subs.map((s: any) => s.product).join(", ")}</p>
+                        </div>
+                        <pre className="whitespace-pre-wrap text-xs bg-muted/40 rounded-md p-3 font-sans max-h-48 overflow-y-auto">{buildGroupMsg(g.subs)}</pre>
+                        <p className="text-[11px] text-muted-foreground">WhatsApp opens with this message filled in. Press send there, then come back for the next one. It is marked Messaged when you open it.</p>
+                        <div className="flex gap-2 justify-between">
+                          <Button variant="outline" size="sm" disabled={stepper.index === 0} onClick={() => setStepper({ ...stepper, index: stepper.index - 1 })}>Back</Button>
+                          <div className="flex gap-2">
+                            <Button size="sm" className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white" onClick={stepOpen}>
+                              <MessageCircle size={14} /> {opened ? "Open again" : "Open WhatsApp"}
+                            </Button>
+                            {isLast ? (
+                              <Button size="sm" variant="secondary" onClick={closeStepper}>Done</Button>
+                            ) : (
+                              <Button size="sm" variant="secondary" onClick={() => setStepper({ ...stepper, index: stepper.index + 1 })}>Next</Button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
+              </DialogContent>
+            </Dialog>
           </div>
         )}
 

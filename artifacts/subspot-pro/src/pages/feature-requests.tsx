@@ -294,7 +294,7 @@ export default function FeatureRequests() {
                         <span className="text-[11px] text-slate-600">{format(new Date(fr.createdAt), "MMM d, yyyy 'at' h:mm a")}</span>
                       </div>
                       {fr.adminNote && (
-                        <div className="mt-1 p-3 rounded-lg" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                        <div className="mt-1 p-3 rounded-lg" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 8%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                           <p className="text-[11px] font-semibold text-indigo-400 mb-1 flex items-center gap-1.5">
                             <Sparkles size={10} /> Note from Product Team
                           </p>

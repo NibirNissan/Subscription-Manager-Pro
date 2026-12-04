@@ -21,7 +21,7 @@ const subscriptionSchema = new mongoose.Schema({
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
-  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "Mobile/PC"] },
+  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "TV+All", "Mobile/PC"] },
   accountPassword: { type: String, default: "" },
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },
@@ -31,8 +31,12 @@ const subscriptionSchema = new mongoose.Schema({
   expiryDate: { type: Date, required: true },
   durationMonths: { type: Number, default: 1 },
   price: { type: Number, default: 0 },
+  // Customer's own monthly price for portal payments (0 = use the standard price table).
+  monthlyPrice: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
   followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  // Set when the admin picks this reminder for the WhatsApp bot on their PC; the bot clears it after handling.
+  botQueuedAt: { type: Date, default: null },
   isCancelled: { type: Boolean, default: false },
   cancelledAt: { type: Date, default: null },
   isDeleted: { type: Boolean, default: false },
@@ -65,6 +69,9 @@ const financeRecordSchema = new mongoose.Schema({
   product: { type: String, default: "Netflix" },
   price: { type: Number, required: true },
   type: { type: String, default: "new" },
+  subscriptionId: { type: String, default: "" },
+  months: { type: Number, default: 0 },
+  customerPaymentId: { type: String, default: "" },
   whatsappNumber: { type: String, default: "" },
   customerEmail: { type: String, default: "" },
   facebookId: { type: String, default: "" },
@@ -97,6 +104,7 @@ const productSchema = new mongoose.Schema({
   description: { type: String, default: "" },
   price: { type: Number, required: true },
   category: { type: String, default: "General" },
+  imageUrl: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
 });
 
@@ -187,4 +195,87 @@ export function getKnowledgeBaseModel(conn: mongoose.Connection) {
 
 export function getSupportTicketModel(conn: mongoose.Connection) {
   return conn.models["SupportTicket"] || conn.model("SupportTicket", supportTicketSchema);
+}
+
+// ---------------------------------------------------------------------------
+// Customer portal payments (manual bKash / Nagad send money, admin approves).
+// ---------------------------------------------------------------------------
+const paymentMethodSchema = new mongoose.Schema({
+  type: { type: String, enum: ["bkash", "nagad", "rocket", "upay"], default: "bkash" },
+  number: { type: String, default: "" },
+  accountType: { type: String, enum: ["personal", "agent", "merchant"], default: "personal" },
+  note: { type: String, default: "" },
+}, { _id: false });
+
+const priceRowSchema = new mongoose.Schema({
+  product: { type: String, required: true },
+  device: { type: String, enum: ["any", "mobile", "tv", "tvall"], default: "any" },
+  months: { type: Number, required: true, min: 1 },
+  price: { type: Number, required: true, min: 0 },
+}, { _id: false });
+
+const paymentSettingsSchema = new mongoose.Schema({
+  key: { type: String, default: "main", unique: true },
+  enabled: { type: Boolean, default: false },
+  methods: { type: [paymentMethodSchema], default: [] },
+  instructions: { type: String, default: "" },
+  maxMonths: { type: Number, default: 3, min: 1, max: 12 },
+  // Portal login needs number + PIN when on.
+  pinRequired: { type: Boolean, default: false },
+  prices: { type: [priceRowSchema], default: [] },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+const paymentItemSchema = new mongoose.Schema({
+  subscriptionId: { type: String, required: true },
+  product: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  gmail: { type: String, default: "" },
+  isTv: { type: Boolean, default: false },
+  months: { type: Number, required: true, min: 1 },
+  expectedAmount: { type: Number, default: 0 },
+  approvedMonths: { type: Number, default: 0 },
+  approvedAmount: { type: Number, default: 0 },
+  expiryBefore: { type: Date, default: null },
+  expiryAfter: { type: Date, default: null },
+}, { _id: false });
+
+const customerPaymentSchema = new mongoose.Schema({
+  phone: { type: String, required: true, index: true }, // core digits
+  customerName: { type: String, default: "" },
+  whatsappNumber: { type: String, default: "" },
+  items: { type: [paymentItemSchema], default: [] },
+  expectedTotal: { type: Number, default: 0 },
+  amountSent: { type: Number, default: 0 },
+  method: { type: String, default: "bkash" },
+  paidTo: { type: String, default: "" },
+  senderNumber: { type: String, default: "" },
+  trxId: { type: String, required: true, unique: true },
+  status: { type: String, enum: ["pending", "processing", "approved", "rejected"], default: "pending", index: true },
+  rejectReason: { type: String, default: "" },
+  adminNote: { type: String, default: "" },
+  approvedTotal: { type: Number, default: 0 },
+  reviewedBy: { type: String, default: "" },
+  reviewedAt: { type: Date, default: null },
+  ip: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now, index: true },
+});
+
+export function getPaymentSettingsModel(conn: mongoose.Connection) {
+  return conn.models["PaymentSettings"] || conn.model("PaymentSettings", paymentSettingsSchema);
+}
+
+export function getCustomerPaymentModel(conn: mongoose.Connection) {
+  return conn.models["CustomerPayment"] || conn.model("CustomerPayment", customerPaymentSchema);
+}
+
+const portalPinSchema = new mongoose.Schema({
+  phone: { type: String, required: true, unique: true }, // core digits
+  pinEnc: { type: String, required: true },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+export function getPortalPinModel(conn: mongoose.Connection) {
+  return conn.models["PortalPin"] || conn.model("PortalPin", portalPinSchema);
 }

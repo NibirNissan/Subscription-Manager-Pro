@@ -57,7 +57,27 @@ export function corePhoneDigits(raw: string): string {
   return digits;
 }
 
-// End-anchored regex so "1712345678" matches "+8801712345678", "01712345678", etc.
+// Digits with any separators allowed between them ("1711-439846", "1711 439 846").
+function looseDigits(digits: string): string {
+  return digits.replace(/\D/g, "").split("").join("\\D*");
+}
+
+// End-anchored regex so "1712345678" matches "+8801712345678", "01712345678",
+// "+880 1712-345678" and other spellings with spaces or dashes.
 export function phoneEndRegex(core: string): RegExp {
-  return new RegExp(core.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
+  return new RegExp(looseDigits(core) + "\\D*$");
+}
+
+// Same as phoneEndRegex but matches the digits anywhere (admin partial search).
+export function phoneContainsRegex(core: string): RegExp {
+  return new RegExp(looseDigits(core));
+}
+
+// Name search that ignores case, symbols like "~" and word order:
+// "tanveer mohammed" matches "~TanveeR MohammeD" and "Mohammed Tanveer".
+export function looseNameRegex(q: string): RegExp {
+  const words = (q || "").toLowerCase().split(/[^\p{L}\p{N}@.]+/u).filter(Boolean).slice(0, 6);
+  if (!words.length) return /^$/;
+  const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(words.map(w => `(?=.*${esc(w)})`).join(""), "i");
 }

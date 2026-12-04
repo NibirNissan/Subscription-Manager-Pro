@@ -224,6 +224,57 @@ router.patch("/sellers/account", requireAuth, async (req, res): Promise<void> =>
   });
 });
 
+const PORTAL_THEMES = ["indigo", "orange"];
+
+router.get("/sellers/portal-theme", requireAuth, async (req, res): Promise<void> => {
+  const cu = (req as any).currentUser;
+  const seller: any = await Seller.findById(cu.sellerId || cu.id).select("portalTheme adminTheme").lean();
+  res.json({ portalTheme: seller?.portalTheme || "indigo", adminTheme: seller?.adminTheme || "indigo" });
+});
+
+// Admin panel colour theme (admin only). The super admin's choice is also
+// used on public pages (front page, login).
+router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can change the theme" });
+    return;
+  }
+  const theme = String(req.body?.theme || "");
+  if (!PORTAL_THEMES.includes(theme)) {
+    res.status(400).json({ error: "Unknown theme" });
+    return;
+  }
+  await Seller.updateOne({ _id: currentUser.id }, { $set: { adminTheme: theme } });
+  res.json({ adminTheme: theme });
+});
+
+// Public: theme for pages without login (front page, sign in).
+router.get("/public/theme", async (_req, res): Promise<void> => {
+  // The main business account ("admin") decides the public pages' theme.
+  const sa: any = (await Seller.findOne({ username: "admin", isSuperAdmin: true }).select("adminTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true, adminTheme: "orange" }).select("adminTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true }).select("adminTheme").lean());
+  res.set("Cache-Control", "public, max-age=60");
+  res.json({ theme: sa?.adminTheme || "indigo" });
+});
+
+// Customer portal colour theme (admin only).
+router.patch("/sellers/portal-theme", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can change the portal theme" });
+    return;
+  }
+  const theme = String(req.body?.theme || "");
+  if (!PORTAL_THEMES.includes(theme)) {
+    res.status(400).json({ error: "Unknown theme" });
+    return;
+  }
+  await Seller.updateOne({ _id: currentUser.id }, { $set: { portalTheme: theme } });
+  res.json({ portalTheme: theme });
+});
+
 router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
   if (currentUser.role !== "admin") {

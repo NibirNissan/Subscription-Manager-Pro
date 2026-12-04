@@ -1,9 +1,12 @@
-import { useState, useEffect, useCallback } from "react";
+import { corePhone } from "@/lib/search";
+import { useState, useEffect, useCallback, createContext, useContext } from "react";
 import { useParams } from "wouter";
 import { format } from "date-fns";
 import {
   Loader2, Phone, ArrowRight, Copy, Check, Eye, EyeOff, RefreshCw,
   KeyRound, ShoppingBag, ChevronDown, LogOut, Tv, AlertCircle, HelpCircle,
+  MessageCircle, Sparkles, ShieldCheck, Zap, Lock, CalendarDays,
+  Wallet, History, X, CheckCircle2, Clock, XCircle,
 } from "lucide-react";
 import { useCurrency } from "@/contexts/currency-context";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
@@ -18,7 +21,14 @@ import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+interface HistoryRow { date: string; amount: number; type: string; months: number }
 interface Sub {
+  id: string;
+  monthlyPrice: number;
+  priceSource: string;
+  priceOptions: { months: number; amount: number }[];
+  device?: DeviceKey;
+  history: HistoryRow[];
   product: string;
   profileName: string;
   customerName: string;
@@ -35,12 +45,24 @@ interface Sub {
   isExpired: boolean;
 }
 
+interface PayMethod { type: string; number: string; accountType: string; note: string }
+type DeviceKey = "mobile" | "tv" | "tvall";
+interface PriceRow { product: string; device: "any" | DeviceKey; months: number; price: number }
+interface PayInfo { enabled: boolean; methods: PayMethod[]; instructions: string; maxMonths: number; combos?: PriceRow[] }
+interface PortalPayment {
+  id: string; createdAt: string; status: "pending" | "approved" | "rejected"; method: string; trxId: string;
+  amountSent: number; expectedTotal: number; approvedTotal: number; rejectReason: string;
+  items: { subscriptionId: string; product: string; profileName: string; months: number; approvedMonths: number; expiryAfter: string | null }[];
+}
+
 interface SellerInfo {
   businessName: string;
   displayName: string;
   phone: string;
   logoUrl?: string;
   publicBrandName?: string;
+  portalTheme?: string;
+  pinRequired?: boolean;
   primaryCurrency?: string;
   secondaryCurrency?: string;
   exchangeRate?: number;
@@ -50,8 +72,12 @@ interface ShopProduct { id: string; productName: string; description: string; pr
 interface PriceItem { id: string; productName: string; price: number; details: string }
 interface KbEntry { id: string; topic: string; question: string; answer: string }
 
+type CodeKind = "sign_in" | "household";
+
 type CodeState =
+  | { stage: "choose" }
   | { stage: "steps" }
+  | { stage: "links"; links: { label: string; url: string }[]; code: string | null }
   | { stage: "loading" }
   | { stage: "code"; code: string; secondsLeft: number }
   | { stage: "not_ready" }
@@ -73,6 +99,43 @@ function brandColor(name: string) {
   return "#4F46E5";
 }
 
+// Portal colour themes. Admin picks one in Settings (Seller.portalTheme);
+// ?theme=orange in the URL previews a theme without saving.
+const THEMES = {
+  indigo: {
+    heroBg: "#0b0b1a",
+    glow: "radial-gradient(60rem 30rem at 10% -10%, rgba(99,102,241,.55), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(229,9,20,.35), transparent 60%)",
+    accent: "text-indigo-600",
+    primary: "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-indigo-600/30",
+    solid: "bg-indigo-600 hover:bg-indigo-700",
+    groupSolid: "group-hover:bg-indigo-600",
+    soft: "bg-indigo-50 text-indigo-700 hover:bg-indigo-100",
+    focus: "focus-within:border-indigo-500 focus-within:ring-indigo-100",
+    formShadow: "shadow-indigo-950/40",
+  },
+  orange: {
+    heroBg: "#170b04",
+    glow: "radial-gradient(60rem 30rem at 10% -10%, rgba(249,115,22,.6), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(244,63,94,.38), transparent 60%)",
+    accent: "text-orange-600",
+    primary: "bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 shadow-orange-500/30",
+    solid: "bg-orange-500 hover:bg-orange-600",
+    groupSolid: "group-hover:bg-orange-500",
+    soft: "bg-orange-50 text-orange-700 hover:bg-orange-100",
+    focus: "focus-within:border-orange-500 focus-within:ring-orange-100",
+    formShadow: "shadow-orange-950/40",
+  },
+} as const;
+type Theme = (typeof THEMES)[keyof typeof THEMES];
+const ThemeCtx = createContext<Theme>(THEMES.indigo);
+const useTheme = () => useContext(ThemeCtx);
+
+function themeKey(saved?: string): keyof typeof THEMES {
+  let preview = "";
+  try { preview = new URLSearchParams(window.location.search).get("theme") || ""; } catch { /* ignore */ }
+  const key = (preview || saved || "indigo") as keyof typeof THEMES;
+  return key in THEMES ? key : "indigo";
+}
+
 function waLink(number: string, text: string) {
   return number ? `https://wa.me/${number}?text=${encodeURIComponent(text)}` : "";
 }
@@ -85,6 +148,18 @@ function normalizeWa(phone: string): string {
 
 function safeGet(key: string) { try { return sessionStorage.getItem(key) || ""; } catch { return ""; } }
 function safeSet(key: string, v: string) { try { v ? sessionStorage.setItem(key, v) : sessionStorage.removeItem(key); } catch { /* ignore */ } }
+
+const pinKeyFor = (slug: string) => `portal_pin_${slug}`;
+function pinHeaders(slug: string): Record<string, string> {
+  const pin = safeGet(pinKeyFor(slug));
+  return pin ? { "x-portal-pin": pin } : {};
+}
+const PIN_ERRORS: Record<string, string> = {
+  PIN_REQUIRED: "আপনার PIN দিন।",
+  PIN_WRONG: "নাম্বার বা PIN ভুল হয়েছে। আবার চেষ্টা করুন।",
+  PIN_NOT_SET: "আপনার PIN এখনো তৈরি হয়নি। WhatsApp এ মেসেজ দিয়ে PIN নিয়ে নিন।",
+  PIN_LOCKED: "অনেকবার ভুল PIN দেওয়া হয়েছে। ৩০ মিনিট পর আবার চেষ্টা করুন।",
+};
 
 function isNetflix(p: string) { return p.toLowerCase().includes("netflix"); }
 
@@ -101,9 +176,14 @@ export default function CustomerHome() {
   const [booting, setBooting] = useState(true);
 
   const [phone, setPhone] = useState(safeGet(phoneKey));
+  const pinKey = pinKeyFor(slug);
+  const [pin, setPin] = useState(safeGet(pinKey));
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [subs, setSubs] = useState<Sub[] | null>(null);
+  const [payInfo, setPayInfo] = useState<PayInfo | null>(null);
+  const [payments, setPayments] = useState<PortalPayment[]>([]);
+  const [payFor, setPayFor] = useState<string[] | null>(null);
 
   // ── Load seller info + shop ──
   useEffect(() => {
@@ -128,8 +208,9 @@ export default function CustomerHome() {
     return () => { alive = false; document.title = "The Subspot Pro"; };
   }, [slug, setConfig]);
 
-  const lookup = useCallback(async (raw: string) => {
+  const lookup = useCallback(async (raw: string, rawPin = "") => {
     const value = raw.replace(/\s+/g, "");
+    const pinValue = rawPin.replace(/\D/g, "");
     if (value.replace(/\D/g, "").length < 10) {
       setError("পুরো ফোন নাম্বারটি দিন (যেমন 01712345678)");
       return;
@@ -137,8 +218,16 @@ export default function CustomerHome() {
     setError("");
     setSearching(true);
     try {
-      const res = await fetch(`${API}/api/portal/${slug}/check-status?phone=${encodeURIComponent(value)}`);
+      const res = await fetch(`${API}/api/portal/${slug}/check-status?phone=${encodeURIComponent(value)}`, {
+        headers: pinValue ? { "x-portal-pin": pinValue } : {},
+      });
       const data = await res.json().catch(() => ({}));
+      if (data.error && PIN_ERRORS[data.error]) {
+        setError(PIN_ERRORS[data.error]);
+        setSubs(null);
+        safeSet(pinKey, "");
+        return;
+      }
       if (res.status === 429) {
         setError(`অনেকবার চেষ্টা করা হয়েছে। ${data.retryInMinutes || 15} মিনিট পর আবার চেষ্টা করুন।`);
         return;
@@ -153,29 +242,39 @@ export default function CustomerHome() {
       const sorted = [...data.subscriptions].sort((a: Sub, b: Sub) =>
         Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft);
       setSubs(sorted);
+      safeSet(pinKey, pinValue);
+      setPayInfo(data.payment || null);
+      setPayments(Array.isArray(data.payments) ? data.payments : []);
       safeSet(phoneKey, value);
     } catch {
       setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
     } finally {
       setSearching(false);
     }
-  }, [slug, phoneKey]);
+  }, [slug, phoneKey, pinKey]);
 
   // Returning visitor in the same tab: show their subscriptions again
   useEffect(() => {
     const saved = safeGet(phoneKey);
-    if (saved) lookup(saved);
-  }, [phoneKey, lookup]);
+    if (saved) lookup(saved, safeGet(pinKey));
+  }, [phoneKey, pinKey, lookup]);
 
   function signOut() {
     safeSet(phoneKey, "");
+    safeSet(pinKey, "");
+    setPin("");
     setSubs(null);
+    setPayments([]);
+    setPayFor(null);
     setPhone("");
     setError("");
   }
 
   const name = seller?.publicBrandName || seller?.businessName || seller?.displayName || "Customer Portal";
   const wa = normalizeWa(seller?.phone || "");
+  const [category, setCategory] = useState("all");
+  const categories = [...new Set(products.map(p => p.category).filter(Boolean))];
+  const shownProducts = category === "all" ? products : products.filter(p => p.category === category);
 
   if (booting) {
     return (
@@ -197,178 +296,398 @@ export default function CustomerHome() {
     );
   }
 
+  const tk = themeKey(seller.portalTheme);
+  const t = THEMES[tk];
+  const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
+  const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const canPay = Boolean(payInfo?.enabled && subs?.some(s => !s.isOneTime));
+  const pendingSubIds = new Set(payments.filter(p => p.status === "pending").flatMap(p => p.items.map(i => i.subscriptionId)));
+  const openPay = canPay ? (ids: string[]) => setPayFor(ids) : undefined;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900" style={{ colorScheme: "light" }}>
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-3">
+    <ThemeCtx.Provider value={t}>
+    <div data-theme={tk} className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
+      {/* Hero */}
+      <div className="relative overflow-hidden text-white" style={{ background: t.heroBg }}>
+        <div aria-hidden className="absolute inset-0 opacity-90"
+             style={{ background: t.glow }} />
+        <header className="relative max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={seller.logoUrl || logoImg}
               alt=""
-              className="w-8 h-8 rounded-lg object-contain"
+              className="w-9 h-9 rounded-xl object-contain bg-white/10 p-0.5"
               onError={e => { (e.currentTarget as HTMLImageElement).src = logoImg; }}
             />
-            <span className="font-bold truncate">{name}</span>
+            <span className="font-bold text-lg truncate">{name}</span>
           </div>
           {subs ? (
-            <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg hover:bg-slate-100">
+            <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-white/80 hover:text-white px-3 py-1.5 rounded-full border border-white/15 hover:bg-white/10">
               <LogOut size={15} /> অন্য নাম্বার
             </button>
           ) : wa ? (
             <a href={waLink(wa, `Hi ${name}, I need help.`)} target="_blank" rel="noopener noreferrer"
-               className="text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg">
-              সাহায্য
+               className="flex items-center gap-1.5 text-sm font-medium text-white bg-emerald-500/90 hover:bg-emerald-500 px-3.5 py-1.5 rounded-full">
+              <MessageCircle size={15} /> সাহায্য
             </a>
           ) : null}
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-md mx-auto px-4 pb-28">
-        {!subs ? (
-          <LookupCard
-            phone={phone}
-            setPhone={setPhone}
-            onSubmit={() => lookup(phone)}
-            searching={searching}
-            error={error}
-          />
-        ) : (
-          <section className="pt-6">
-            <p className="text-slate-500 text-sm">স্বাগতম</p>
-            <h1 className="text-2xl font-bold">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
-            <p className="text-slate-500 text-sm mt-1">
-              {subs.length}টি সাবস্ক্রিপশন পাওয়া গেছে
-            </p>
-            <div className="mt-5 space-y-4">
+        <div className="relative max-w-5xl mx-auto px-4 pt-6 pb-24 sm:pt-12 sm:pb-28">
+          {!subs ? (
+            <div className="grid md:grid-cols-2 gap-8 items-center">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/10 border border-white/15 rounded-full px-3 py-1">
+                  <Sparkles size={13} className="text-amber-300" /> কাস্টমার পোর্টাল
+                </span>
+                <h1 className="mt-4 text-3xl sm:text-4xl font-bold leading-tight">
+                  আপনার সব সাবস্ক্রিপশন<br className="hidden sm:block" /> এক জায়গায়
+                </h1>
+                <p className="mt-3 text-white/70 text-base sm:text-lg max-w-md">
+                  যে ফোন নাম্বার দিয়ে কিনেছেন সেটা দিন। একাউন্ট, পাসওয়ার্ড, মেয়াদ আর রিনিউ, সব এখানেই।
+                </p>
+                <div className="mt-6 hidden md:flex flex-wrap gap-2 text-sm text-white/80">
+                  <Perk icon={<ShieldCheck size={15} />} text="নিরাপদ" />
+                  <Perk icon={<Zap size={15} />} text="সাথে সাথে তথ্য" />
+                  <Perk icon={<MessageCircle size={15} />} text="WhatsApp সাপোর্ট" />
+                </div>
+              </div>
+              <LookupCard
+                phone={phone}
+                setPhone={setPhone}
+                onSubmit={() => {
+                  if (seller.pinRequired && pin.replace(/\D/g, "").length < 4) { setError("আপনার PIN দিন।"); return; }
+                  lookup(phone, pin);
+                }}
+                pinRequired={Boolean(seller.pinRequired)}
+                pin={pin}
+                setPin={setPin}
+                searching={searching}
+                error={error}
+              />
+            </div>
+          ) : (
+            <div className="grid md:grid-cols-2 gap-5 md:gap-8 md:items-end">
+              <div>
+                <p className="text-white/60 text-sm">স্বাগতম 👋</p>
+                <h1 className="text-3xl sm:text-4xl font-bold mt-1 break-words">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
+                <p className="text-white/60 text-sm mt-2">{active.length > 0 ? "আপনার একাউন্টের সব তথ্য নিচে আছে।" : "আপনার কোনো চালু সাবস্ক্রিপশন নেই। রিনিউ করতে নিচের বাটন চাপুন।"}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
+                <Stat label="মোট" value={String(subs.length)} />
+                <Stat label="চালু আছে" value={String(active.length)} tone="good" />
+                <Stat label="পরের মেয়াদ" value={nextExpiry ? `${nextExpiry.daysLeft} দিন` : "—"} tone={nextExpiry && nextExpiry.daysLeft <= 5 ? "warn" : undefined} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <main className="relative max-w-5xl mx-auto px-4 -mt-16 pb-28">
+        {subs && payments.length > 0 && <PaymentStatusList payments={payments} wa={wa} shop={name} />}
+
+        {subs && (
+          <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+            <div className={`grid gap-4 items-start ${subs.length > 1 ? "md:grid-cols-2" : ""}`}>
               {subs.map((s, i) => (
-                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
+                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
               ))}
             </div>
+            <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} onPay={openPay} />
+          </section>
+        )}
+
+        {!subs && (
+          <section className="grid grid-cols-3 gap-2 sm:gap-3">
+            <HowStep n={1} title="নাম্বার দিন" text="যে নাম্বার দিয়ে অর্ডার করেছিলেন" />
+            <HowStep n={2} title="একাউন্ট দেখুন" text="ইমেইল, পাসওয়ার্ড, প্রোফাইল ও মেয়াদ" />
+            <HowStep n={3} title="রিনিউ বা কোড" text="এক ক্লিকে রিনিউ, Netflix কোড সাহায্য" />
           </section>
         )}
 
         {/* Shop Manager products */}
         {products.length > 0 && (
-          <section className="mt-10">
-            <h2 className="text-lg font-bold flex items-center gap-2"><ShoppingBag size={18} className="text-indigo-600" /> আমাদের প্যাকেজ</h2>
-            <div className="mt-3 space-y-3">
-              {products.map(p => (
-                <div key={p.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-white font-bold"
-                       style={{ background: brandColor(p.productName) }}>
-                    {p.productName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold leading-snug">{p.productName}</p>
-                      <p className="font-bold text-indigo-700 whitespace-nowrap">{formatPrice(p.price)}</p>
+          <section id="shop" className="mt-12 scroll-mt-6">
+            <div className="flex items-end justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><ShoppingBag size={20} className={t.accent} /> আমাদের প্যাকেজ</h2>
+                <p className="text-slate-500 text-sm mt-1">পছন্দের প্যাকেজ বেছে WhatsApp এ অর্ডার করুন</p>
+              </div>
+            </div>
+            {categories.length > 1 && (
+              <div className="mt-4 flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+                {["all", ...categories].map(c => (
+                  <button key={c} onClick={() => setCategory(c)}
+                          className={`shrink-0 text-sm px-3.5 py-1.5 rounded-full border transition-colors ${category === c ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"}`}>
+                    {c === "all" ? "সব" : c}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className={`mt-4 grid gap-3 ${shownProducts.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : shownProducts.length === 2 ? "sm:grid-cols-2" : ""}`}>
+              {shownProducts.map(p => {
+                const c = brandColor(p.productName);
+                const wide = shownProducts.length === 1;
+                return (
+                  <div key={p.id} className={`group bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all ${wide ? "sm:flex-row sm:items-center sm:gap-6" : ""}`}>
+                    <div className={`flex items-start gap-3 ${wide ? "sm:w-64 sm:shrink-0" : ""}`}>
+                      <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center text-white font-black text-lg shadow-sm"
+                           style={{ background: `linear-gradient(135deg, ${c}, ${c}bb)` }}>
+                        {p.productName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold leading-snug">{p.productName}</p>
+                        {p.category && <p className="text-xs text-slate-400 mt-0.5">{p.category}</p>}
+                      </div>
                     </div>
-                    {p.description && <p className="text-sm text-slate-500 mt-1 whitespace-pre-line">{p.description}</p>}
-                    {wa && (
-                      <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
-                         target="_blank" rel="noopener noreferrer"
-                         className="inline-flex mt-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl">
-                        অর্ডার করুন
-                      </a>
-                    )}
+                    {p.description && <p className={`text-sm text-slate-600 mt-3 whitespace-pre-line line-clamp-4 ${wide ? "sm:mt-0 sm:flex-1" : ""}`}>{p.description}</p>}
+                    <div className={`mt-auto pt-4 flex items-center justify-between gap-2 ${wide ? "sm:pt-0 sm:mt-0 sm:gap-5" : ""}`}>
+                      <p className="text-xl font-bold">{formatPrice(p.price)}</p>
+                      {wa && (
+                        <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
+                           target="_blank" rel="noopener noreferrer"
+                           className={`inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-slate-900 ${t.groupSolid} px-4 py-2 rounded-xl transition-colors`}>
+                          অর্ডার <ArrowRight size={15} />
+                        </a>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* Price list */}
-        {prices.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-lg font-bold">প্রাইস লিস্ট</h2>
-            <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-              {prices.map(p => (
-                <div key={p.id} className="p-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{p.productName}</p>
-                    {p.details && <p className="text-sm text-slate-500 mt-0.5 whitespace-pre-line">{p.details}</p>}
+        <div className={`mt-12 grid gap-6 items-start ${prices.length > 0 && kb.length > 0 ? "md:grid-cols-2" : ""}`}>
+          {/* Price list */}
+          {prices.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold">প্রাইস লিস্ট</h2>
+              <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {prices.map(p => (
+                  <div key={p.id} className="p-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium">{p.productName}</p>
+                      {p.details && <p className="text-sm text-slate-500 mt-0.5 whitespace-pre-line">{p.details}</p>}
+                    </div>
+                    <p className="font-semibold whitespace-nowrap">{formatPrice(p.price)}</p>
                   </div>
-                  <p className="font-semibold whitespace-nowrap">{formatPrice(p.price)}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                ))}
+              </div>
+            </section>
+          )}
 
-        {/* FAQ from Knowledge Base */}
-        {kb.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className="text-indigo-600" /> সাধারণ প্রশ্ন</h2>
-            <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-              {kb.slice(0, 12).map(k => (
-                <details key={k.id} className="group p-4">
-                  <summary className="flex items-center justify-between gap-3 cursor-pointer list-none font-medium">
-                    {k.question}
-                    <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" />
-                  </summary>
-                  <p className="text-sm text-slate-600 mt-2 whitespace-pre-line">{k.answer}</p>
-                </details>
-              ))}
+          {/* FAQ from Knowledge Base */}
+          {kb.length > 0 && (
+            <section id="faq" className="scroll-mt-6">
+              <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className={t.accent} /> সাধারণ প্রশ্ন</h2>
+              <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {kb.slice(0, 12).map(k => (
+                  <details key={k.id} className="group p-4">
+                    <summary className="flex items-center justify-between gap-3 cursor-pointer list-none font-medium">
+                      {k.question}
+                      <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" />
+                    </summary>
+                    <p className="text-sm text-slate-600 mt-2 whitespace-pre-line">{k.answer}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Help banner */}
+        {wa && (
+          <section className="mt-12 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-xl font-bold">কোনো সমস্যা? আমরা আছি।</p>
+              <p className="text-white/85 text-sm mt-1">WhatsApp এ মেসেজ দিন, দ্রুত উত্তর পাবেন।</p>
             </div>
+            <a href={waLink(wa, `Hi ${name}, I need help.`)} target="_blank" rel="noopener noreferrer"
+               className="inline-flex items-center justify-center gap-2 bg-white text-emerald-700 font-semibold px-5 h-11 rounded-xl hover:bg-emerald-50">
+              <MessageCircle size={17} /> WhatsApp করুন
+            </a>
           </section>
         )}
 
         <p className="text-center text-xs text-slate-400 mt-10">© {new Date().getFullYear()} {name}</p>
       </main>
 
-      <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />
+      {subs && payInfo && payFor && (
+        <PayModal
+          subs={subs.filter(x => !x.isOneTime)}
+          initial={payFor}
+          info={payInfo}
+          slug={slug}
+          phone={safeGet(phoneKey) || phone}
+          onClose={() => setPayFor(null)}
+          onSubmitted={p => setPayments(list => [p, ...list])}
+        />
+      )}
+      {!payFor && <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />}
+    </div>
+    </ThemeCtx.Provider>
+  );
+}
+
+function SideActions({ subs, wa, shop, hasShop, hasFaq, onPay }: { subs: Sub[]; wa: string; shop: string; hasShop: boolean; hasFaq: boolean; onPay?: (ids: string[]) => void }) {
+  const t = useTheme();
+  const soon = subs.filter(s => !s.isOneTime && !s.isCancelled).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const renewAll = [
+    `Hello ${shop}, I want to renew:`,
+    ...subs.map(s => `- ${s.product}${s.profileName ? ` (${s.profileName})` : ""}${s.gmail ? ` ${s.gmail}` : ""}`),
+  ].join("\n");
+  return (
+    <aside className="space-y-4 lg:sticky lg:top-4">
+      {soon && (
+        <div className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-sm ${subs.length === 1 ? "hidden lg:block" : ""}`}>
+          <p className="text-sm text-slate-500">{soon.isExpired ? "মেয়াদ শেষ হয়েছে" : "পরের মেয়াদ শেষ"}</p>
+          <p className="mt-1 text-2xl font-bold">
+            {soon.isExpired ? `${Math.abs(soon.daysLeft)} দিন আগে` : soon.daysLeft === 0 ? "আজ" : `${soon.daysLeft} দিন পর`}
+          </p>
+          <p className="text-sm text-slate-600 mt-0.5 truncate">{soon.product}{soon.profileName ? ` · ${soon.profileName}` : ""}</p>
+          {onPay ? (
+            <button type="button" onClick={() => onPay(subs.filter(s => !s.isOneTime && !s.isCancelled).map(s => s.id))}
+               className={`mt-4 h-11 w-full rounded-2xl ${t.primary} text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg`}>
+              <Wallet size={15} /> {subs.length > 1 ? "সব একসাথে পেমেন্ট" : "পেমেন্ট করুন"}
+            </button>
+          ) : wa && (
+            <a href={waLink(wa, renewAll)} target="_blank" rel="noopener noreferrer"
+               className={`mt-4 h-11 w-full rounded-2xl ${t.primary} text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg`}>
+              <RefreshCw size={15} /> {subs.length > 1 ? "সব একসাথে রিনিউ" : "রিনিউ করুন"}
+            </a>
+          )}
+          <p className="text-xs text-slate-400 mt-2">মেয়াদ শেষ হওয়ার আগেই রিনিউ করলে একাউন্ট বন্ধ হবে না।</p>
+        </div>
+      )}
+      <div className="bg-white border border-slate-200 rounded-3xl p-2 shadow-sm">
+        {wa && (
+          <SideLink href={waLink(wa, `Hi ${shop}, I need help with my subscription.`)} icon={<MessageCircle size={17} />} title="সাহায্য দরকার?" text="WhatsApp এ মেসেজ দিন" />
+        )}
+        {hasShop && (
+          <SideLink href="#shop" icon={<ShoppingBag size={17} />} title="নতুন প্যাকেজ" text="আমাদের সব প্যাকেজ দেখুন" internal />
+        )}
+        {hasFaq && <SideLink href="#faq" icon={<HelpCircle size={17} />} title="সাধারণ প্রশ্ন" text="কোড, রিনিউ, পাসওয়ার্ড" internal />}
+      </div>
+    </aside>
+  );
+}
+
+function SideLink({ href, icon, title, text, internal }: { href: string; icon: React.ReactNode; title: string; text: string; internal?: boolean }) {
+  const t = useTheme();
+  const props = internal
+    ? { onClick: (e: React.MouseEvent) => { e.preventDefault(); document.querySelector(href)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }
+    : { target: "_blank", rel: "noopener noreferrer" };
+  return (
+    <a href={href} {...props} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-slate-50 transition-colors">
+      <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${t.soft}`}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-sm">{title}</span>
+        <span className="block text-xs text-slate-500">{text}</span>
+      </span>
+      <ArrowRight size={15} className="text-slate-300" />
+    </a>
+  );
+}
+
+function Perk({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-full px-3 py-1.5">{icon}{text}</span>;
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
+  const color = tone === "good" ? "text-emerald-300" : tone === "warn" ? "text-amber-300" : "text-white";
+  return (
+    <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur px-3 py-3">
+      <p className={`text-xl sm:text-2xl font-bold ${color}`}>{value}</p>
+      <p className="text-xs text-white/60 mt-0.5">{label}</p>
+    </div>
+  );
+}
+
+function HowStep({ n, title, text }: { n: number; title: string; text: string }) {
+  const t = useTheme();
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-sm flex flex-col items-center text-center sm:flex-row sm:items-start sm:text-left gap-2 sm:gap-3">
+      <div className={`w-8 h-8 rounded-full ${t.soft} font-bold text-sm flex items-center justify-center shrink-0`}>{n}</div>
+      <div>
+        <p className="font-semibold text-sm sm:text-base leading-tight">{title}</p>
+        <p className="hidden sm:block text-sm text-slate-500 mt-0.5">{text}</p>
+      </div>
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
+function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, pin, setPin }: {
   phone: string; setPhone: (v: string) => void; onSubmit: () => void; searching: boolean; error: string;
+  pinRequired: boolean; pin: string; setPin: (v: string) => void;
 }) {
+  const t = useTheme();
   return (
-    <section className="pt-10">
-      <h1 className="text-2xl font-bold leading-tight">আপনার সাবস্ক্রিপশন দেখুন</h1>
-      <p className="text-slate-500 mt-2">যে ফোন নাম্বার দিয়ে কিনেছেন সেটা দিন। আপনার একাউন্ট, পাসওয়ার্ড আর মেয়াদ সব এখানে দেখতে পাবেন।</p>
-      <form
-        className="mt-6 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"
-        onSubmit={e => { e.preventDefault(); onSubmit(); }}
+    <form
+      className={`bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl ${t.formShadow}`}
+      onSubmit={e => { e.preventDefault(); onSubmit(); }}
+    >
+      <p className="font-bold text-lg">সাবস্ক্রিপশন খুঁজুন</p>
+      <label htmlFor="phone" className="block text-sm text-slate-500 mt-1">ফোন নাম্বার</label>
+      <div className={`mt-3 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
+        <Phone size={18} className="text-slate-400 shrink-0" />
+        <input
+          id="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="01XXXXXXXXX"
+          value={phone}
+          onChange={e => setPhone(e.target.value)}
+          className="w-full h-12 text-lg outline-none bg-transparent tracking-wider font-medium"
+          style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+        />
+      </div>
+      {pinRequired && (
+        <>
+          <label htmlFor="pin" className="block text-sm text-slate-500 mt-3">PIN</label>
+          <div className={`mt-1.5 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
+            <Lock size={18} className="text-slate-400 shrink-0" />
+            <input
+              id="pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="••••"
+              value={pin}
+              onChange={e => setPin(e.target.value.replace(/\D/g, ""))}
+              className="w-full h-12 text-lg outline-none bg-transparent tracking-[0.4em] font-medium"
+              style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+            />
+          </div>
+          <p className="text-xs text-slate-400 mt-1.5">PIN জানা না থাকলে WhatsApp এ মেসেজ দিন।</p>
+        </>
+      )}
+      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      <button
+        type="submit"
+        disabled={searching}
+        className={`mt-4 w-full h-12 rounded-2xl ${t.primary} disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg`}
       >
-        <label htmlFor="phone" className="text-sm font-medium text-slate-700">ফোন নাম্বার</label>
-        <div className="mt-2 flex items-center gap-2 border border-slate-300 rounded-xl px-3 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100">
-          <Phone size={18} className="text-slate-400 shrink-0" />
-          <input
-            id="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="01XXXXXXXXX"
-            value={phone}
-            onChange={e => setPhone(e.target.value)}
-            className="w-full h-12 text-lg outline-none bg-transparent tracking-wide"
-          />
-        </div>
-        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-        <button
-          type="submit"
-          disabled={searching}
-          className="mt-4 w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2"
-        >
-          {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
-        </button>
-      </form>
-    </section>
+        {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
+      </button>
+      <p className="text-xs text-slate-400 mt-3 flex items-center gap-1.5"><Lock size={12} /> শুধু আপনার নাম্বারের তথ্যই দেখানো হয়</p>
+    </form>
   );
 }
 
 // ---------------------------------------------------------------------------
 
-function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: string; phone: string; wa: string; shop: string }) {
+function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }: { sub: Sub; slug: string; phone: string; wa: string; shop: string; onPay?: (ids: string[]) => void; paymentPending?: boolean }) {
   const [showPass, setShowPass] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [code, setCode] = useState<CodeState | null>(null);
+  const [kind, setKind] = useState<CodeKind>("sign_in");
   const color = brandColor(sub.product);
+  const t = useTheme();
 
   // countdown for a shown code
   useEffect(() => {
@@ -393,7 +712,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
   ].filter(Boolean).join("\n");
 
   const codeHelpText = [
-    `Hello ${shop}, I need the Netflix household/sign-in code.`,
+    kind === "household" ? `Hello ${shop}, I need a Netflix household update.` : `Hello ${shop}, I need the Netflix sign-in code.`,
     sub.gmail && `Account: ${sub.gmail}`,
     sub.profileName && `Profile: ${sub.profileName}`,
   ].filter(Boolean).join("\n");
@@ -405,12 +724,16 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
     try {
       const res = await fetch(`${API}/api/portal/${slug}/otp`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, product: sub.product }),
+        headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
+        body: JSON.stringify({ phone, product: sub.product, type: kind }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok && data.type === "links") { setCode({ stage: "links", links: data.links || [], code: data.code || null }); return; }
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60 }); return; }
+      if (data.error === "HOUSEHOLD_VIA_WHATSAPP") { setCode({ stage: "error", message: "হাউসহোল্ড আপডেটের মেইল পেয়েছি। আমরা আপনার জন্য আপডেট করে দিচ্ছি, WhatsApp এ একটা মেসেজ দিন।" }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
+      if (PIN_ERRORS[data.error]) { setCode({ stage: "error", message: PIN_ERRORS[data.error] }); return; }
+      if (data.error === "LINK_ONLY") { setCode({ stage: "error", message: "Netflix এই মেইলে কোডের বদলে একটা লিংক পাঠিয়েছে। কোডের জন্য WhatsApp এ মেসেজ দিন।" }); return; }
       if (data.error === "TV_DEVICE") { setCode({ stage: "error", message: "TV এর জন্য অটো কোড পাওয়া যায় না। WhatsApp এ মেসেজ দিন।" }); return; }
       setCode({ stage: "error", message: data.error || "কোড পাওয়া যায়নি। একটু পর আবার চেষ্টা করুন।" });
     } catch {
@@ -418,34 +741,56 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
     }
   }
 
+  const totalDays = Math.max(1, Math.round((new Date(sub.expiryDate).getTime() - new Date(sub.startDate).getTime()) / 86400000));
+  const pct = sub.isOneTime ? 100 : sub.isExpired ? 0 : Math.max(4, Math.min(100, Math.round((sub.daysLeft / totalDays) * 100)));
+  const barColor = sub.isExpired ? "#ef4444" : sub.daysLeft <= 5 ? "#f59e0b" : "#10b981";
+
   return (
-    <article className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-      <div className="h-1" style={{ background: color }} />
-      <div className="p-4">
+    <article className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+      <div className="p-4 pb-3" style={{ background: `linear-gradient(135deg, ${color}14, transparent 70%)` }}>
         {/* Title row */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-black text-lg shrink-0" style={{ background: color }}>
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-xl shrink-0 shadow-sm"
+                 style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)` }}>
               {sub.product.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <p className="font-bold truncate">{sub.product}</p>
-              {sub.profileName && <p className="text-sm text-slate-500 truncate">প্রোফাইল: {sub.profileName}</p>}
+              <p className="font-bold text-lg leading-tight truncate">{sub.product}</p>
+              {sub.profileName && <p className="text-sm text-slate-500 truncate">প্রোফাইল: <span className="font-medium text-slate-700">{sub.profileName}</span></p>}
             </div>
           </div>
           <span className={`text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${status.cls}`}>{status.text}</span>
         </div>
 
-        {/* Expiry */}
+        {/* Expiry + progress */}
         {!sub.isOneTime && (
-          <p className="text-sm text-slate-600 mt-3">
-            মেয়াদ {sub.isExpired ? "শেষ হয়েছে" : "শেষ হবে"}: <span className="font-semibold text-slate-900">{format(new Date(sub.expiryDate), "d MMM yyyy")}</span>
-          </p>
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-500 flex items-center gap-1.5"><CalendarDays size={14} /> মেয়াদ {sub.isExpired ? "শেষ হয়েছে" : "শেষ হবে"}</span>
+              <span className="font-semibold">{format(new Date(sub.expiryDate), "d MMM yyyy")}</span>
+            </div>
+            <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: barColor }} />
+            </div>
+            {sub.monthlyPrice > 0 && (
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="text-slate-500">আপনার দাম</span>
+                <span className="font-semibold">৳{sub.monthlyPrice.toLocaleString("en-IN")} <span className="font-normal text-slate-500">/ মাস</span></span>
+              </div>
+            )}
+            {paymentPending && (
+              <p className="mt-3 text-xs font-medium rounded-xl bg-amber-50 text-amber-800 px-3 py-2 flex items-center gap-1.5">
+                <Clock size={13} /> আপনার পেমেন্ট যাচাই হচ্ছে
+              </p>
+            )}
+          </div>
         )}
-
+      </div>
+      <div className="p-4 pt-1">
         {/* Credentials */}
         {(sub.gmail || sub.accountPassword || sub.pin) && (
-          <div className="mt-4 rounded-xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
+          <div className="mt-3 rounded-2xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
             {sub.gmail && <Field label="ইমেইল" value={sub.gmail} />}
             {sub.accountPassword && (
               <Field
@@ -470,16 +815,21 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
 
         {/* Actions */}
         <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: canGetCode ? "1fr 1fr" : "1fr" }}>
-          {wa && (
+          {onPay && !sub.isOneTime ? (
+            <button type="button" onClick={() => onPay([sub.id])}
+               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
+              <Wallet size={15} /> রিনিউ / পেমেন্ট
+            </button>
+          ) : wa && (
             <a href={waLink(wa, renewText)} target="_blank" rel="noopener noreferrer"
-               className={`h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
+               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
               <RefreshCw size={15} /> রিনিউ করুন
             </a>
           )}
           {canGetCode && (
             <button
-              onClick={() => setCode(c => (c ? null : { stage: "steps" }))}
-              className="h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100"
+              onClick={() => setCode(c => (c ? null : { stage: "choose" }))}
+              className="h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100"
             >
               <KeyRound size={15} /> কোড নিন
             </button>
@@ -488,23 +838,69 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
 
         {/* Household / sign-in code panel */}
         {canGetCode && code && (
-          <div className="mt-3 rounded-xl border border-slate-200 p-4">
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+            {code.stage === "choose" && (
+              <>
+                <p className="font-semibold text-sm">আপনার কোন সমস্যা?</p>
+                <div className="mt-3 grid gap-2">
+                  <button onClick={() => { setKind("sign_in"); setCode({ stage: "steps" }); }}
+                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                    <p className="font-semibold text-sm">🔑 সাইন ইন কোড</p>
+                    <p className="text-xs text-slate-500 mt-0.5">লগইন করতে Netflix ৪ সংখ্যার কোড চাইছে</p>
+                  </button>
+                  <button onClick={() => { setKind("household"); setCode({ stage: "steps" }); }}
+                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                    <p className="font-semibold text-sm">🏠 হাউসহোল্ড সমস্যা</p>
+                    <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" / Travel কোড দেখাচ্ছে</p>
+                  </button>
+                </div>
+              </>
+            )}
             {code.stage === "steps" && (
               <>
-                <p className="font-semibold text-sm">Netflix কোড কিভাবে নেবেন</p>
+                <p className="font-semibold text-sm">{kind === "sign_in" ? "সাইন ইন কোড কিভাবে নেবেন" : "হাউসহোল্ড কিভাবে ঠিক করবেন"}</p>
                 <ol className="text-sm text-slate-600 mt-2 space-y-1.5 list-decimal pl-5">
-                  <li>Netflix এ যে স্ক্রিনে কোড চাইছে সেখানে <b>"Send Email"</b> চাপুন।</li>
+                  {kind === "sign_in"
+                    ? <li>Netflix লগইন স্ক্রিনে <b>"Use a sign-in code"</b> / <b>"Send code"</b> চাপুন (ইমেইলে পাঠাতে বলুন)।</li>
+                    : <li>Netflix এর হাউসহোল্ড স্ক্রিনে <b>"Send Email"</b> চাপুন।</li>}
                   <li>৩০ সেকেন্ড অপেক্ষা করুন।</li>
-                  <li>নিচের বাটনে চাপুন, কোড এখানে চলে আসবে।</li>
+                  <li>নিচের বাটনে চাপুন।</li>
                 </ol>
                 <button onClick={fetchCode} className="mt-4 w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
-                  কোড দেখান
+                  {kind === "sign_in" ? "কোড দেখান" : "চেক করুন"}
+                </button>
+                <button onClick={() => setCode({ stage: "choose" })} className="mt-2 w-full h-9 text-sm text-slate-500 hover:text-slate-800">
+                  ← ফিরে যান
                 </button>
               </>
             )}
+            {code.stage === "links" && (
+              <div className="py-1">
+                {code.code && (
+                  <div className="text-center mb-3">
+                    <p className="text-sm text-slate-500">আপনার কোড</p>
+                    <p className="text-4xl font-black tracking-[0.25em] font-mono mt-1">{code.code}</p>
+                    <CopyButton value={code.code} label="কোড কপি করুন" />
+                  </div>
+                )}
+                {code.links.length > 0 && (
+                  <>
+                    <p className="text-sm text-slate-700">নিচের বাটনে চাপুন, Netflix এর পেজে গিয়ে কনফার্ম করুন। তারপর TV/ডিভাইসে ফিরে যান।</p>
+                    <div className="mt-3 grid gap-2">
+                      {code.links.map((l, i) => (
+                        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer"
+                           className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center justify-center">
+                          {l.label}
+                        </a>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             {code.stage === "loading" && (
               <div className="flex items-center justify-center gap-2 py-4 text-slate-600 text-sm">
-                <Loader2 size={18} className="animate-spin" /> কোড খোঁজা হচ্ছে...
+                <Loader2 size={18} className="animate-spin" /> খোঁজা হচ্ছে...
               </div>
             )}
             {code.stage === "code" && (
@@ -529,7 +925,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
                 {wa && (
                   <a href={waLink(wa, codeHelpText)} target="_blank" rel="noopener noreferrer"
                      className="mt-3 w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center">
-                    WhatsApp এ কোড চান
+                    WhatsApp এ মেসেজ দিন
                   </a>
                 )}
                 {code.stage === "error" && (
@@ -538,6 +934,29 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
                   </button>
                 )}
               </>
+            )}
+          </div>
+        )}
+
+        {sub.history.length > 0 && (
+          <div className="mt-3">
+            <button type="button" onClick={() => setShowHistory(v => !v)}
+              className="w-full flex items-center justify-between text-sm text-slate-600 hover:text-slate-900 px-1 py-1.5">
+              <span className="flex items-center gap-1.5"><History size={14} /> পেমেন্ট হিস্ট্রি ({sub.history.length})</span>
+              <ChevronDown size={15} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
+            </button>
+            {showHistory && (
+              <ul className="mt-1 rounded-2xl border border-slate-100 bg-slate-50 divide-y divide-slate-100 text-sm">
+                {sub.history.map((h, i) => (
+                  <li key={i} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">
+                      {format(new Date(h.date), "d MMM yyyy")}
+                      <span className="text-slate-400"> · {h.type === "renewal" ? "রিনিউ" : "নতুন"}{h.months ? ` ${h.months} মাস` : ""}</span>
+                    </span>
+                    <span className="font-semibold">৳{h.amount.toLocaleString("en-IN")}</span>
+                  </li>
+                ))}
+              </ul>
             )}
           </div>
         )}
@@ -589,12 +1008,339 @@ function CopyIcon({ value }: { value: string }) {
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
+  const t = useTheme();
   return (
     <button
       onClick={() => { copyText(value); setDone(true); setTimeout(() => setDone(false), 1500); }}
-      className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg"
+      className={`mt-3 inline-flex items-center gap-1.5 text-sm font-medium ${t.soft} px-3 py-1.5 rounded-lg`}
     >
       {done ? <Check size={14} /> : <Copy size={14} />} {done ? "কপি হয়েছে" : label}
     </button>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Payments: status list + pay modal (manual bKash / Nagad send money)
+// ---------------------------------------------------------------------------
+const PAY_METHOD: Record<string, { label: string; color: string; bg: string }> = {
+  bkash: { label: "বিকাশ", color: "#e2136e", bg: "bg-pink-50 border-pink-200" },
+  nagad: { label: "নগদ", color: "#f7941d", bg: "bg-orange-50 border-orange-200" },
+  rocket: { label: "রকেট", color: "#8c3494", bg: "bg-purple-50 border-purple-200" },
+  upay: { label: "উপায়", color: "#0a5ea8", bg: "bg-sky-50 border-sky-200" },
+};
+const ACCOUNT_ACTION: Record<string, string> = { personal: "Send Money", agent: "Cash Out", merchant: "Payment" };
+const taka = (n: number) => `৳${Math.round(n || 0).toLocaleString("en-IN")}`;
+
+function PaymentStatusList({ payments, wa, shop }: { payments: PortalPayment[]; wa: string; shop: string }) {
+  // Pending ones always; finished ones only for a week so the list stays short.
+  const recent = payments.filter(p => p.status === "pending" || Date.now() - new Date(p.createdAt).getTime() < 7 * 86400_000).slice(0, 4);
+  if (!recent.length) return null;
+  return (
+    <section className="mb-4 bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm relative z-10">
+      <p className="font-semibold flex items-center gap-2"><Wallet size={16} /> আপনার পেমেন্ট</p>
+      <ul className="mt-3 space-y-2">
+        {recent.map(p => {
+          const st = p.status === "approved"
+            ? { icon: <CheckCircle2 size={16} />, text: "অনুমোদিত, রিনিউ হয়েছে", cls: "bg-emerald-50 text-emerald-700" }
+            : p.status === "rejected"
+              ? { icon: <XCircle size={16} />, text: "বাতিল হয়েছে", cls: "bg-red-50 text-red-700" }
+              : { icon: <Clock size={16} />, text: "যাচাই হচ্ছে", cls: "bg-amber-50 text-amber-800" };
+          return (
+            <li key={p.id} className="rounded-2xl border border-slate-100 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium">
+                  {taka(p.status === "approved" ? p.approvedTotal || p.amountSent : p.amountSent)} · {PAY_METHOD[p.method]?.label || p.method}
+                  <span className="text-slate-400 font-normal"> · {format(new Date(p.createdAt), "d MMM, h:mm a")}</span>
+                </p>
+                <p className="text-xs text-slate-500 truncate">
+                  {p.items.map(i => `${i.product}${i.profileName ? ` (${i.profileName})` : ""} ${(p.status === "approved" ? i.approvedMonths : i.months) || i.months} মাস`).join(", ")} · TrxID {p.trxId}
+                </p>
+                {p.status === "rejected" && p.rejectReason && <p className="text-xs text-red-600 mt-0.5">কারণ: {p.rejectReason}</p>}
+              </div>
+              <span className={`self-start sm:self-auto text-xs font-semibold rounded-full px-2.5 py-1 flex items-center gap-1 ${st.cls}`}>{st.icon} {st.text}</span>
+              {p.status === "rejected" && wa && (
+                <a href={waLink(wa, `Hi ${shop}, my payment (TrxID ${p.trxId}) was rejected. Please check.`)} target="_blank" rel="noopener noreferrer"
+                   className="text-xs font-medium text-emerald-700 underline underline-offset-2">WhatsApp এ জানান</a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
+  subs: Sub[]; initial: string[]; info: PayInfo; slug: string; phone: string;
+  onClose: () => void; onSubmitted: (p: PortalPayment) => void;
+}) {
+  const t = useTheme();
+  const [months, setMonths] = useState<Record<string, number>>(() =>
+    Object.fromEntries(subs.filter(s => initial.includes(s.id)).map(s => [s.id, 1])));
+  const [step, setStep] = useState<"select" | "pay" | "done">("select");
+  const [method, setMethod] = useState(info.methods[0]?.type || "bkash");
+  const [sender, setSender] = useState("");
+  const [trx, setTrx] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  const chosen = subs.filter(s => months[s.id]);
+  const priceFor = (s: Sub, m: number) => s.priceOptions.find(o => o.months === m)?.amount || 0;
+  const priced = applyCombos(chosen.map(s => ({ id: s.id, product: s.product, device: s.device || "mobile", personal: s.priceSource === "personal", months: months[s.id], amount: priceFor(s, months[s.id]), combo: undefined as string | undefined })), info.combos || []);
+  const total = priced.reduce((a, s) => a + s.amount, 0);
+  const comboNote = [...new Set(priced.map(p => p.combo).filter(Boolean))] as string[];
+  const single = chosen.reduce((a, s) => a + priceFor(s, months[s.id]), 0);
+  const unknownPrice = chosen.some(s => !priceFor(s, months[s.id]));
+  const m = info.methods.find(x => x.type === method) || info.methods[0];
+  const monthChoices = Array.from({ length: info.maxMonths }, (_, i) => i + 1);
+
+  function toggle(id: string) {
+    setMonths(cur => {
+      const next = { ...cur };
+      if (next[id]) delete next[id]; else next[id] = 1;
+      return next;
+    });
+  }
+
+  async function submit() {
+    setErr("");
+    const digits = sender.replace(/\D/g, "");
+    if (corePhone(digits).length < 10) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
+    if (!/^[A-Za-z0-9]{6,20}$/.test(trx.trim())) { setErr("Transaction ID (TrxID) ঠিকভাবে দিন। মেসেজে যেমন আছে হুবহু।"); return; }
+    if (!(Number(amount) > 0)) { setErr("কত টাকা পাঠিয়েছেন লিখুন।"); return; }
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
+        body: JSON.stringify({
+          phone, method, senderNumber: digits, trxId: trx.trim(), amountSent: Number(amount),
+          items: chosen.map(s => ({ subscriptionId: s.id, months: months[s.id] })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(data.error || "জমা দেওয়া যায়নি। আবার চেষ্টা করুন।"); return; }
+      onSubmitted(data);
+      setStep("done");
+    } catch {
+      setErr("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={e => e.stopPropagation()}
+        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl"
+        style={{ fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}
+      >
+        <div className="sticky top-0 bg-white/95 backdrop-blur px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between z-10">
+          <div>
+            <p className="font-bold text-lg">{step === "done" ? "পেমেন্ট জমা হয়েছে" : "রিনিউ / পেমেন্ট"}</p>
+            {step !== "done" && (
+              <p className="text-xs text-slate-500">ধাপ {step === "select" ? "১" : "২"}/২ · {step === "select" ? "কোনটা কত মাসের জন্য" : "টাকা পাঠিয়ে তথ্য দিন"}</p>
+            )}
+          </div>
+          <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center" aria-label="Close"><X size={18} /></button>
+        </div>
+
+        {step === "select" && (
+          <div className="p-5 space-y-3">
+            {subs.map(s => {
+              const on = Boolean(months[s.id]);
+              return (
+                <div key={s.id} className={`rounded-2xl border p-3 transition-colors ${on ? "border-slate-900/20 bg-slate-50" : "border-slate-200"}`}>
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked={on} onChange={() => toggle(s.id)} className="mt-1 w-4 h-4 accent-current" />
+                    <span className="flex-1 min-w-0">
+                      <span className="font-semibold text-sm flex items-center gap-1.5">
+                        {s.product}{s.profileName ? ` · ${s.profileName}` : ""}
+                        {s.isTvDevice && <span className="text-[10px] font-semibold bg-slate-200 text-slate-700 rounded px-1.5 py-0.5">{s.device === "tvall" ? "TV + All" : "TV"}</span>}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        মেয়াদ {format(new Date(s.expiryDate), "d MMM yyyy")} {s.isExpired ? "(শেষ)" : ""}
+                        {s.monthlyPrice > 0 && <> · আপনার দাম {taka(s.monthlyPrice)}/মাস</>}
+                      </span>
+                    </span>
+                  </label>
+                  {on && (
+                    <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(monthChoices.length, 3)}, minmax(0, 1fr))` }}>
+                      {monthChoices.map(mm => {
+                        const price = priceFor(s, mm);
+                        const sel = months[s.id] === mm;
+                        return (
+                          <button key={mm} type="button" onClick={() => setMonths(cur => ({ ...cur, [s.id]: mm }))}
+                            className={`rounded-xl border px-2 py-2 text-center transition-colors ${sel ? `${t.solid} text-white border-transparent` : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                            <span className="block text-sm font-semibold">{mm} মাস</span>
+                            <span className={`block text-xs ${sel ? "text-white/80" : "text-slate-500"}`}>{price ? taka(price) : "—"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {comboNote.length > 0 && total < single && (
+              <p className="text-xs text-emerald-700 bg-emerald-50 rounded-xl px-3 py-2">🎉 কম্বো দাম ({comboNote.join(", ")}) প্রযোজ্য, আপনি বাঁচাচ্ছেন {taka(single - total)}</p>
+            )}
+            <div className="rounded-2xl bg-slate-900 text-white p-4 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-white/60">মোট</p>
+                <p className="text-2xl font-bold">{taka(total)}</p>
+              </div>
+              <p className="text-xs text-white/60 text-right">{chosen.length}টি সাবস্ক্রিপশন</p>
+            </div>
+            {unknownPrice && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">কিছু সাবস্ক্রিপশনের দাম সেট করা নেই। যত টাকা পাঠাবেন সেটা পরের ধাপে লিখুন, আমরা যাচাই করে নেব।</p>}
+
+            <button
+              type="button"
+              disabled={!chosen.length}
+              onClick={() => { setAmount(total ? String(total) : ""); setStep("pay"); }}
+              className={`w-full h-12 rounded-2xl ${t.primary} text-white font-semibold flex items-center justify-center gap-2 shadow-lg disabled:opacity-50`}
+            >
+              পরের ধাপ <ArrowRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {step === "pay" && m && (
+          <div className="p-5 space-y-4">
+            {info.methods.length > 1 && (
+              <div className="grid grid-cols-2 gap-2">
+                {info.methods.map(x => (
+                  <button key={x.type + x.number} type="button" onClick={() => setMethod(x.type)}
+                    className={`h-11 rounded-xl border font-semibold text-sm ${method === x.type ? "text-white border-transparent" : "bg-white border-slate-200 text-slate-700"}`}
+                    style={method === x.type ? { background: PAY_METHOD[x.type]?.color } : undefined}>
+                    {PAY_METHOD[x.type]?.label || x.type}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className={`rounded-2xl border p-4 ${PAY_METHOD[m.type]?.bg || "bg-slate-50 border-slate-200"}`}>
+              <p className="text-sm text-slate-700">
+                নিচের {PAY_METHOD[m.type]?.label || m.type} নাম্বারে <b>{taka(total || Number(amount))}</b> <b>{ACCOUNT_ACTION[m.accountType] || "Send Money"}</b> করুন
+              </p>
+              <div className="mt-3 flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2.5 border border-white">
+                <span className="font-mono text-xl font-bold tracking-wide" style={{ color: PAY_METHOD[m.type]?.color }}>{m.number}</span>
+                <CopyButton value={m.number} label="কপি" />
+              </div>
+              <ol className="mt-3 text-xs text-slate-600 space-y-1 list-decimal pl-4">
+                <li>{PAY_METHOD[m.type]?.label || m.type} অ্যাপ বা *{m.type === "nagad" ? "167" : m.type === "rocket" ? "322" : "247"}# থেকে {ACCOUNT_ACTION[m.accountType] || "Send Money"} বেছে নিন।</li>
+                <li>উপরের নাম্বার আর টাকার পরিমাণ দিন, পিন দিয়ে পাঠান।</li>
+                <li>কনফার্মেশন মেসেজের TrxID নিচে লিখুন।</li>
+              </ol>
+              {m.note && <p className="mt-2 text-xs text-slate-700">{m.note}</p>}
+            </div>
+            {info.instructions && <p className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 whitespace-pre-line">{info.instructions}</p>}
+
+            <div className="space-y-3">
+              <PayField label="যে নাম্বার থেকে পাঠিয়েছেন" value={sender} onChange={setSender} placeholder="01XXXXXXXXX" inputMode="tel" />
+              <PayField label="Transaction ID (TrxID)" value={trx} onChange={v => setTrx(v.toUpperCase())} placeholder="যেমন 9BX7K2LMQA" mono />
+              <PayField label="কত টাকা পাঠিয়েছেন" value={amount} onChange={setAmount} placeholder="৳" inputMode="numeric" />
+              {Number(amount) > 0 && total > 0 && Number(amount) !== total && (
+                <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">মোট হওয়ার কথা {taka(total)}। ভিন্ন পরিমাণ পাঠালে আমরা যাচাই করে মাস ঠিক করে দেব।</p>
+              )}
+            </div>
+
+            {err && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2">{err}</p>}
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setStep("select")} className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-700 font-semibold">পেছনে</button>
+              <button type="button" onClick={submit} disabled={busy}
+                className={`flex-1 h-12 rounded-2xl ${t.primary} text-white font-semibold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60`}>
+                {busy ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} Submit Payment
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 text-center">আমরা TrxID মিলিয়ে দেখে অনুমোদন দিলে মেয়াদ অটো বেড়ে যাবে।</p>
+          </div>
+        )}
+
+        {step === "done" && (
+          <div className="p-6 text-center">
+            <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center"><CheckCircle2 size={34} /></div>
+            <p className="mt-4 font-bold text-lg">ধন্যবাদ! আপনার পেমেন্ট জমা হয়েছে</p>
+            <p className="text-sm text-slate-600 mt-1">আমরা TrxID যাচাই করে অনুমোদন দিলেই মেয়াদ বেড়ে যাবে। এই পেজে স্ট্যাটাস দেখতে পাবেন।</p>
+            <button type="button" onClick={onClose} className={`mt-5 w-full h-12 rounded-2xl ${t.primary} text-white font-semibold`}>ঠিক আছে</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PayField({ label, value, onChange, placeholder, inputMode, mono }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string;
+  inputMode?: "tel" | "numeric" | "text"; mono?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <label className="block">
+      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <div className={`mt-1 rounded-xl border border-slate-200 bg-white focus-within:ring-4 ${t.focus}`}>
+        <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} inputMode={inputMode}
+          className={`w-full h-11 px-3 bg-transparent outline-none text-base ${mono ? "font-mono tracking-wider" : ""}`} />
+      </div>
+    </label>
+  );
+}
+
+// Same rule as the server: a combo row like "Netflix + Prime Video" prices one
+// subscription of each product together when both renew for the same months.
+const RANK: Record<DeviceKey, number> = { mobile: 0, tv: 1, tvall: 2 };
+const FALLBACK: Record<DeviceKey, string[]> = { tvall: ["tvall", "tv", "any"], tv: ["tv", "any"], mobile: ["mobile", "any"] };
+const nrm = (s: string) => (s || "").trim().toLowerCase();
+function comboPrice(rows: PriceRow[], name: string, device: DeviceKey, months: number): number | null {
+  const find = (m: number) => {
+    const list = rows.filter(r => nrm(r.product) === nrm(name) && r.months === m);
+    for (const d of FALLBACK[device]) { const hit = list.find(r => r.device === d); if (hit) return hit.price; }
+    return null;
+  };
+  const exact = find(months);
+  if (exact !== null) return exact;
+  const one = find(1);
+  return one !== null ? one * months : null;
+}
+function applyCombos<T extends { product: string; device: DeviceKey; personal: boolean; months: number; amount: number; combo?: string }>(items: T[], rows: PriceRow[]): T[] {
+  const out = items.map(i => ({ ...i }));
+  for (const name of [...new Set(rows.map(r => r.product))]) {
+    const parts = name.split("+").map(nrm).filter(Boolean);
+    if (parts.length < 2) continue;
+    for (;;) {
+      const free = out.filter(i => !i.combo && !i.personal && i.months > 0);
+      const first = free.find(i => nrm(i.product) === parts[0]);
+      if (!first) break;
+      const group: T[] = [first];
+      for (const part of parts.slice(1)) {
+        const m = free.find(i => !group.includes(i) && nrm(i.product) === part && i.months === first.months);
+        if (m) group.push(m);
+      }
+      if (group.length !== parts.length) break;
+      const device = group.reduce<DeviceKey>((d, i) => (RANK[i.device] > RANK[d] ? i.device : d), "mobile");
+      const price = comboPrice(rows, name, device, first.months);
+      if (price === null) break;
+      const sum = group.reduce((a, i) => a + i.amount, 0);
+      let left = price;
+      group.forEach((i, k) => {
+        const share = k === group.length - 1 ? left : Math.round(sum > 0 ? (price * i.amount) / sum : price / group.length);
+        left -= share;
+        i.amount = share;
+        i.combo = name;
+      });
+    }
+  }
+  return out;
 }

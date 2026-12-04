@@ -4,6 +4,7 @@ import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, getAuthToken } from "@/lib/auth";
+import { SystemThemeSync } from "@/lib/theme";
 import { CurrencyProvider } from "@/contexts/currency-context";
 
 import Dashboard from "@/pages/dashboard";
@@ -18,6 +19,8 @@ import ManageEmployees from "@/pages/manage-employees";
 import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
 import CustomerHome from "@/pages/customer-home";
+import HouseholdCodeSettings from "@/pages/household-code-settings";
+import CustomerPayments from "@/pages/customer-payments";
 import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
 import CategoryManager from "@/pages/category-manager";
@@ -31,6 +34,7 @@ import FeatureRequests from "@/pages/feature-requests";
 import Payment from "@/pages/payment";
 import BillingHistory from "@/pages/billing-history";
 import NotFound from "@/pages/not-found";
+import Landing from "@/pages/landing";
 
 setAuthTokenGetter(() => getAuthToken());
 
@@ -42,7 +46,12 @@ const DEFAULT_PORTAL_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot"
 function PortalBySlug({ params }: { params: { brandSlug: string } }) {
   return params.brandSlug.toLowerCase() === DEFAULT_PORTAL_SLUG.toLowerCase()
     ? <CustomerHome />
-    : <DynamicPortal />;
+    : <div data-theme="indigo"><DynamicPortal /></div>; // tenants keep their own blue portal
+}
+
+// Visitors who are not signed in see the public front page at "/".
+function Home() {
+  return getAuthToken() ? <Dashboard /> : <Landing />;
 }
 
 function Router() {
@@ -61,7 +70,8 @@ function Router() {
       <Route path="/customer-portal" component={CustomerHome} />
       <Route path="/portal" component={CustomerHome} />
       <Route path="/portal/:brandSlug" component={PortalBySlug} />
-      <Route path="/" component={Dashboard} />
+      <Route path="/welcome" component={Landing} />
+      <Route path="/" component={Home} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />
       <Route path="/manage-pricing" component={ManagePricing} />
@@ -72,6 +82,8 @@ function Router() {
       <Route path="/admin/import" component={ImportSubscriptions} />
       <Route path="/admin/categories" component={CategoryManager} />
       <Route path="/admin/trash" component={Trash} />
+      <Route path="/admin/netflix-code" component={HouseholdCodeSettings} />
+      <Route path="/admin/customer-payments" component={CustomerPayments} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/feature-requests" component={FeatureRequests} />
@@ -89,6 +101,7 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <AuthProvider>
+              <SystemThemeSync />
               <Router />
             </AuthProvider>
           </WouterRouter>

@@ -6,6 +6,15 @@ import { getProductModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
+// Product image: an http(s) URL, or empty for none.
+function cleanImageUrl(v: unknown): string | null {
+  if (v === undefined || v === null) return "";
+  const s = String(v).trim();
+  if (!s) return "";
+  if (s.length > 2000 || !/^https?:\/\/\S+$/i.test(s)) return null;
+  return s;
+}
+
 function getProd(req: Request) {
   const db = (req as any).tenantDb;
   return db ? getProductModel(db) : Product;
@@ -20,6 +29,7 @@ router.get("/products", optionalAuth, async (req, res): Promise<void> => {
       description: item.description,
       price: item.price,
       category: item.category,
+      imageUrl: item.imageUrl || "",
       createdAt: item.createdAt.toISOString(),
     })),
   );
@@ -31,11 +41,17 @@ router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<vo
     res.status(400).json({ error: "productName and price are required" });
     return;
   }
+  const imageUrl = cleanImageUrl(req.body.imageUrl);
+  if (imageUrl === null) {
+    res.status(400).json({ error: "Image URL must start with http:// or https://" });
+    return;
+  }
   const item = await getProd(req).create({
     productName,
     description: description || "",
     price,
     category: category || "General",
+    imageUrl,
   });
   res.status(201).json({
     id: item._id,
@@ -43,6 +59,7 @@ router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<vo
     description: (item as any).description,
     price: (item as any).price,
     category: (item as any).category,
+    imageUrl: (item as any).imageUrl || "",
     createdAt: (item as any).createdAt.toISOString(),
   });
 });
@@ -54,9 +71,18 @@ router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise
     return;
   }
   const { productName, description, price, category } = req.body;
+  const update: Record<string, unknown> = { productName, description, price, category };
+  if (req.body.imageUrl !== undefined) {
+    const imageUrl = cleanImageUrl(req.body.imageUrl);
+    if (imageUrl === null) {
+      res.status(400).json({ error: "Image URL must start with http:// or https://" });
+      return;
+    }
+    update.imageUrl = imageUrl;
+  }
   const item = await getProd(req).findByIdAndUpdate(
     id,
-    { productName, description, price, category },
+    update,
     { new: true, runValidators: true },
   );
   if (!item) {
@@ -69,6 +95,7 @@ router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise
     description: (item as any).description,
     price: (item as any).price,
     category: (item as any).category,
+    imageUrl: (item as any).imageUrl || "",
     createdAt: (item as any).createdAt.toISOString(),
   });
 });

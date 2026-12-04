@@ -1,3 +1,4 @@
+import { recordMatches } from "@/lib/search";
 import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense, useDeleteFinanceRecord } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
@@ -79,7 +80,7 @@ type IntegrityCheckData = {
 
 const PAYMENT_METHODS = ["Cash", "bKash", "Nagad", "Rocket", "Bank Transfer", "Other"];
 
-const CHART_COLORS = ["#3b82f6", "#60a5fa", "#8b5cf6", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
+const CHART_COLORS = ["#3b82f6", "#60a5fa", "var(--color-violet-500)", "#06b6d4", "#10b981", "#ec4899", "#f59e0b", "#84cc16"];
 
 const CATEGORY_LABELS: Record<string, string> = {
   ad_cost: "Ad Cost",
@@ -147,10 +148,10 @@ function FinanceCalculator() {
           className="rounded-2xl overflow-hidden shadow-2xl"
           style={{
             width: 256,
-            background: "rgba(10,12,28,0.97)",
-            border: "1px solid rgba(99,102,241,0.35)",
+            background: "color-mix(in oklab, var(--color-slate-950) 97%, transparent)",
+            border: "1px solid color-mix(in oklab, var(--color-indigo-500) 35%, transparent)",
             backdropFilter: "blur(20px)",
-            boxShadow: "0 0 60px -10px rgba(99,102,241,0.4), 0 20px 60px -20px rgba(0,0,0,0.8)",
+            boxShadow: "0 0 60px -10px color-mix(in oklab, var(--color-indigo-500) 40%, transparent), 0 20px 60px -20px rgba(0,0,0,0.8)",
           }}
         >
           {/* Header */}
@@ -180,8 +181,8 @@ function FinanceCalculator() {
                       isEq(btn) ? "text-white" : isOp(btn) ? "text-indigo-300" : isClear(btn) ? "text-rose-400" : btn === "←" ? "text-amber-400" : "text-slate-200"
                     }`}
                     style={{
-                      background: isEq(btn) ? "linear-gradient(135deg, #4f46e5, #7c3aed)" : isOp(btn) ? "rgba(99,102,241,0.2)" : isClear(btn) ? "rgba(239,68,68,0.15)" : btn === "←" ? "rgba(245,158,11,0.15)" : "rgba(255,255,255,0.06)",
-                      boxShadow: isEq(btn) ? "0 0 16px -4px rgba(99,102,241,0.6)" : undefined,
+                      background: isEq(btn) ? "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))" : isOp(btn) ? "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" : isClear(btn) ? "rgba(239,68,68,0.15)" : btn === "←" ? "rgba(245,158,11,0.15)" : "rgba(255,255,255,0.06)",
+                      boxShadow: isEq(btn) ? "0 0 16px -4px color-mix(in oklab, var(--color-indigo-500) 60%, transparent)" : undefined,
                     }}
                   >
                     {btn === "←" ? <Delete size={14} className="mx-auto" /> : btn}
@@ -198,9 +199,9 @@ function FinanceCalculator() {
         onClick={() => setOpen(o => !o)}
         className="w-12 h-12 rounded-2xl flex items-center justify-center shadow-2xl transition-all active:scale-95 hover:scale-105"
         style={{
-          background: open ? "rgba(10,12,28,0.95)" : "linear-gradient(135deg, #4f46e5, #7c3aed)",
-          border: "1px solid rgba(99,102,241,0.4)",
-          boxShadow: "0 0 32px -6px rgba(99,102,241,0.6)",
+          background: open ? "color-mix(in oklab, var(--color-slate-950) 95%, transparent)" : "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))",
+          border: "1px solid color-mix(in oklab, var(--color-indigo-500) 40%, transparent)",
+          boxShadow: "0 0 32px -6px color-mix(in oklab, var(--color-indigo-500) 60%, transparent)",
         }}
       >
         {open ? <X size={18} className="text-indigo-400" /> : <Calculator size={18} className="text-white" />}
@@ -755,8 +756,7 @@ export default function Finance() {
       if (dateFilter === "last_month" && (rDate < lastMonthStart || rDate >= lastMonthEnd)) return false;
       if (productFilter !== "all" && (r.product || "Netflix") !== productFilter) return false;
       if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return r.customerName.toLowerCase().includes(q) || (r.gmail || "").toLowerCase().includes(q) || (r.product || "").toLowerCase().includes(q);
+        return recordMatches(searchQuery, { name: r.customerName, phone: r.whatsappNumber, other: [r.gmail, r.product] });
       }
       return true;
     });
@@ -971,7 +971,7 @@ export default function Finance() {
                   variant="outline"
                   className="gap-2 flex-1 sm:flex-none"
                   onClick={() => setIsImportOpen(true)}
-                  style={{ borderColor: "rgba(99,102,241,0.4)", color: "#a5b4fc" }}
+                  style={{ borderColor: "color-mix(in oklab, var(--color-indigo-500) 40%, transparent)", color: "var(--color-indigo-300)" }}
                 >
                   <ArrowUpRight size={16} /> Import History
                 </Button>
@@ -1042,7 +1042,7 @@ export default function Finance() {
                 onClick={() => setActiveTab(tab)}
                 className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
                 style={activeTab === tab
-                  ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
+                  ? { background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))", color: "#fff", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)" }
                   : { color: "rgba(148,163,184,0.8)" }}
               >
                 {tab === "overview" ? <TrendingUp size={14} /> : <Users size={14} />}
@@ -1082,7 +1082,7 @@ export default function Finance() {
                 </button>
               )}
               {isFilterActive && (
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-lg" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                   {filterYear !== "all" ? filterYear : ""}{filterMonth !== "all" ? ` ${MONTH_NAMES[parseInt(filterMonth) - 1]}` : " (full year)"} · {formatPrice(filteredRevenue)}
                 </span>
               )}
@@ -1105,7 +1105,7 @@ export default function Finance() {
                 <p className="text-[10px] text-primary-foreground/60 mt-1">{periodRecords.length} records in selected period</p>
               ) : monthlyRevenueByProduct.length > 0 && (
                 <div className="mt-2.5 border-t border-white/10 pt-2">
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(99,102,241,0.4) transparent" }}>
+                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "color-mix(in oklab, var(--color-indigo-500) 40%, transparent) transparent" }}>
                     {monthlyRevenueByProduct.map(([product, amount]) => (
                       <div key={product} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-primary-foreground/65 truncate leading-tight">{product}</span>
@@ -1216,12 +1216,12 @@ export default function Finance() {
           </Card>
           <Card
             className={`col-span-2 lg:col-span-4 transition-all ${isPro ? "cursor-pointer hover:opacity-90 active:scale-[0.995]" : "cursor-not-allowed"}`}
-            style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.14) 0%, rgba(124,58,237,0.09) 100%)", border: "1px solid rgba(99,102,241,0.3)", opacity: isPro ? 1 : 0.55 }}
+            style={{ background: "linear-gradient(135deg, color-mix(in oklab, var(--color-indigo-500) 14%, transparent) 0%, color-mix(in oklab, var(--color-violet-600) 9%, transparent) 100%)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)", opacity: isPro ? 1 : 0.55 }}
             onClick={isPro ? openPayoutsSheet : undefined}
           >
             <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "rgba(99,102,241,0.2)" }}>
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                   {isPro ? <Banknote size={18} className="text-indigo-400" /> : <Lock size={16} className="text-indigo-400" />}
                 </div>
                 <div>
@@ -1241,7 +1241,7 @@ export default function Finance() {
                     disabled={syncLoading}
                     title="Sync Balances — remove ghost records & recalculate"
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-all active:scale-95 disabled:opacity-50"
-                    style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}
+                    style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}
                   >
                     <RefreshCcw size={11} className={syncLoading ? "animate-spin" : ""} />
                     {syncLoading ? "Syncing…" : "Sync"}
@@ -1256,7 +1256,7 @@ export default function Finance() {
                 ) : (
                   <span
                     className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-bold"
-                    style={{ background: "rgba(99,102,241,0.2)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.3)" }}
+                    style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)" }}
                   >
                     <Zap size={11} /> Upgrade
                   </span>
@@ -1379,7 +1379,7 @@ export default function Finance() {
                           </div>
                           <div className="flex flex-wrap gap-1.5">
                             {pw.breakdown.map(b => (
-                              <span key={b.partnerName} className="text-[11px] px-2 py-0.5 rounded-md font-medium" style={{ background: "rgba(99,102,241,0.12)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.2)" }}>
+                              <span key={b.partnerName} className="text-[11px] px-2 py-0.5 rounded-md font-medium" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 12%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                                 {b.partnerName}: {b.pct}%
                               </span>
                             ))}
@@ -1468,15 +1468,15 @@ export default function Finance() {
                     {[1, 2, 3].map((i) => (
                       <div key={i} className="rounded-2xl p-5 space-y-3 h-48" style={{ background: "rgba(255,255,255,0.04)", border: "1px solid rgba(255,255,255,0.09)" }}>
                         <div className="flex items-center gap-3">
-                          <div className="w-10 h-10 rounded-xl" style={{ background: "rgba(99,102,241,0.2)" }} />
+                          <div className="w-10 h-10 rounded-xl" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }} />
                           <div className="space-y-1.5 flex-1">
                             <div className="h-3 rounded-full w-24" style={{ background: "rgba(255,255,255,0.15)" }} />
                             <div className="h-2 rounded-full w-16" style={{ background: "rgba(255,255,255,0.08)" }} />
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <div className="h-5 w-20 rounded-full" style={{ background: "rgba(99,102,241,0.15)" }} />
-                          <div className="h-5 w-16 rounded-full" style={{ background: "rgba(99,102,241,0.1)" }} />
+                          <div className="h-5 w-20 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)" }} />
+                          <div className="h-5 w-16 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 10%, transparent)" }} />
                         </div>
                         <div className="h-8 rounded-lg w-full" style={{ background: "rgba(255,255,255,0.05)" }} />
                       </div>
@@ -1493,14 +1493,14 @@ export default function Finance() {
                   <div className="relative mb-8">
                     <div
                       className="absolute inset-0 rounded-full animate-ping"
-                      style={{ background: "rgba(99,102,241,0.2)", animationDuration: "2.5s", transform: "scale(1.6)" }}
+                      style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)", animationDuration: "2.5s", transform: "scale(1.6)" }}
                     />
                     <div
                       className="relative w-24 h-24 rounded-full flex items-center justify-center"
                       style={{
-                        background: "linear-gradient(135deg, rgba(99,102,241,0.25), rgba(124,58,237,0.15))",
-                        border: "2px solid rgba(99,102,241,0.45)",
-                        boxShadow: "0 0 60px -10px rgba(99,102,241,0.6), 0 0 120px -30px rgba(124,58,237,0.4)",
+                        background: "linear-gradient(135deg, color-mix(in oklab, var(--color-indigo-500) 25%, transparent), color-mix(in oklab, var(--color-violet-600) 15%, transparent))",
+                        border: "2px solid color-mix(in oklab, var(--color-indigo-500) 45%, transparent)",
+                        boxShadow: "0 0 60px -10px color-mix(in oklab, var(--color-indigo-500) 60%, transparent), 0 0 120px -30px color-mix(in oklab, var(--color-violet-600) 40%, transparent)",
                       }}
                     >
                       <Lock size={36} className="text-indigo-300" />
@@ -1510,7 +1510,7 @@ export default function Finance() {
                   {/* Text */}
                   <div
                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-widest mb-4"
-                    style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.3)" }}
+                    style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)" }}
                   >
                     <Crown size={10} /> Pro Feature
                   </div>
@@ -1533,7 +1533,7 @@ export default function Finance() {
                         className="flex items-start gap-3 p-3 rounded-xl"
                         style={{ background: "rgba(255,255,255,0.03)", border: "1px solid rgba(255,255,255,0.07)" }}
                       >
-                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ background: "rgba(99,102,241,0.18)" }}>
+                        <div className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 18%, transparent)" }}>
                           <Icon size={14} className="text-indigo-400" />
                         </div>
                         <div>
@@ -1549,8 +1549,8 @@ export default function Finance() {
                     onClick={() => (window.location.href = "/pricing")}
                     className="group flex items-center gap-2.5 px-8 py-3.5 rounded-xl font-bold text-white text-base transition-all hover:scale-105 active:scale-95"
                     style={{
-                      background: "linear-gradient(135deg, #4f46e5, #7c3aed)",
-                      boxShadow: "0 0 40px -8px rgba(99,102,241,0.7), 0 8px 32px -8px rgba(0,0,0,0.4)",
+                      background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))",
+                      boxShadow: "0 0 40px -8px color-mix(in oklab, var(--color-indigo-500) 70%, transparent), 0 8px 32px -8px rgba(0,0,0,0.4)",
                     }}
                   >
                     <Zap size={18} className="group-hover:animate-bounce" />
@@ -1567,9 +1567,9 @@ export default function Finance() {
             ) : partnersLoading ? (
               <div className="flex items-center justify-center py-20 text-muted-foreground text-sm">Loading partners…</div>
             ) : partners.length === 0 ? (
-              <Card style={{ background: "rgba(99,102,241,0.06)", border: "1px dashed rgba(99,102,241,0.25)" }}>
+              <Card style={{ background: "color-mix(in oklab, var(--color-indigo-500) 6%, transparent)", border: "1px dashed color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                 <CardContent className="flex flex-col items-center justify-center py-16 gap-4">
-                  <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "rgba(99,102,241,0.15)" }}>
+                  <div className="w-16 h-16 rounded-2xl flex items-center justify-center" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)" }}>
                     <Handshake size={28} className="text-indigo-400" />
                   </div>
                   <div className="text-center">
@@ -1588,7 +1588,7 @@ export default function Finance() {
                       <CardContent className="p-5 space-y-3">
                         <div className="flex items-start justify-between gap-2">
                           <div className="flex items-center gap-2.5">
-                            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-bold text-sm text-indigo-300" style={{ background: "rgba(99,102,241,0.2)" }}>
+                            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 font-bold text-sm text-indigo-300" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                               {p.name.charAt(0).toUpperCase()}
                             </div>
                             <div>
@@ -1610,7 +1610,7 @@ export default function Finance() {
                             <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Product Shares</p>
                             <div className="flex flex-wrap gap-1.5">
                               {shares.map(([product, pct]) => (
-                                <span key={product} className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                                <span key={product} className="text-[10px] font-bold px-2 py-0.5 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                                   {product}: {pct}%
                                 </span>
                               ))}
@@ -1656,7 +1656,7 @@ export default function Finance() {
                     onClick={handleRetroactivePreview}
                     disabled={retroactivePreviewLoading || retroactiveLoading}
                     className="gap-1.5 h-8 text-xs"
-                    style={{ background: "rgba(99,102,241,0.18)", border: "1px solid rgba(99,102,241,0.35)", color: "#a5b4fc" }}
+                    style={{ background: "color-mix(in oklab, var(--color-indigo-500) 18%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 35%, transparent)", color: "var(--color-indigo-300)" }}
                   >
                     {retroactivePreviewLoading ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} />}
                     Preview
@@ -1734,15 +1734,15 @@ export default function Finance() {
                   <AreaChart data={lineChartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
                     <defs>
                       <linearGradient id="revenueGrad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor="#6366f1" stopOpacity={0.25} />
-                        <stop offset="95%" stopColor="#6366f1" stopOpacity={0.02} />
+                        <stop offset="5%" stopColor="var(--color-indigo-500)" stopOpacity={0.25} />
+                        <stop offset="95%" stopColor="var(--color-indigo-500)" stopOpacity={0.02} />
                       </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" />
                     <XAxis dataKey="month" tick={{ fontSize: 10, fill: "#94a3b8" }} interval={2} />
                     <YAxis tick={{ fontSize: 10, fill: "#94a3b8" }} tickFormatter={(v: number) => `${symbol}${convert(v) >= 1000 ? `${(convert(v)/1000).toFixed(1)}k` : convert(v).toFixed(0)}`} />
                     <RechartsTooltip content={<BDTTooltip formatPrice={formatPrice} />} />
-                    <Area type="monotone" dataKey="revenue" stroke="#6366f1" strokeWidth={2.5} fill="url(#revenueGrad)" dot={false} activeDot={{ r: 5, fill: "#6366f1" }} />
+                    <Area type="monotone" dataKey="revenue" stroke="var(--color-indigo-500)" strokeWidth={2.5} fill="url(#revenueGrad)" dot={false} activeDot={{ r: 5, fill: "var(--color-indigo-500)" }} />
                   </AreaChart>
                 </ResponsiveContainer>
               ) : (
@@ -1764,7 +1764,7 @@ export default function Finance() {
                     <XAxis dataKey="month" tick={{ fontSize: 12, fill: "#94a3b8" }} />
                     <YAxis tick={{ fontSize: 12, fill: "#94a3b8" }} tickFormatter={(v: number) => `${symbol}${convert(v).toFixed(0)}`} />
                     <RechartsTooltip content={<BDTTooltip formatPrice={formatPrice} />} />
-                    <Bar dataKey="revenue" fill="#6366f1" radius={[4, 4, 0, 0]} />
+                    <Bar dataKey="revenue" fill="var(--color-indigo-500)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               ) : (
@@ -2066,7 +2066,7 @@ export default function Finance() {
                   <p className="text-xs text-blue-300/70 font-medium uppercase tracking-wider">Total Revenue</p>
                   <p className="text-xl font-bold text-blue-300 mt-1">{formatPrice(partnerReport.totalRevenue)}</p>
                 </div>
-                <div className="rounded-xl p-4" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                <div className="rounded-xl p-4" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 10%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                   <p className="text-xs text-indigo-300/70 font-medium uppercase tracking-wider">Total Share</p>
                   <p className="text-xl font-bold text-indigo-300 mt-1">{formatPrice(partnerReport.totalPartnerShare)}</p>
                 </div>
@@ -2075,7 +2075,7 @@ export default function Finance() {
                 <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Product Shares</p>
                 <div className="flex flex-wrap gap-1.5">
                   {Object.entries(partnerReport.partner.productShares).filter(([, v]) => v > 0).map(([product, pct]) => (
-                    <span key={product} className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                    <span key={product} className="text-xs font-bold px-2.5 py-1 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                       {product}: {pct}%
                     </span>
                   ))}
@@ -2113,7 +2113,7 @@ export default function Finance() {
                               </span>
                             )}
                             {isDue && (
-                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc", border: "1px solid rgba(99,102,241,0.25)" }}>
+                              <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full shrink-0" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                                 Due (New)
                               </span>
                             )}
@@ -2194,7 +2194,7 @@ export default function Finance() {
                 </div>
               )}
               {/* Total Balance Due Banner */}
-              <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.18) 0%, rgba(124,58,237,0.1) 100%)", border: "1px solid rgba(99,102,241,0.3)" }}>
+              <div className="rounded-2xl p-4" style={{ background: "linear-gradient(135deg, color-mix(in oklab, var(--color-indigo-500) 18%, transparent) 0%, color-mix(in oklab, var(--color-violet-600) 10%, transparent) 100%)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)" }}>
                 <p className="text-xs font-semibold text-indigo-300/70 uppercase tracking-wider">Total Balance Due (All Partners · All Time)</p>
                 <p className="text-3xl font-black text-indigo-300 mt-1">{formatPrice(payoutsSummary.totalDue)}</p>
                 <p className="text-[10px] text-indigo-400/60 mt-1">Accumulated from per-month net profit — expenses matched to their own month</p>
@@ -2214,7 +2214,7 @@ export default function Finance() {
                         <History size={12} /> History
                       </Button>
                       <Button size="sm" className="h-7 px-3 text-xs gap-1.5 font-bold"
-                        style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", boxShadow: "0 0 16px -4px rgba(99,102,241,0.6)" }}
+                        style={{ background: "linear-gradient(135deg,var(--color-indigo-600),var(--color-violet-600))", boxShadow: "0 0 16px -4px color-mix(in oklab, var(--color-indigo-500) 60%, transparent)" }}
                         onClick={() => openPaymentDialog(partner)}
                         disabled={partner.balance <= 0}>
                         <Banknote size={12} /> Pay
@@ -2281,7 +2281,7 @@ export default function Finance() {
           {!payConfirmStep ? (
             <div className="space-y-4 pt-1">
               {selectedPayPartner && (
-                <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: "rgba(99,102,241,0.1)", border: "1px solid rgba(99,102,241,0.2)" }}>
+                <div className="rounded-xl p-3 flex items-center justify-between" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 10%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
                   <p className="text-xs text-indigo-300/70">Balance Due</p>
                   <p className="text-lg font-black text-indigo-300">{formatPrice(selectedPayPartner.balance)}</p>
                 </div>
@@ -2307,14 +2307,14 @@ export default function Finance() {
               <div className="flex gap-2 pt-1">
                 <Button variant="outline" className="flex-1" onClick={() => setIsPaymentOpen(false)}>Cancel</Button>
                 <Button className="flex-1 gap-2" onClick={() => setPayConfirmStep(true)}
-                  style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)" }}>
+                  style={{ background: "linear-gradient(135deg,var(--color-indigo-600),var(--color-violet-600))" }}>
                   <ShieldCheck size={14} /> Review & Confirm
                 </Button>
               </div>
             </div>
           ) : (
             <div className="space-y-4 pt-1">
-              <div className="rounded-2xl p-4 space-y-2" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.25)" }}>
+              <div className="rounded-2xl p-4 space-y-2" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 8%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Partner</span><span className="font-bold">{selectedPayPartner?.name}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Amount</span><span className="font-black text-indigo-300 text-base">{formatPrice(parseFloat(payAmount || "0"))}</span></div>
                 <div className="flex justify-between text-sm"><span className="text-muted-foreground">Method</span><span className="font-semibold">{payMethod}</span></div>
@@ -2327,7 +2327,7 @@ export default function Finance() {
               <div className="flex gap-2">
                 <Button variant="outline" className="flex-1" onClick={() => setPayConfirmStep(false)}>← Back</Button>
                 <Button className="flex-1 gap-2 font-bold" disabled={paymentSaving}
-                  style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }}
+                  style={{ background: "linear-gradient(135deg,var(--color-indigo-600),var(--color-violet-600))", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)" }}
                   onClick={handleRecordPayment}>
                   {paymentSaving
                     ? <><div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" /> Saving…</>
@@ -2355,7 +2355,7 @@ export default function Finance() {
               <Receipt size={32} className="text-muted-foreground/30" />
               <p className="text-muted-foreground text-sm">No payments recorded yet for this partner.</p>
               {historyPartner && (
-                <Button size="sm" className="mt-2 gap-2" style={{ background: "linear-gradient(135deg,#4f46e5,#7c3aed)" }}
+                <Button size="sm" className="mt-2 gap-2" style={{ background: "linear-gradient(135deg,var(--color-indigo-600),var(--color-violet-600))" }}
                   onClick={() => { setIsHistoryOpen(false); openPaymentDialog(historyPartner); }}>
                   <Banknote size={13} /> Record First Payment
                 </Button>
@@ -2369,7 +2369,7 @@ export default function Finance() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="text-base font-black text-emerald-300 tabular-nums">{formatPrice(Number(pmt.amount))}</span>
-                      <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: "rgba(99,102,241,0.15)", color: "#a5b4fc" }}>{pmt.method}</span>
+                      <span className="text-xs px-2 py-0.5 rounded-full font-medium" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", color: "var(--color-indigo-300)" }}>{pmt.method}</span>
                     </div>
                     <p className="text-xs text-muted-foreground">{format(new Date(pmt.date), "dd MMM yyyy, h:mm a")}</p>
                     {pmt.note && <p className="text-xs text-slate-400 truncate">{pmt.note}</p>}
@@ -2406,18 +2406,18 @@ export default function Finance() {
         >
           {/* Header */}
           <div style={{
-            background: "linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4c1d95 100%)",
+            background: "linear-gradient(135deg, var(--color-indigo-950) 0%, #312e81 50%, #4c1d95 100%)",
             padding: "28px 32px 24px",
             display: "flex",
             alignItems: "flex-start",
             justifyContent: "space-between",
-            borderBottom: "1px solid rgba(99,102,241,0.3)",
+            borderBottom: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)",
           }}>
             <div>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
                 <div style={{
                   width: 28, height: 28, borderRadius: 8,
-                  background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
+                  background: "linear-gradient(135deg,var(--color-indigo-500),var(--color-violet-500))",
                   display: "flex", alignItems: "center", justifyContent: "center",
                 }}>
                   <div style={{ width: 10, height: 10, borderRadius: 3, background: "#fff" }} />
@@ -2428,7 +2428,7 @@ export default function Finance() {
             </div>
             <div style={{ textAlign: "right" }}>
               <div style={{
-                fontSize: 10, fontWeight: 700, color: "#a5b4fc",
+                fontSize: 10, fontWeight: 700, color: "var(--color-indigo-300)",
                 letterSpacing: 2, textTransform: "uppercase", marginBottom: 4,
               }}>Payment Receipt</div>
               <div style={{
@@ -2480,8 +2480,8 @@ export default function Finance() {
 
             {/* Amount box */}
             <div style={{
-              background: "linear-gradient(135deg, rgba(99,102,241,0.2) 0%, rgba(124,58,237,0.15) 100%)",
-              border: "1px solid rgba(99,102,241,0.4)",
+              background: "linear-gradient(135deg, color-mix(in oklab, var(--color-indigo-500) 20%, transparent) 0%, color-mix(in oklab, var(--color-violet-600) 15%, transparent) 100%)",
+              border: "1px solid color-mix(in oklab, var(--color-indigo-500) 40%, transparent)",
               borderRadius: 12,
               padding: "20px 24px",
               marginBottom: 16,
@@ -2493,14 +2493,14 @@ export default function Finance() {
                 <div style={{ fontSize: 10, fontWeight: 600, color: "rgba(165,180,252,0.6)", letterSpacing: 2, textTransform: "uppercase", marginBottom: 4 }}>
                   Amount Paid
                 </div>
-                <div style={{ fontSize: 36, fontWeight: 900, color: "#a5b4fc", letterSpacing: -1, lineHeight: 1 }}>
+                <div style={{ fontSize: 36, fontWeight: 900, color: "var(--color-indigo-300)", letterSpacing: -1, lineHeight: 1 }}>
                   {symbol}{convert(Number(invoiceData.payment.amount)).toLocaleString("en-BD", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </div>
                 <div style={{ fontSize: 10, color: "rgba(165,180,252,0.4)", marginTop: 4 }}>{symbol === "$" ? "US Dollar (USD)" : "Bangladeshi Taka (BDT)"}</div>
               </div>
               <div style={{
                 width: 52, height: 52, borderRadius: 14,
-                background: "rgba(99,102,241,0.25)",
+                background: "color-mix(in oklab, var(--color-indigo-500) 25%, transparent)",
                 display: "flex", alignItems: "center", justifyContent: "center",
               }}>
                 <div style={{ fontSize: 24 }}>✓</div>
@@ -2552,7 +2552,7 @@ export default function Finance() {
             display: "flex", alignItems: "center", justifyContent: "space-between",
           }}>
             <div>
-              <div style={{ fontSize: 12, fontWeight: 700, color: "#a5b4fc", marginBottom: 2 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: "var(--color-indigo-300)", marginBottom: 2 }}>
                 Thank you for your partnership!
               </div>
               <div style={{ fontSize: 10, color: "rgba(148,163,184,0.45)" }}>
@@ -2560,7 +2560,7 @@ export default function Finance() {
               </div>
             </div>
             <div style={{
-              fontSize: 10, fontWeight: 600, color: "rgba(99,102,241,0.5)",
+              fontSize: 10, fontWeight: 600, color: "color-mix(in oklab, var(--color-indigo-500) 50%, transparent)",
               textAlign: "right", lineHeight: 1.6,
             }}>
               thesubspot.com<br />
@@ -2572,7 +2572,7 @@ export default function Finance() {
 
       {/* CSV Import History Dialog */}
       <Dialog open={isImportOpen} onOpenChange={(v) => { setIsImportOpen(v); if (!v) { setImportCsvText(""); setImportParsed([]); setImportErrors([]); } }}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" style={{ background: "#0f1629", border: "1px solid rgba(99,102,241,0.25)" }}>
+        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto" style={{ background: "var(--color-slate-950)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ArrowUpRight size={18} className="text-indigo-400" />
@@ -2585,7 +2585,7 @@ export default function Finance() {
 
           <div className="space-y-4 mt-2">
             {/* Format hint */}
-            <div className="rounded-xl p-3 text-xs font-mono" style={{ background: "rgba(99,102,241,0.08)", border: "1px solid rgba(99,102,241,0.2)" }}>
+            <div className="rounded-xl p-3 text-xs font-mono" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 8%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
               <p className="text-indigo-300 font-semibold mb-1 not-italic font-sans">Expected CSV format:</p>
               <p className="text-slate-400">date, customerName, amount, product, whatsapp, facebook</p>
               <p className="text-slate-500 mt-1">2024-03-15, John Doe, 450, Netflix, 1631787195, https://facebook.com/johndoe</p>
@@ -2727,7 +2727,7 @@ export default function Finance() {
             <Button
               disabled={importParsed.length === 0 || importLoading}
               onClick={handleImportCSV}
-              style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)" }}
+              style={{ background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))" }}
             >
               {importLoading
                 ? <><div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin mr-2" />Importing…</>

@@ -116,7 +116,7 @@ function getServiceBrand(name: string): ServiceBrand {
   for (const { keys, brand } of SERVICE_MAP) {
     if (keys.some((k) => lower.includes(k))) return brand;
   }
-  const colors = ["#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
+  const colors = ["var(--color-indigo-500)","var(--color-violet-500)","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
   const idx = name.charCodeAt(0) % colors.length;
   return { label: name.charAt(0).toUpperCase(), bg: colors[idx], fg: "#fff", ring: colors[idx] };
 }
@@ -524,16 +524,16 @@ export default function DynamicPortal() {
                     WebkitBackdropFilter: "blur(20px)",
                     borderWidth: 1,
                     borderStyle: "solid",
-                    borderColor: sub.isOneTime ? "rgba(99,102,241,0.4)" : sub.isExpired ? "rgba(239,68,68,0.45)" : "rgba(16,185,129,0.35)",
+                    borderColor: sub.isOneTime ? "color-mix(in oklab, var(--color-indigo-500) 40%, transparent)" : sub.isExpired ? "rgba(239,68,68,0.45)" : "rgba(16,185,129,0.35)",
                     boxShadow: sub.isOneTime
-                      ? "0 0 28px -4px rgba(99,102,241,0.3), inset 0 0 80px -30px rgba(99,102,241,0.07)"
+                      ? "0 0 28px -4px color-mix(in oklab, var(--color-indigo-500) 30%, transparent), inset 0 0 80px -30px color-mix(in oklab, var(--color-indigo-500) 7%, transparent)"
                       : sub.isExpired
                       ? "0 0 28px -4px rgba(239,68,68,0.4), inset 0 0 80px -30px rgba(239,68,68,0.07)"
                       : "0 0 28px -4px rgba(16,185,129,0.4), inset 0 0 80px -30px rgba(16,185,129,0.07)",
                   }}
                 >
                   {/* top accent line */}
-                  <div className="h-[2px] w-full" style={{ background: sub.isExpired ? "linear-gradient(90deg,#ef444400,#ef4444,#ef444400)" : "linear-gradient(90deg,#10b98100,#10b981,#6366f1,#10b98100)" }} />
+                  <div className="h-[2px] w-full" style={{ background: sub.isExpired ? "linear-gradient(90deg,#ef444400,#ef4444,#ef444400)" : "linear-gradient(90deg,#10b98100,#10b981,var(--color-indigo-500),#10b98100)" }} />
 
                   <div className="p-4 sm:p-5">
                     {/* Header row */}
@@ -663,7 +663,7 @@ export default function DynamicPortal() {
                                   ? "#ef4444"
                                   : pct <= 20
                                   ? "linear-gradient(90deg,#f59e0b,#ef4444)"
-                                  : "linear-gradient(90deg,#10b981,#6366f1)",
+                                  : "linear-gradient(90deg,#10b981,var(--color-indigo-500))",
                               }}
                             />
                           </div>
@@ -918,16 +918,16 @@ export default function DynamicPortal() {
                     key={product.id}
                     className="relative rounded-2xl overflow-hidden transition-all duration-300"
                     style={{
-                      border: "1px solid rgba(99,102,241,0.25)",
-                      boxShadow: "0 0 18px -4px rgba(99,102,241,0.12)",
+                      border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)",
+                      boxShadow: "0 0 18px -4px color-mix(in oklab, var(--color-indigo-500) 12%, transparent)",
                     }}
                     onMouseEnter={(e) => {
-                      (e.currentTarget as HTMLElement).style.boxShadow = "0 0 28px -4px rgba(99,102,241,0.35), 0 0 14px -6px rgba(16,185,129,0.2)";
-                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.55)";
+                      (e.currentTarget as HTMLElement).style.boxShadow = "0 0 28px -4px color-mix(in oklab, var(--color-indigo-500) 35%, transparent), 0 0 14px -6px rgba(16,185,129,0.2)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in oklab, var(--color-indigo-500) 55%, transparent)";
                     }}
                     onMouseLeave={(e) => {
-                      (e.currentTarget as HTMLElement).style.boxShadow = "0 0 18px -4px rgba(99,102,241,0.12)";
-                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.25)";
+                      (e.currentTarget as HTMLElement).style.boxShadow = "0 0 18px -4px color-mix(in oklab, var(--color-indigo-500) 12%, transparent)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in oklab, var(--color-indigo-500) 25%, transparent)";
                     }}
                   >
                     <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/80 via-slate-900/90 to-emerald-950/60 pointer-events-none" />
@@ -1002,8 +1002,8 @@ export default function DynamicPortal() {
             className="relative w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl overflow-hidden flex flex-col max-h-[85vh]"
             style={{
               background: "rgba(13, 18, 36, 0.97)",
-              border: "1px solid rgba(99,102,241,0.3)",
-              boxShadow: "0 0 60px -8px rgba(99,102,241,0.35)",
+              border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)",
+              boxShadow: "0 0 60px -8px color-mix(in oklab, var(--color-indigo-500) 35%, transparent)",
             }}
             onClick={(e) => e.stopPropagation()}
           >

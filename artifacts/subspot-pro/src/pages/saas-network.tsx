@@ -485,7 +485,7 @@ export default function SaasNetwork() {
         </div>
 
         {/* Profit Overview */}
-        <div className="rounded-xl p-4 sm:p-5 space-y-4" style={{ background: "linear-gradient(135deg, rgba(99,102,241,0.08), rgba(139,92,246,0.05))", border: "1px solid rgba(99,102,241,0.2)" }}>
+        <div className="rounded-xl p-4 sm:p-5 space-y-4" style={{ background: "linear-gradient(135deg, color-mix(in oklab, var(--color-indigo-500) 8%, transparent), color-mix(in oklab, var(--color-violet-500) 5%, transparent))", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
           <div className="flex items-center gap-2">
             <TrendingUp size={15} className="text-indigo-400" />
             <span className="text-white font-semibold text-sm">Profit Overview</span>
@@ -515,7 +515,7 @@ export default function SaasNetwork() {
             onClick={() => setActiveTab("sellers")}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
             style={activeTab === "sellers"
-              ? { background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.5)" }
+              ? { background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))", color: "#fff", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)" }
               : { color: "rgba(148,163,184,0.8)" }}
           >
             <Building2 size={14} /> Registered Sellers
@@ -552,7 +552,7 @@ export default function SaasNetwork() {
             onClick={() => setActiveTab("transactions")}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
             style={activeTab === "transactions"
-              ? { background: "linear-gradient(135deg, #7c3aed, #6d28d9)", color: "#fff", boxShadow: "0 0 20px -4px rgba(124,58,237,0.5)" }
+              ? { background: "linear-gradient(135deg, var(--color-violet-600), #6d28d9)", color: "#fff", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-violet-600) 50%, transparent)" }
               : { color: "rgba(148,163,184,0.8)" }}
           >
             <Receipt size={14} /> All Transactions
@@ -784,14 +784,14 @@ export default function SaasNetwork() {
               const localNote = frNotes[fr.id] ?? fr.adminNote;
               const isSaving = frSaving[fr.id] ?? false;
               return (
-                <Card key={fr.id} style={{ background: "rgba(255,255,255,0.025)", border: fr.isReadByAdmin ? "1px solid rgba(255,255,255,0.07)" : "1px solid rgba(99,102,241,0.35)" }}>
+                <Card key={fr.id} style={{ background: "rgba(255,255,255,0.025)", border: fr.isReadByAdmin ? "1px solid rgba(255,255,255,0.07)" : "1px solid color-mix(in oklab, var(--color-indigo-500) 35%, transparent)" }}>
                   <CardContent className="p-4 space-y-3">
                     <div className="flex items-start gap-3">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <p className="font-semibold text-white text-sm">{fr.title}</p>
                           {!fr.isReadByAdmin && (
-                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full" style={{ background: "rgba(99,102,241,0.2)", color: "#818cf8", border: "1px solid rgba(99,102,241,0.4)" }}>New</span>
+                            <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)", color: "var(--color-indigo-400)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 40%, transparent)" }}>New</span>
                           )}
                         </div>
                         <p className="text-xs text-amber-400 mt-0.5 font-medium">{fr.sellerBusinessName}</p>
@@ -939,7 +939,7 @@ export default function SaasNetwork() {
                   onClick={() => setTxStatusFilter(s)}
                   className="px-3 py-1 rounded-lg text-xs font-semibold transition-all"
                   style={active
-                    ? { background: s === "approved" ? "rgba(5,150,105,0.2)" : s === "pending" ? "rgba(245,158,11,0.2)" : s === "denied" ? "rgba(239,68,68,0.2)" : "rgba(99,102,241,0.2)", color: s === "approved" ? "#10b981" : s === "pending" ? "#f59e0b" : s === "denied" ? "#ef4444" : "#818cf8", border: `1px solid ${s === "approved" ? "rgba(5,150,105,0.4)" : s === "pending" ? "rgba(245,158,11,0.4)" : s === "denied" ? "rgba(239,68,68,0.4)" : "rgba(99,102,241,0.4)"}` }
+                    ? { background: s === "approved" ? "rgba(5,150,105,0.2)" : s === "pending" ? "rgba(245,158,11,0.2)" : s === "denied" ? "rgba(239,68,68,0.2)" : "color-mix(in oklab, var(--color-indigo-500) 20%, transparent)", color: s === "approved" ? "#10b981" : s === "pending" ? "#f59e0b" : s === "denied" ? "#ef4444" : "var(--color-indigo-400)", border: `1px solid ${s === "approved" ? "rgba(5,150,105,0.4)" : s === "pending" ? "rgba(245,158,11,0.4)" : s === "denied" ? "rgba(239,68,68,0.4)" : "color-mix(in oklab, var(--color-indigo-500) 40%, transparent)"}` }
                     : { color: "rgba(148,163,184,0.7)", border: "1px solid rgba(255,255,255,0.06)" }
                   }
                 >
@@ -1041,7 +1041,7 @@ export default function SaasNetwork() {
             <p className="text-slate-400 text-sm">Configure bKash and Nagad numbers. Sellers will see these dynamically on their payment page.</p>
           </div>
 
-          <Card style={{ background: "rgba(14,18,38,0.7)", border: "1px solid rgba(99,102,241,0.2)" }}>
+          <Card style={{ background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
             <CardContent className="p-5 space-y-5">
               {/* bKash */}
               <div className="space-y-2">
@@ -1102,7 +1102,7 @@ export default function SaasNetwork() {
                   onClick={savePaymentNumbers}
                   disabled={settingsSaving}
                   className="gap-2 font-semibold"
-                  style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)", color: "#fff", boxShadow: "0 0 20px -4px rgba(99,102,241,0.45)" }}
+                  style={{ background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))", color: "#fff", boxShadow: "0 0 20px -4px color-mix(in oklab, var(--color-indigo-500) 45%, transparent)" }}
                 >
                   {settingsSaving ? (
                     <><Loader2 size={14} className="animate-spin" /> Saving…</>
@@ -1114,7 +1114,7 @@ export default function SaasNetwork() {
             </CardContent>
           </Card>
 
-          <div className="rounded-xl p-4 flex items-start gap-3" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)" }}>
+          <div className="rounded-xl p-4 flex items-start gap-3" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 6%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 15%, transparent)" }}>
             <AlertCircle size={15} className="text-indigo-400 mt-0.5 shrink-0" />
             <p className="text-slate-400 text-xs leading-relaxed">
               Changes take effect immediately. Sellers on the payment page will see the updated numbers the next time they load or refresh. Make sure both numbers are correct before saving.
