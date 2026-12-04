@@ -79,7 +79,7 @@ const PLANS: Plan[] = [
     features: ["Everything in Starter", "Priority support", "Employee accounts (5)", "Advanced analytics"],
     cta: "Select Plan",
     icon: <Star size={18} className="text-violet-400" />,
-    glowColor: "rgba(139,92,246,0.15)",
+    glowColor: "color-mix(in oklab, var(--color-violet-500) 15%, transparent)",
   },
   {
     id: "yearly",
@@ -192,7 +192,7 @@ export default function Register() {
   const slideIn = step === "form" ? "translate-x-0" : "translate-x-full";
 
   return (
-    <div className="min-h-screen flex" style={{ background: "#080c1a" }}>
+    <div className="min-h-screen flex" style={{ background: "var(--color-slate-950)" }}>
       <div
         className={`
           flex flex-col items-center px-5 sm:px-10 py-10 relative overflow-hidden min-h-screen scrollbar-dark
@@ -216,7 +216,7 @@ export default function Register() {
           <div className="flex flex-col items-center mb-8 pt-2">
             <div
               className="w-14 h-14 rounded-2xl mb-4 flex items-center justify-center overflow-hidden"
-              style={{ boxShadow: "0 0 32px 0 rgba(99,102,241,0.35)" }}
+              style={{ boxShadow: "0 0 32px 0 color-mix(in oklab, var(--color-indigo-500) 35%, transparent)" }}
             >
               <img src={logoImg} alt="The Subspot Pro" className="w-14 h-14 object-contain" />
             </div>
@@ -248,10 +248,10 @@ export default function Register() {
                   style={{
                     background: plan.highlight
                       ? "linear-gradient(135deg, rgba(20,16,40,0.95), rgba(30,20,60,0.95))"
-                      : "rgba(14,18,38,0.75)",
+                      : "color-mix(in oklab, var(--color-slate-950) 75%, transparent)",
                     border: plan.highlight
                       ? "1.5px solid rgba(245,158,11,0.5)"
-                      : "1px solid rgba(99,102,241,0.15)",
+                      : "1px solid color-mix(in oklab, var(--color-indigo-500) 15%, transparent)",
                     backdropFilter: "blur(16px)",
                     boxShadow: plan.highlight
                       ? "0 0 40px -8px rgba(245,158,11,0.4), 0 0 0 1px rgba(245,158,11,0.1) inset, 0 4px 24px -4px rgba(0,0,0,0.5)"
@@ -335,8 +335,8 @@ export default function Register() {
                             color: "#fff",
                           }
                         : {
-                            background: "linear-gradient(135deg, #4f46e5, #7c3aed)",
-                            boxShadow: "0 0 16px -4px rgba(99,102,241,0.4)",
+                            background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))",
+                            boxShadow: "0 0 16px -4px color-mix(in oklab, var(--color-indigo-500) 40%, transparent)",
                             color: "#fff",
                           }
                     }
@@ -374,8 +374,8 @@ export default function Register() {
               <div
                 className="mb-4 p-3 rounded-xl flex items-center justify-between gap-3"
                 style={{
-                  background: "rgba(99,102,241,0.08)",
-                  border: "1px solid rgba(99,102,241,0.2)",
+                  background: "color-mix(in oklab, var(--color-indigo-500) 8%, transparent)",
+                  border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)",
                 }}
               >
                 <div className="flex items-center gap-2">
@@ -400,10 +400,10 @@ export default function Register() {
             <div
               className="rounded-2xl p-6"
               style={{
-                background: "rgba(14,18,38,0.7)",
-                border: "1px solid rgba(99,102,241,0.18)",
+                background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)",
+                border: "1px solid color-mix(in oklab, var(--color-indigo-500) 18%, transparent)",
                 backdropFilter: "blur(16px)",
-                boxShadow: "0 0 60px -12px rgba(99,102,241,0.2)",
+                boxShadow: "0 0 60px -12px color-mix(in oklab, var(--color-indigo-500) 20%, transparent)",
               }}
             >
               <div className="flex items-center gap-2.5 mb-5">
@@ -480,8 +480,8 @@ export default function Register() {
                   disabled={loading}
                   className="w-full h-11 font-semibold text-sm rounded-xl mt-1 gap-2"
                   style={{
-                    background: "linear-gradient(135deg, #4f46e5, #7c3aed)",
-                    boxShadow: "0 0 24px -4px rgba(99,102,241,0.5)",
+                    background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))",
+                    boxShadow: "0 0 24px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)",
                   }}
                 >
                   {loading ? (

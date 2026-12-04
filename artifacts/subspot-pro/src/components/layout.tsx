@@ -108,7 +108,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false, permission: null },
     { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false, permission: "finance" },
     { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false, permission: "customers" },
-    ...(isSuperAdmin ? [{ href: "/admin/customer-payments", label: "Customer Payments", icon: Wallet, roles: ["admin"], pro: false, permission: null }] : []),
+    ...(isSuperAdmin ? [{ href: "/admin/customer-payments", label: "Payments", icon: Wallet, roles: ["admin"], pro: false, permission: null }] : []),
     { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false, permission: "pricing" },
     { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false, permission: "pricing" },
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },

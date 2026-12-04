@@ -133,7 +133,7 @@ export default function Pricing() {
   }
 
   return (
-    <div className="min-h-screen bg-[#080c1a] px-4 py-10">
+    <div className="min-h-screen bg-[var(--color-slate-950)] px-4 py-10">
       <div className="max-w-6xl mx-auto space-y-10">
 
         {/* Header */}

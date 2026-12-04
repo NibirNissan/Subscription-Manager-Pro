@@ -21,7 +21,7 @@ const FEATURES = [
   {
     icon: BookOpen,
     floatClass: "float-b",
-    glow: "rgba(99,102,241,0.5)",
+    glow: "color-mix(in oklab, var(--color-indigo-500) 50%, transparent)",
     iconColor: "text-indigo-400",
     badge: "Automation",
     title: "Knowledge Base",
@@ -81,7 +81,7 @@ const FEATURES = [
   {
     icon: Server,
     floatClass: "float-g",
-    glow: "rgba(139,92,246,0.5)",
+    glow: "color-mix(in oklab, var(--color-violet-500) 50%, transparent)",
     iconColor: "text-violet-400",
     badge: "Isolated DB",
     title: "Multi-Tenant SaaS",
@@ -108,7 +108,7 @@ function LangSwitcher({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
   return (
     <div
       className="flex items-center gap-0 rounded-lg overflow-hidden shrink-0"
-      style={{ border: "1px solid rgba(99,102,241,0.3)", background: "rgba(14,18,38,0.8)" }}
+      style={{ border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)", background: "color-mix(in oklab, var(--color-slate-950) 80%, transparent)" }}
     >
       {(["en", "bn"] as Lang[]).map((l, idx) => (
         <button
@@ -120,7 +120,7 @@ function LangSwitcher({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => voi
           style={
             lang === l
               ? {
-                  background: "linear-gradient(90deg, rgba(99,102,241,0.35), rgba(139,92,246,0.35))",
+                  background: "linear-gradient(90deg, color-mix(in oklab, var(--color-indigo-500) 35%, transparent), color-mix(in oklab, var(--color-violet-500) 35%, transparent))",
                   color: "#c7d2fe",
                 }
               : { color: "#64748b" }
@@ -152,7 +152,7 @@ function FeatureCard({
       className={`feat-card rounded-xl border overflow-hidden`}
       style={{
         borderColor: f.glow.replace("0.5", "0.22").replace("0.4", "0.22"),
-        background: "linear-gradient(135deg, rgba(14,18,38,0.88) 0%, rgba(10,13,30,0.75) 100%)",
+        background: "linear-gradient(135deg, color-mix(in oklab, var(--color-slate-950) 88%, transparent) 0%, color-mix(in oklab, var(--color-slate-950) 75%, transparent) 100%)",
         backdropFilter: "blur(14px)",
         WebkitBackdropFilter: "blur(14px)",
         boxShadow: `0 0 0 1px ${f.glow.replace("0.5", "0.09").replace("0.4", "0.09")}, 0 3px 18px -6px ${f.glow.replace("0.5", "0.2").replace("0.4", "0.16")}`,
@@ -221,7 +221,7 @@ export function FeatureShowcase() {
     <div
       className="hidden lg:flex flex-col h-screen sticky top-0 overflow-hidden relative"
       style={{
-        background: "linear-gradient(160deg, #05070f 0%, #090b1e 25%, #0d0828 55%, #080520 80%, #060410 100%)",
+        background: "linear-gradient(160deg, var(--color-slate-950) 0%, var(--color-slate-950) 25%, var(--color-slate-950) 55%, var(--color-slate-950) 80%, var(--color-slate-950) 100%)",
       }}
     >
       {/* Grid overlay */}
@@ -229,7 +229,7 @@ export function FeatureShowcase() {
         className="absolute inset-0 pointer-events-none"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(99,102,241,0.055) 1px,transparent 1px),linear-gradient(90deg,rgba(99,102,241,0.055) 1px,transparent 1px)",
+            "linear-gradient(color-mix(in oklab, var(--color-indigo-500) 5.5%, transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in oklab, var(--color-indigo-500) 5.5%, transparent) 1px,transparent 1px)",
           backgroundSize: "52px 52px",
         }}
       />
@@ -246,9 +246,9 @@ export function FeatureShowcase() {
           <div
             className="px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-[0.12em] truncate"
             style={{
-              background: "linear-gradient(90deg, rgba(99,102,241,0.2), rgba(139,92,246,0.2))",
-              border: "1px solid rgba(99,102,241,0.35)",
-              color: "#a5b4fc",
+              background: "linear-gradient(90deg, color-mix(in oklab, var(--color-indigo-500) 20%, transparent), color-mix(in oklab, var(--color-violet-500) 20%, transparent))",
+              border: "1px solid color-mix(in oklab, var(--color-indigo-500) 35%, transparent)",
+              color: "var(--color-indigo-300)",
             }}
           >
             ✦ Why Subspot Pro?
@@ -262,7 +262,7 @@ export function FeatureShowcase() {
             Built for subscription{" "}
             <span
               className="bg-clip-text text-transparent"
-              style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #c084fc, #34d399)" }}
+              style={{ backgroundImage: "linear-gradient(90deg, var(--color-indigo-400), #c084fc, #34d399)" }}
             >
               sellers.
             </span>
@@ -272,7 +272,7 @@ export function FeatureShowcase() {
             সাবস্ক্রিপশন ব্যবসার{" "}
             <span
               className="bg-clip-text text-transparent"
-              style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #c084fc, #34d399)" }}
+              style={{ backgroundImage: "linear-gradient(90deg, var(--color-indigo-400), #c084fc, #34d399)" }}
             >
               সেরা টুলস।
             </span>
@@ -311,9 +311,9 @@ export function FeatureShowcaseMobile() {
         <div
           className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-widest"
           style={{
-            background: "linear-gradient(90deg, rgba(99,102,241,0.15), rgba(139,92,246,0.15))",
-            border: "1px solid rgba(99,102,241,0.3)",
-            color: "#a5b4fc",
+            background: "linear-gradient(90deg, color-mix(in oklab, var(--color-indigo-500) 15%, transparent), color-mix(in oklab, var(--color-violet-500) 15%, transparent))",
+            border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)",
+            color: "var(--color-indigo-300)",
           }}
         >
           ✦ Why Subspot Pro?
@@ -327,7 +327,7 @@ export function FeatureShowcaseMobile() {
             The smartest platform for{" "}
             <span
               className="bg-clip-text text-transparent"
-              style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #34d399)" }}
+              style={{ backgroundImage: "linear-gradient(90deg, var(--color-indigo-400), #34d399)" }}
             >
               subscription resellers
             </span>
@@ -337,7 +337,7 @@ export function FeatureShowcaseMobile() {
             সাবস্ক্রিপশন ব্যবসার জন্য{" "}
             <span
               className="bg-clip-text text-transparent"
-              style={{ backgroundImage: "linear-gradient(90deg, #818cf8, #34d399)" }}
+              style={{ backgroundImage: "linear-gradient(90deg, var(--color-indigo-400), #34d399)" }}
             >
               সেরা প্ল্যাটফর্ম
             </span>
