@@ -221,7 +221,7 @@ router.post("/auth/reset-password", async (req, res): Promise<void> => {
 
   await Seller.updateOne(
     { _id: seller._id },
-    { password: newPassword, otpCode: "", otpExpiry: null, otpUsed: false }
+    { password: await bcrypt.hash(newPassword, 12), otpCode: "", otpExpiry: null, otpUsed: false }
   );
 
   res.json({ message: "Password reset successfully." });

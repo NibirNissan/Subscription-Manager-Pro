@@ -15,7 +15,9 @@ router.get("/dashboard/summary", requireAuth, async (req, res): Promise<void> =>
   const Finance = getFinanceRecordModel(db);
 
   const [subs, financeRecords] = await Promise.all([
-    Sub.find().lean(),
+    // Same filter as the dashboard list (GET /subscriptions): entries in Trash
+    // (isDeleted) or cancelled (isCancelled) are not counted.
+    Sub.find({ isDeleted: { $ne: true }, isCancelled: { $ne: true } }).lean(),
     Finance.find({ isDeleted: { $ne: true } }).lean(),
   ]);
 

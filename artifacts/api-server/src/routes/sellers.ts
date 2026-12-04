@@ -5,6 +5,7 @@ import { Employee } from "../models/Employee";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { encrypt, decrypt, maskKey } from "../lib/crypto";
 import { createToken } from "../lib/tokens";
+import { Session } from "../models/Session";
 
 const router: IRouter = Router();
 
@@ -116,6 +117,113 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
   });
 });
 
+async function sellerPasswordMatches(seller: any, password: string): Promise<boolean> {
+  const stored = String(seller?.password || "");
+  if (!stored || typeof password !== "string") return false;
+  if (stored.startsWith("$2a$") || stored.startsWith("$2b$")) return bcrypt.compare(password, stored);
+  return stored === password;
+}
+
+function currentToken(req: any): string {
+  const h = req.headers?.authorization || "";
+  return h.startsWith("Bearer ") ? h.slice(7) : "";
+}
+
+// Change the main admin's own login details (username, email, password).
+// Always requires the current password. Signs out other devices when the password changes.
+router.patch("/sellers/account", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (currentUser.role !== "admin") {
+    res.status(403).json({ error: "Only admin accounts can change login details" });
+    return;
+  }
+
+  const { currentPassword, username, email, newPassword, confirmPassword } = req.body || {};
+  if (!currentPassword) {
+    res.status(400).json({ error: "Enter your current password to save changes" });
+    return;
+  }
+
+  const seller = await Seller.findById(currentUser.id);
+  if (!seller) {
+    res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+  if (!(await sellerPasswordMatches(seller, currentPassword))) {
+    res.status(401).json({ error: "Current password is incorrect" });
+    return;
+  }
+
+  const update: Record<string, any> = {};
+  const s = seller as any;
+
+  if (typeof username === "string" && username.trim() && username.trim() !== s.username) {
+    const u = username.trim();
+    if (!/^[A-Za-z0-9_.@-]{3,50}$/.test(u)) {
+      res.status(400).json({ error: "Username must be 3-50 characters: letters, numbers, _ . @ - (no spaces)" });
+      return;
+    }
+    const [sellerTaken, employeeTaken] = await Promise.all([
+      Seller.findOne({ username: u, _id: { $ne: seller._id } }).lean(),
+      Employee.findOne({ username: u }).lean(),
+    ]);
+    if (sellerTaken || employeeTaken) {
+      res.status(400).json({ error: "This username is already taken" });
+      return;
+    }
+    update.username = u;
+  }
+
+  if (typeof email === "string" && email.trim().toLowerCase() !== (s.email || "")) {
+    const e = email.trim().toLowerCase();
+    if (e && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) {
+      res.status(400).json({ error: "Please enter a valid email address" });
+      return;
+    }
+    if (e) {
+      const taken = await Seller.findOne({ email: e, _id: { $ne: seller._id } }).lean();
+      if (taken) {
+        res.status(400).json({ error: "This email is already used by another account" });
+        return;
+      }
+    }
+    update.email = e;
+  }
+
+  let passwordChanged = false;
+  if (newPassword || confirmPassword) {
+    if (typeof newPassword !== "string" || newPassword.length < 6) {
+      res.status(400).json({ error: "New password must be at least 6 characters" });
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      res.status(400).json({ error: "New passwords do not match" });
+      return;
+    }
+    update.password = await bcrypt.hash(newPassword, 12);
+    passwordChanged = true;
+  }
+
+  if (Object.keys(update).length === 0) {
+    res.status(400).json({ error: "Nothing to change" });
+    return;
+  }
+
+  await Seller.updateOne({ _id: seller._id }, { $set: update });
+
+  if (passwordChanged) {
+    const token = currentToken(req);
+    await Session.deleteMany({ userId: seller._id.toString(), userType: "seller", ...(token ? { token: { $ne: token } } : {}) });
+  }
+
+  res.json({
+    message: "Login details updated",
+    username: update.username ?? s.username,
+    email: update.email ?? (s.email || ""),
+    passwordChanged,
+  });
+});
+
 router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
   if (currentUser.role !== "admin") {
@@ -123,9 +231,14 @@ router.patch("/sellers/password", requireAuth, async (req, res): Promise<void> =
     return;
   }
 
-  const { newPassword, confirmPassword } = req.body;
-  if (!newPassword || !confirmPassword) {
-    res.status(400).json({ error: "Both password fields are required" });
+  const { currentPassword, newPassword, confirmPassword } = req.body;
+  if (!currentPassword || !newPassword || !confirmPassword) {
+    res.status(400).json({ error: "Current password and both new password fields are required" });
+    return;
+  }
+  const existing = await Seller.findById(currentUser.id);
+  if (!existing || !(await sellerPasswordMatches(existing, currentPassword))) {
+    res.status(401).json({ error: "Current password is incorrect" });
     return;
   }
   if (newPassword !== confirmPassword) {

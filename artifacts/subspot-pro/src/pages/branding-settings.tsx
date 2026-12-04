@@ -62,6 +62,9 @@ export default function BrandingSettings() {
   const [savingPwd, setSavingPwd] = useState(false);
   const [savedPwd, setSavedPwd] = useState(false);
   const [pwdError, setPwdError] = useState("");
+  const [loginUsername, setLoginUsername] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [showCurrent, setShowCurrent] = useState(false);
 
   const { config: currencyConfig, setConfig: setCurrencyConfig } = useCurrency();
   const [primaryCurrency, setPrimaryCurrency] = useState(currencyConfig.primary);
@@ -77,6 +80,7 @@ export default function BrandingSettings() {
       setLogoUrl((user as any).logoUrl || "");
       setPhone((user as any).phone || "");
       setEmail((user as any).email || "");
+      setLoginUsername((user as any).username || "");
       setAutoInvoiceEnabled((user as any).autoInvoiceEnabled || false);
       setPrimaryCurrency((user as any).primaryCurrency || "BDT");
       setSecondaryCurrency((user as any).secondaryCurrency || "USD");
@@ -102,7 +106,6 @@ export default function BrandingSettings() {
           publicBrandName: publicBrandName.trim(),
           logoUrl: logoUrl.trim(),
           phone: phone.trim(),
-          email: email.trim(),
           autoInvoiceEnabled,
         }),
       });
@@ -216,38 +219,60 @@ export default function BrandingSettings() {
     }
   }
 
-  async function handlePasswordUpdate() {
+  const loginChanged =
+    (loginUsername.trim() && loginUsername.trim() !== ((user as any)?.username || "")) ||
+    email.trim().toLowerCase() !== (((user as any)?.email || "") as string).toLowerCase() ||
+    newPassword.length > 0 || confirmPassword.length > 0;
+
+  async function handleAccountUpdate() {
     setPwdError("");
-    if (!newPassword || !confirmPassword) {
-      setPwdError("Both fields are required.");
+    if (!currentPassword) {
+      setPwdError("Enter your current password to save changes.");
       return;
     }
-    if (newPassword.length < 6) {
-      setPwdError("Password must be at least 6 characters.");
+    if (!loginUsername.trim()) {
+      setPwdError("Username cannot be empty.");
       return;
     }
-    if (newPassword !== confirmPassword) {
-      setPwdError("Passwords do not match.");
-      return;
+    if (newPassword || confirmPassword) {
+      if (newPassword.length < 6) {
+        setPwdError("New password must be at least 6 characters.");
+        return;
+      }
+      if (newPassword !== confirmPassword) {
+        setPwdError("New passwords do not match.");
+        return;
+      }
     }
     setSavingPwd(true);
     setSavedPwd(false);
     try {
-      const res = await fetch(`${getApiBase()}/api/sellers/password`, {
+      const res = await fetch(`${getApiBase()}/api/sellers/account`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify({ newPassword, confirmPassword }),
+        body: JSON.stringify({
+          currentPassword,
+          username: loginUsername.trim(),
+          email: email.trim(),
+          newPassword: newPassword || undefined,
+          confirmPassword: confirmPassword || undefined,
+        }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setPwdError(data.error || "Failed to update password.");
+        setPwdError(data.error || "Failed to update login details.");
         return;
       }
       setSavedPwd(true);
       setNewPassword("");
       setConfirmPassword("");
+      setCurrentPassword("");
+      await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setTimeout(() => setSavedPwd(false), 4000);
-      toast({ title: "Password updated successfully!" });
+      toast({
+        title: "Login details updated",
+        description: data.passwordChanged ? "Other devices have been signed out." : undefined,
+      });
     } catch {
       setPwdError("Network error. Please try again.");
     } finally {
@@ -474,20 +499,6 @@ export default function BrandingSettings() {
               <p className="text-slate-600 text-xs">Used for "Order via WhatsApp" and "Renew Now" buttons in your customer portal.</p>
             </div>
 
-            <div className="space-y-2">
-              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
-                <Mail size={13} className="text-indigo-400" /> Admin Email
-              </Label>
-              <Input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="your@email.com"
-                className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
-              />
-              <p className="text-slate-600 text-xs">This email is used for OTP delivery and password recovery via "Forgot Password".</p>
-            </div>
-
             <div className="pt-2 flex items-center gap-3">
               <Button
                 onClick={handleSave}
@@ -633,10 +644,11 @@ export default function BrandingSettings() {
         </Card>
 
         {/* Security & Password */}
-        <Card className="border-slate-800">
+        {user && user.role === "admin" && (
+        <Card id="admin-login" className="border-slate-800">
           <CardHeader>
             <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
-              <ShieldCheck size={16} className="text-violet-400" /> Security & Password
+              <ShieldCheck size={16} className="text-violet-400" /> Admin Login & Password
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-5">
@@ -644,20 +656,50 @@ export default function BrandingSettings() {
             <div className="flex items-start gap-2 p-3 rounded-xl bg-violet-500/8 border border-violet-500/20">
               <Lock size={14} className="text-violet-400 mt-0.5 shrink-0" />
               <p className="text-violet-300 text-xs leading-relaxed">
-                Your password is encrypted with bcrypt before being stored. Leave both fields blank if you don't want to change it.
+                Change the username, email or password you use to sign in. Your current password is always required. Leave the new password fields blank to keep your password. Changing the password signs out your other devices.
               </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                  <Building2 size={13} className="text-violet-400" /> Login Username
+                </Label>
+                <Input
+                  value={loginUsername}
+                  onChange={(e) => { setLoginUsername(e.target.value); setPwdError(""); }}
+                  placeholder="your_username"
+                  autoComplete="username"
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                  <Mail size={13} className="text-violet-400" /> Admin Email
+                </Label>
+                <Input
+                  type="email"
+                  value={email}
+                  onChange={(e) => { setEmail(e.target.value); setPwdError(""); }}
+                  placeholder="your@email.com"
+                  autoComplete="email"
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
+                />
+                <p className="text-slate-600 text-xs">Used for OTP and "Forgot Password".</p>
+              </div>
             </div>
 
             <div className="space-y-2">
               <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
-                <Lock size={13} className="text-violet-400" /> New Password
+                <Lock size={13} className="text-violet-400" /> New Password <span className="text-slate-500 font-normal">(optional)</span>
               </Label>
               <div className="relative">
                 <Input
                   type={showNew ? "text" : "password"}
                   value={newPassword}
                   onChange={(e) => { setNewPassword(e.target.value); setPwdError(""); }}
-                  placeholder="At least 6 characters"
+                  placeholder="Leave blank to keep current password"
+                  autoComplete="new-password"
                   className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 pr-10"
                 />
                 <button
@@ -719,6 +761,29 @@ export default function BrandingSettings() {
               )}
             </div>
 
+            <div className="space-y-2">
+              <Label className="text-slate-300 text-sm font-medium flex items-center gap-1.5">
+                <Lock size={13} className="text-amber-400" /> Current Password <span className="text-red-400">*</span>
+              </Label>
+              <div className="relative">
+                <Input
+                  type={showCurrent ? "text" : "password"}
+                  value={currentPassword}
+                  onChange={(e) => { setCurrentPassword(e.target.value); setPwdError(""); }}
+                  placeholder="Required to save any change"
+                  autoComplete="current-password"
+                  className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrent(!showCurrent)}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+                >
+                  {showCurrent ? <EyeOff size={14} /> : <Eye size={14} />}
+                </button>
+              </div>
+            </div>
+
             {pwdError && (
               <p className="text-red-400 text-sm bg-red-500/10 border border-red-500/20 rounded-lg px-3 py-2">
                 {pwdError}
@@ -728,25 +793,26 @@ export default function BrandingSettings() {
             {savedPwd && (
               <div className="flex items-center gap-2 text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 rounded-lg px-3 py-2">
                 <CheckCircle2 size={15} />
-                <span className="text-sm font-medium">Password updated successfully!</span>
+                <span className="text-sm font-medium">Login details updated!</span>
               </div>
             )}
 
             <div className="pt-1">
               <Button
-                onClick={handlePasswordUpdate}
-                disabled={savingPwd || !newPassword || !confirmPassword}
+                onClick={handleAccountUpdate}
+                disabled={savingPwd || !currentPassword || !loginChanged}
                 className="bg-violet-600 hover:bg-violet-500 text-white font-semibold gap-2"
               >
                 {savingPwd ? (
                   <><RefreshCw size={14} className="animate-spin" /> Updating...</>
                 ) : (
-                  <><ShieldCheck size={14} /> Update Password</>
+                  <><ShieldCheck size={14} /> Save Login Details</>
                 )}
               </Button>
             </div>
           </CardContent>
         </Card>
+        )}
 
         {/* Portal Link */}
         {user && user.role === "admin" && (
