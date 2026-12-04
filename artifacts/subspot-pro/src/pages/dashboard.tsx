@@ -650,6 +650,27 @@ export default function Dashboard() {
   const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab) || (isUncategorizedTab && filteredGeneral.length > 0);
   const showReminders = activeTab === "Today's Reminders";
 
+  // Copy only the customer's Portal PIN (or PIN + portal link). Makes a PIN
+  // if the number has none yet. The PIN is never shown in the list.
+  const handleCopyPortalPin = async (sub: any, withLink: boolean) => {
+    const core = corePhone(sub.whatsappNumber || "");
+    if (core.length < 10) { toast({ title: "No valid WhatsApp number for this customer", variant: "destructive" }); return; }
+    let pin = portalPins[core] ?? null;
+    if (!pin) {
+      try { pin = (await fetchPortalPins([core], true))[core] ?? null; } catch { pin = null; }
+    }
+    if (!pin) { toast({ title: "Could not get a Portal PIN", description: "You may not have permission to create one.", variant: "destructive" }); return; }
+    const text = withLink
+      ? [`Customer Portal 🌐: ${customerPortalLink(user)}`, `WhatsApp number 📱: ${sub.whatsappNumber}`, `Portal PIN 🔐: ${pin}`].join("\n")
+      : pin;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast({ title: withLink ? "Portal link + PIN copied" : "Portal PIN copied" });
+    } catch {
+      toast({ title: "Copy failed", variant: "destructive" });
+    }
+  };
+
   const handleCopyCredentials = async (sub: any) => {
     // Portal PIN for this number: cached from the search, otherwise fetched
     // (and created if the number has none yet).
@@ -869,7 +890,18 @@ export default function Dashboard() {
                     </TooltipTrigger>
                     <TooltipContent>More actions</TooltipContent>
                   </Tooltip>
-                  <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuContent align="end" className="w-52">
+                    {showPortalPin && sub.whatsappNumber && (
+                      <>
+                        <DropdownMenuItem onClick={() => handleCopyPortalPin(sub, false)} className="gap-2">
+                          <Lock size={14} className="text-amber-400" /> Copy Portal PIN
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleCopyPortalPin(sub, true)} className="gap-2">
+                          <Link2 size={14} className="text-amber-400" /> Copy portal link + PIN
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                      </>
+                    )}
                     <DropdownMenuItem onClick={() => setEditingSub(sub)} className="gap-2">
                       <Pencil size={14} className="text-blue-400" /> Edit
                     </DropdownMenuItem>
