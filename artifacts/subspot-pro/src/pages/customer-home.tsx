@@ -305,10 +305,13 @@ export default function CustomerHome() {
               />
             </div>
           ) : (
-            <div>
-              <p className="text-white/60 text-sm">স্বাগতম 👋</p>
-              <h1 className="text-3xl font-bold mt-1">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
-              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3 max-w-xl">
+            <div className="grid md:grid-cols-2 gap-5 md:gap-8 md:items-end">
+              <div>
+                <p className="text-white/60 text-sm">স্বাগতম 👋</p>
+                <h1 className="text-3xl sm:text-4xl font-bold mt-1 break-words">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
+                <p className="text-white/60 text-sm mt-2">{active.length > 0 ? "আপনার একাউন্টের সব তথ্য নিচে আছে।" : "আপনার কোনো চালু সাবস্ক্রিপশন নেই। রিনিউ করতে নিচের বাটন চাপুন।"}</p>
+              </div>
+              <div className="grid grid-cols-3 gap-2 sm:gap-3">
                 <Stat label="মোট" value={String(subs.length)} />
                 <Stat label="চালু আছে" value={String(active.length)} tone="good" />
                 <Stat label="পরের মেয়াদ" value={nextExpiry ? `${nextExpiry.daysLeft} দিন` : "—"} tone={nextExpiry && nextExpiry.daysLeft <= 5 ? "warn" : undefined} />
@@ -320,15 +323,18 @@ export default function CustomerHome() {
 
       <main className="relative max-w-5xl mx-auto px-4 -mt-16 pb-28">
         {subs && (
-          <section className="grid md:grid-cols-2 gap-4 items-start">
-            {subs.map((s, i) => (
-              <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
-            ))}
+          <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+            <div className={`grid gap-4 items-start ${subs.length > 1 ? "md:grid-cols-2" : ""}`}>
+              {subs.map((s, i) => (
+                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
+              ))}
+            </div>
+            <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} />
           </section>
         )}
 
         {!subs && (
-          <section className="grid sm:grid-cols-3 gap-3">
+          <section className="grid grid-cols-3 gap-2 sm:gap-3">
             <HowStep n={1} title="নাম্বার দিন" text="যে নাম্বার দিয়ে অর্ডার করেছিলেন" />
             <HowStep n={2} title="একাউন্ট দেখুন" text="ইমেইল, পাসওয়ার্ড, প্রোফাইল ও মেয়াদ" />
             <HowStep n={3} title="রিনিউ বা কোড" text="এক ক্লিকে রিনিউ, Netflix কোড সাহায্য" />
@@ -337,7 +343,7 @@ export default function CustomerHome() {
 
         {/* Shop Manager products */}
         {products.length > 0 && (
-          <section className="mt-12">
+          <section id="shop" className="mt-12 scroll-mt-6">
             <div className="flex items-end justify-between gap-3 flex-wrap">
               <div>
                 <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><ShoppingBag size={20} className={t.accent} /> আমাদের প্যাকেজ</h2>
@@ -354,12 +360,13 @@ export default function CustomerHome() {
                 ))}
               </div>
             )}
-            <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            <div className={`mt-4 grid gap-3 ${shownProducts.length >= 3 ? "sm:grid-cols-2 lg:grid-cols-3" : shownProducts.length === 2 ? "sm:grid-cols-2" : ""}`}>
               {shownProducts.map(p => {
                 const c = brandColor(p.productName);
+                const wide = shownProducts.length === 1;
                 return (
-                  <div key={p.id} className="group bg-white border border-slate-200 rounded-2xl p-4 flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all">
-                    <div className="flex items-start gap-3">
+                  <div key={p.id} className={`group bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all ${wide ? "sm:flex-row sm:items-center sm:gap-6" : ""}`}>
+                    <div className={`flex items-start gap-3 ${wide ? "sm:w-64 sm:shrink-0" : ""}`}>
                       <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center text-white font-black text-lg shadow-sm"
                            style={{ background: `linear-gradient(135deg, ${c}, ${c}bb)` }}>
                         {p.productName.charAt(0).toUpperCase()}
@@ -369,8 +376,8 @@ export default function CustomerHome() {
                         {p.category && <p className="text-xs text-slate-400 mt-0.5">{p.category}</p>}
                       </div>
                     </div>
-                    {p.description && <p className="text-sm text-slate-600 mt-3 whitespace-pre-line line-clamp-4">{p.description}</p>}
-                    <div className="mt-auto pt-4 flex items-center justify-between gap-2">
+                    {p.description && <p className={`text-sm text-slate-600 mt-3 whitespace-pre-line line-clamp-4 ${wide ? "sm:mt-0 sm:flex-1" : ""}`}>{p.description}</p>}
+                    <div className={`mt-auto pt-4 flex items-center justify-between gap-2 ${wide ? "sm:pt-0 sm:mt-0 sm:gap-5" : ""}`}>
                       <p className="text-xl font-bold">{formatPrice(p.price)}</p>
                       {wa && (
                         <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
@@ -387,7 +394,7 @@ export default function CustomerHome() {
           </section>
         )}
 
-        <div className="mt-12 grid md:grid-cols-2 gap-6 items-start">
+        <div className={`mt-12 grid gap-6 items-start ${prices.length > 0 && kb.length > 0 ? "md:grid-cols-2" : ""}`}>
           {/* Price list */}
           {prices.length > 0 && (
             <section>
@@ -408,7 +415,7 @@ export default function CustomerHome() {
 
           {/* FAQ from Knowledge Base */}
           {kb.length > 0 && (
-            <section>
+            <section id="faq" className="scroll-mt-6">
               <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className={t.accent} /> সাধারণ প্রশ্ন</h2>
               <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
                 {kb.slice(0, 12).map(k => (
@@ -448,6 +455,61 @@ export default function CustomerHome() {
   );
 }
 
+function SideActions({ subs, wa, shop, hasShop, hasFaq }: { subs: Sub[]; wa: string; shop: string; hasShop: boolean; hasFaq: boolean }) {
+  const t = useTheme();
+  const soon = subs.filter(s => !s.isOneTime && !s.isCancelled).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const renewAll = [
+    `Hello ${shop}, I want to renew:`,
+    ...subs.map(s => `- ${s.product}${s.profileName ? ` (${s.profileName})` : ""}${s.gmail ? ` ${s.gmail}` : ""}`),
+  ].join("\n");
+  return (
+    <aside className="space-y-4 lg:sticky lg:top-4">
+      {soon && (
+        <div className={`bg-white border border-slate-200 rounded-3xl p-5 shadow-sm ${subs.length === 1 ? "hidden lg:block" : ""}`}>
+          <p className="text-sm text-slate-500">{soon.isExpired ? "মেয়াদ শেষ হয়েছে" : "পরের মেয়াদ শেষ"}</p>
+          <p className="mt-1 text-2xl font-bold">
+            {soon.isExpired ? `${Math.abs(soon.daysLeft)} দিন আগে` : soon.daysLeft === 0 ? "আজ" : `${soon.daysLeft} দিন পর`}
+          </p>
+          <p className="text-sm text-slate-600 mt-0.5 truncate">{soon.product}{soon.profileName ? ` · ${soon.profileName}` : ""}</p>
+          {wa && (
+            <a href={waLink(wa, renewAll)} target="_blank" rel="noopener noreferrer"
+               className={`mt-4 h-11 w-full rounded-2xl ${t.primary} text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg`}>
+              <RefreshCw size={15} /> {subs.length > 1 ? "সব একসাথে রিনিউ" : "রিনিউ করুন"}
+            </a>
+          )}
+          <p className="text-xs text-slate-400 mt-2">মেয়াদ শেষ হওয়ার আগেই রিনিউ করলে একাউন্ট বন্ধ হবে না।</p>
+        </div>
+      )}
+      <div className="bg-white border border-slate-200 rounded-3xl p-2 shadow-sm">
+        {wa && (
+          <SideLink href={waLink(wa, `Hi ${shop}, I need help with my subscription.`)} icon={<MessageCircle size={17} />} title="সাহায্য দরকার?" text="WhatsApp এ মেসেজ দিন" />
+        )}
+        {hasShop && (
+          <SideLink href="#shop" icon={<ShoppingBag size={17} />} title="নতুন প্যাকেজ" text="আমাদের সব প্যাকেজ দেখুন" internal />
+        )}
+        {hasFaq && <SideLink href="#faq" icon={<HelpCircle size={17} />} title="সাধারণ প্রশ্ন" text="কোড, রিনিউ, পাসওয়ার্ড" internal />}
+      </div>
+    </aside>
+  );
+}
+
+function SideLink({ href, icon, title, text, internal }: { href: string; icon: React.ReactNode; title: string; text: string; internal?: boolean }) {
+  const t = useTheme();
+  const props = internal
+    ? { onClick: (e: React.MouseEvent) => { e.preventDefault(); document.querySelector(href)?.scrollIntoView({ behavior: "smooth", block: "start" }); } }
+    : { target: "_blank", rel: "noopener noreferrer" };
+  return (
+    <a href={href} {...props} className="flex items-center gap-3 p-3 rounded-2xl hover:bg-slate-50 transition-colors">
+      <span className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${t.soft}`}>{icon}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold text-sm">{title}</span>
+        <span className="block text-xs text-slate-500">{text}</span>
+      </span>
+      <ArrowRight size={15} className="text-slate-300" />
+    </a>
+  );
+}
+
 function Perk({ icon, text }: { icon: React.ReactNode; text: string }) {
   return <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-full px-3 py-1.5">{icon}{text}</span>;
 }
@@ -465,11 +527,11 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "go
 function HowStep({ n, title, text }: { n: number; title: string; text: string }) {
   const t = useTheme();
   return (
-    <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex gap-3">
+    <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-4 shadow-sm flex flex-col items-center text-center sm:flex-row sm:items-start sm:text-left gap-2 sm:gap-3">
       <div className={`w-8 h-8 rounded-full ${t.soft} font-bold text-sm flex items-center justify-center shrink-0`}>{n}</div>
       <div>
-        <p className="font-semibold">{title}</p>
-        <p className="text-sm text-slate-500 mt-0.5">{text}</p>
+        <p className="font-semibold text-sm sm:text-base leading-tight">{title}</p>
+        <p className="hidden sm:block text-sm text-slate-500 mt-0.5">{text}</p>
       </div>
     </div>
   );
