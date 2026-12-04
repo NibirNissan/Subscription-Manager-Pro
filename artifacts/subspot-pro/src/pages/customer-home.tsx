@@ -1302,7 +1302,7 @@ function PayField({ label, value, onChange, placeholder, inputMode, mono }: {
 // subscription of each product together when both renew for the same months.
 const RANK: Record<DeviceKey, number> = { mobile: 0, tv: 1, tvall: 2 };
 const FALLBACK: Record<DeviceKey, string[]> = { tvall: ["tvall", "tv", "any"], tv: ["tv", "any"], mobile: ["mobile", "any"] };
-const nrm = (s: string) => (s || "").trim().toLowerCase();
+const nrm = (s: string) => (s || "").trim().toLowerCase().replace(/\s*\+\s*/g, " + ").replace(/\s+/g, " ");
 function comboPrice(rows: PriceRow[], name: string, device: DeviceKey, months: number): number | null {
   const find = (m: number) => {
     const list = rows.filter(r => nrm(r.product) === nrm(name) && r.months === m);

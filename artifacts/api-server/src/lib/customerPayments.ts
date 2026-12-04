@@ -42,7 +42,8 @@ export function isTvSub(sub: any): boolean {
   return deviceKey(sub) !== "mobile";
 }
 
-const norm = (s: string) => (s || "").trim().toLowerCase();
+// "Netflix+Prime Video", "netflix  +  prime video" and "Netflix + Prime Video" are the same name.
+const norm = (s: string) => (s || "").trim().toLowerCase().replace(/\s*\+\s*/g, " + ").replace(/\s+/g, " ");
 const DEVICE_FALLBACK: Record<DeviceKey, string[]> = { tvall: ["tvall", "tv", "any"], tv: ["tv", "any"], mobile: ["mobile", "any"] };
 
 /** Standard table price for a product/device for exactly `months`, or null. */
