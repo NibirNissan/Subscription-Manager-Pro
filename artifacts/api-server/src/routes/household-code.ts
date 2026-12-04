@@ -4,7 +4,7 @@ import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../mod
 import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
 import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
-import { getSubscriptionModel } from "../lib/tenantDb";
+import { getSubscriptionModel, getAccountInventoryModel } from "../lib/tenantDb";
 
 // Admin controls for the customer-portal Netflix code feature (super admin only).
 const router: IRouter = Router();
@@ -204,10 +204,25 @@ router.get("/admin/household-code/accounts", async (req, res): Promise<void> => 
       byGmail.set(g, cur);
     }
     const seen = new Set(accounts.map(a => a.account));
+    // For addresses with no active customer: is it in the account inventory (Shop Manager), and dead?
+    const others = accounts.map(a => a.account).filter(a => !byGmail.has(a));
+    const inv = others.length
+      ? await getAccountInventoryModel((req as any).tenantDb)
+          .find({ loginEmail: { $in: others.map(o => new RegExp(`^${o.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i")) } })
+          .select("loginEmail isDead").lean() as any[]
+      : [];
+    const invStatus = new Map<string, "dead" | "inventory">();
+    for (const i of inv) invStatus.set(String(i.loginEmail).toLowerCase(), i.isDead ? "dead" : "inventory");
+    const master = (await mailboxInfo()).user.toLowerCase();
     res.json({
       days,
       totalMails: total,
-      forwarding: accounts.map(a => ({ ...a, inSubscriptions: byGmail.has(a.account), customers: byGmail.get(a.account)?.customers || 0 })),
+      forwarding: accounts.map(a => ({
+        ...a,
+        inSubscriptions: byGmail.has(a.account),
+        customers: byGmail.get(a.account)?.customers || 0,
+        otherReason: byGmail.has(a.account) ? "" : a.account === master ? "master" : invStatus.get(a.account) || "unknown",
+      })),
       missing: [...byGmail.values()].filter(g => !seen.has(g.gmail)).sort((a, b) => b.active - a.active),
       netflixAccountsTotal: byGmail.size,
     });

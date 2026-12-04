@@ -483,7 +483,14 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
 // ---------------------------------------------------------------------------
 // Which Netflix accounts forward into the mailbox, and which do not yet.
 // ---------------------------------------------------------------------------
-interface FwdRow { account: string; count: number; lastAt: string; inSubscriptions: boolean; customers: number }
+const OTHER_REASON: Record<string, string> = {
+  dead: "Marked Dead in Shop Manager, no active customer",
+  inventory: "In Shop Manager, no active customer yet",
+  master: "The master mailbox itself",
+  unknown: "Not in your subscriptions or Shop Manager",
+};
+
+interface FwdRow { account: string; count: number; lastAt: string; inSubscriptions: boolean; customers: number; otherReason?: string }
 interface MissingRow { gmail: string; customers: number; active: number }
 
 function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
@@ -549,7 +556,7 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
             </div>
             <div className="flex gap-2">
               <Button size="sm" variant={tab === "forwarding" ? "default" : "outline"} onClick={() => setTab("forwarding")}>
-                Forwarding ({data.forwarding.filter(f => f.inSubscriptions).length}{data.forwarding.some(f => !f.inSubscriptions) ? ` + ${data.forwarding.filter(f => !f.inSubscriptions).length} other` : ""})
+                Forwarding ({data.forwarding.filter(f => f.inSubscriptions).length}{data.forwarding.some(f => !f.inSubscriptions) ? ` + ${data.forwarding.filter(f => !f.inSubscriptions).length} without customers` : ""})
               </Button>
               <Button size="sm" variant={tab === "missing" ? "default" : "outline"} onClick={() => setTab("missing")}>
                 No mail yet ({data.missing.length})
@@ -561,7 +568,7 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
                   <div className="min-w-0">
                     <p className="font-mono truncate">{f.account}</p>
                     <p className="text-xs text-muted-foreground">
-                      {f.inSubscriptions ? `${f.customers} active customer(s)` : "Other: not a Netflix account in your subscriptions"}
+                      {f.inSubscriptions ? `${f.customers} active customer(s)` : OTHER_REASON[f.otherReason || "unknown"] || OTHER_REASON.unknown}
                     </p>
                   </div>
                   <div className="text-right text-xs text-muted-foreground whitespace-nowrap">
