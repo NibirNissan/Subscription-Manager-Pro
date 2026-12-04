@@ -1,12 +1,12 @@
 import { Router, type IRouter } from "express";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
-import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
+import { lookupHit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
 import { getCodeSettings, HouseholdCodeLog, TvHouseholdUpdate } from "../models/HouseholdCode";
 import { tvUpdateWarnings, updateLink, expireOldPending, PENDING_MINUTES } from "../lib/tvHousehold";
 import { findLatest, mailboxConfigured, type CodeKind } from "../lib/codeMailbox";
 import { paymentHistory } from "../lib/customerPayments";
-import { checkPortalPin, readPin, pinRequired } from "../lib/portalPin";
+import { portalAuth, pinRequired, sessionPhone } from "../lib/portalPin";
 import { portalPaymentData } from "./customer-payments";
 
 const router: IRouter = Router();
@@ -30,18 +30,29 @@ function calcDaysLeft(expiryDate: Date): number {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req, res): Promise<void> => {
+router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<void> => {
   const sellerUsername = String(req.params.sellerUsername);
-  const phone = ((req.query.phone as string) || "").replace(/\s+/g, "");
-
-  if (!phone || phone.length < 6) {
-    res.status(400).json({ error: "Please provide a valid WhatsApp number" });
-    return;
-  }
 
   const result = await getSellerDb(sellerUsername);
   if (!result) {
     res.status(404).json({ error: "Seller not found" });
+    return;
+  }
+
+  // A logged-in customer sees their own number without using up the lookup limit.
+  const loggedIn = await sessionPhone(result.db, req);
+  const phone = loggedIn || ((req.query.phone as string) || "").replace(/\s+/g, "");
+  if (!loggedIn) {
+    const hit = lookupHit(req);
+    if (!hit.allowed) {
+      const minutes = Math.ceil(hit.resetInMs / 60000);
+      res.status(429).json({ error: `Too many attempts. Please try again in ${minutes} minute(s).`, retryInMinutes: minutes });
+      return;
+    }
+  }
+
+  if (!phone || phone.length < 6) {
+    res.status(400).json({ error: "Please provide a valid WhatsApp number" });
     return;
   }
 
@@ -56,7 +67,7 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     return;
   }
 
-  const pinCheck = await checkPortalPin(result.db, digits, readPin(req));
+  const pinCheck = await portalAuth(result.db, digits, req);
   if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
 
   const regex = phoneEndRegex(digits);
@@ -109,7 +120,7 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     };
   });
 
-  res.json({ found: true, subscriptions, payment: extra.payment, payments: extra.payments });
+  res.json({ found: true, phone: digits, subscriptions, payment: extra.payment, payments: extra.payments });
 });
 
 router.get("/portal/:sellerUsername/pricelist", async (req, res): Promise<void> => {
@@ -228,7 +239,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   const db = await getTenantConnection((seller as any).tenantMongoUri);
-  const pinCheck = await checkPortalPin(db, phone, readPin(req));
+  const pinCheck = await portalAuth(db, phone, req);
   if (!pinCheck.ok) { await log("pin"); res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
   const Sub = getSubscriptionModel(db);
   const escapedProduct = product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -376,7 +387,7 @@ router.post("/portal/:sellerUsername/tv-update-status", async (req, res): Promis
   const id = String(req.body?.id || "");
   if (phone.length < 10 || !/^[a-f0-9]{24}$/i.test(id)) { res.status(400).json({ error: "BAD_REQUEST" }); return; }
   const db = await getTenantConnection((seller as any).tenantMongoUri);
-  const pinCheck = await checkPortalPin(db, phone, readPin(req));
+  const pinCheck = await portalAuth(db, phone, req);
   if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
   await expireOldPending();
   const r = (await TvHouseholdUpdate.findById(id).lean()) as any;

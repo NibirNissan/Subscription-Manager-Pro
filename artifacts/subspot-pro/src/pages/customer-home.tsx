@@ -1,15 +1,16 @@
 import { corePhone } from "@/lib/search";
-import { useState, useEffect, useCallback, createContext, useContext } from "react";
+import { useState, useEffect, useCallback, useRef, createContext, useContext } from "react";
 import { useParams } from "wouter";
 import { format } from "date-fns";
 import {
   Loader2, Phone, ArrowRight, Copy, Check, Eye, EyeOff, RefreshCw,
   KeyRound, ShoppingBag, ChevronDown, LogOut, Tv, AlertCircle, HelpCircle,
   MessageCircle, Sparkles, ShieldCheck, Zap, Lock, CalendarDays,
-  Wallet, History, X, CheckCircle2, Clock, XCircle,
+  Wallet, History, X, CheckCircle2, Clock, XCircle, UserRound, Mail, Save,
 } from "lucide-react";
 import { useCurrency } from "@/contexts/currency-context";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
+import { AvatarSvg, AVATARS } from "@/components/portal-avatars";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 
 // ---------------------------------------------------------------------------
@@ -66,6 +67,11 @@ interface SellerInfo {
   primaryCurrency?: string;
   secondaryCurrency?: string;
   exchangeRate?: number;
+}
+
+interface Profile {
+  phone: string; name: string; email: string; altPhone: string; avatar: string;
+  consentMarketing: boolean; completed: boolean; lastLoginAt: string | null;
 }
 
 interface ShopProduct { id: string; productName: string; description: string; price: number; category: string }
@@ -166,6 +172,8 @@ const PIN_ERRORS: Record<string, string> = {
   PIN_WRONG: "নাম্বার বা PIN ভুল হয়েছে। আবার চেষ্টা করুন।",
   PIN_NOT_SET: "আপনার PIN এখনো তৈরি হয়নি। WhatsApp এ মেসেজ দিয়ে PIN নিয়ে নিন।",
   PIN_LOCKED: "অনেকবার ভুল PIN দেওয়া হয়েছে। ৩০ মিনিট পর আবার চেষ্টা করুন।",
+  PIN_HARD_LOCKED: "নিরাপত্তার জন্য এই নাম্বারের লগইন বন্ধ করা হয়েছে। খুলতে WhatsApp এ মেসেজ দিন।",
+  BAD_PHONE: "পুরো ফোন নাম্বারটি দিন (যেমন 01712345678)",
 };
 
 function isNetflix(p: string) { return p.toLowerCase().includes("netflix"); }
@@ -191,14 +199,25 @@ export default function CustomerHome() {
   const [payInfo, setPayInfo] = useState<PayInfo | null>(null);
   const [payments, setPayments] = useState<PortalPayment[]>([]);
   const [payFor, setPayFor] = useState<string[] | null>(null);
+  // Logged-in customer (number + PIN login with a 30 day session cookie).
+  const [account, setAccount] = useState<Profile | null>(null);
+  const [loginMode, setLoginMode] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
 
   // ── Load seller info + shop ──
   useEffect(() => {
     let alive = true;
     (async () => {
       const get = (p: string) => fetch(`${API}/api/portal/${slug}/${p}`).then(r => (r.ok ? r.json() : null)).catch(() => null);
-      const [info, prod, pl, kbData] = await Promise.all([get("info"), get("products"), get("pricelist"), get("kb")]);
+      const [info, prod, pl, kbData, me] = await Promise.all([get("info"), get("products"), get("pricelist"), get("kb"), get("me")]);
       if (!alive) return;
+      if (me?.loggedIn && me.profile) {
+        setAccount(me.profile);
+        lookupSession();
+      } else {
+        const saved = safeGet(`portal_phone_${slug}`);
+        if (saved) lookupRef.current(saved, safeGet(pinKeyFor(slug)));
+      }
       if (info) {
         setSeller(info);
         if (info.primaryCurrency && info.secondaryCurrency && info.exchangeRate) {
@@ -213,6 +232,7 @@ export default function CustomerHome() {
       setBooting(false);
     })();
     return () => { alive = false; document.title = "The Subspot Pro"; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug, setConfig]);
 
   const lookup = useCallback(async (raw: string, rawPin = "") => {
@@ -260,13 +280,65 @@ export default function CustomerHome() {
     }
   }, [slug, phoneKey, pinKey]);
 
-  // Returning visitor in the same tab: show their subscriptions again
-  useEffect(() => {
-    const saved = safeGet(phoneKey);
-    if (saved) lookup(saved, safeGet(pinKey));
-  }, [phoneKey, pinKey, lookup]);
+  const lookupRef = useRef(lookup);
+  lookupRef.current = lookup;
+
+  // Logged in: the session cookie says whose subscriptions to show.
+  async function lookupSession() {
+    setSearching(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/check-status`, { credentials: "same-origin" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setError(data.error && PIN_ERRORS[data.error] ? PIN_ERRORS[data.error] : "কিছু একটা সমস্যা হয়েছে। পেজ রিফ্রেশ করুন।"); return; }
+      const list: Sub[] = Array.isArray(data.subscriptions) ? data.subscriptions : [];
+      setSubs([...list].sort((a, b) => Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft));
+      setPayInfo(data.payment || null);
+      setPayments(Array.isArray(data.payments) ? data.payments : []);
+    } catch {
+      setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function login(rawPhone: string, rawPin: string) {
+    const digits = rawPhone.replace(/\D/g, "");
+    const pinValue = rawPin.replace(/\D/g, "");
+    if (digits.length < 10) { setError("পুরো ফোন নাম্বারটি দিন (যেমন 01712345678)"); return; }
+    if (pinValue.length < 4) { setError("আপনার PIN দিন।"); return; }
+    setError("");
+    setSearching(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/login`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: rawPhone, pin: pinValue }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.message || PIN_ERRORS[data.error] || "লগইন হয়নি। আবার চেষ্টা করুন।");
+        setSearching(false);
+        return;
+      }
+      safeSet(phoneKey, "");
+      safeSet(pinKey, "");
+      setPin("");
+      setAccount(data.profile);
+      if (!data.profile?.completed) setProfileOpen(true);
+      await lookupSession();
+    } catch {
+      setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
+      setSearching(false);
+    }
+  }
 
   function signOut() {
+    if (account) {
+      fetch(`${API}/api/portal/${slug}/logout`, { method: "POST", credentials: "same-origin" }).catch(() => {});
+      setAccount(null);
+      setProfileOpen(false);
+    }
     safeSet(phoneKey, "");
     safeSet(pinKey, "");
     setPin("");
@@ -307,6 +379,7 @@ export default function CustomerHome() {
   const t = THEMES[tk];
   const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
   const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const activePhone = account ? `0${account.phone}` : (safeGet(phoneKey) || phone);
   const canPay = Boolean(payInfo?.enabled && subs?.some(s => !s.isOneTime));
   const pendingSubIds = new Set(payments.filter(p => p.status === "pending").flatMap(p => p.items.map(i => i.subscriptionId)));
   const openPay = canPay ? (ids: string[]) => setPayFor(ids) : undefined;
@@ -331,7 +404,20 @@ export default function CustomerHome() {
             />
             <span className="font-bold text-lg truncate">{name}</span>
           </div>
-          {subs ? (
+          {account ? (
+            <div className="flex items-center gap-2">
+              <button onClick={() => setProfileOpen(true)} title="আমার প্রোফাইল"
+                className="flex items-center gap-2 text-sm text-white/90 hover:text-white pl-1 pr-3 py-1 rounded-full border border-white/15 hover:bg-white/10">
+                <AvatarSvg id={account.avatar} size={28} className="rounded-full" />
+                <span className="hidden sm:inline max-w-[9rem] truncate">{account.name || "প্রোফাইল"}</span>
+                <span className="sm:hidden">প্রোফাইল</span>
+              </button>
+              <button onClick={signOut} title="লগআউট" aria-label="লগআউট"
+                className="flex items-center justify-center w-9 h-9 text-white/80 hover:text-white rounded-full border border-white/15 hover:bg-white/10">
+                <LogOut size={15} />
+              </button>
+            </div>
+          ) : subs ? (
             <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-white/80 hover:text-white px-3 py-1.5 rounded-full border border-white/15 hover:bg-white/10">
               <LogOut size={15} /> অন্য নাম্বার
             </button>
@@ -362,25 +448,46 @@ export default function CustomerHome() {
                   <Perk icon={<MessageCircle size={15} />} text="WhatsApp সাপোর্ট" />
                 </div>
               </div>
+              {account && searching ? (
+                <div className="flex justify-center py-10"><Loader2 className="animate-spin text-white/70" size={28} /></div>
+              ) : (
               <LookupCard
                 phone={phone}
                 setPhone={setPhone}
                 onSubmit={() => {
-                  if (seller.pinRequired && pin.replace(/\D/g, "").length < 4) { setError("আপনার PIN দিন।"); return; }
+                  if (seller.pinRequired || loginMode) { login(phone, pin); return; }
                   lookup(phone, pin);
                 }}
-                pinRequired={Boolean(seller.pinRequired)}
+                login={Boolean(seller.pinRequired) || loginMode}
+                canSwitch={!seller.pinRequired}
+                onSwitch={() => { setLoginMode(v => !v); setError(""); }}
                 pin={pin}
                 setPin={setPin}
                 searching={searching}
                 error={error}
+                wa={wa}
               />
+              )}
             </div>
           ) : (
             <div className="grid md:grid-cols-2 gap-5 md:gap-8 md:items-end">
               <div>
-                <p className="text-white/60 text-sm">স্বাগতম 👋</p>
-                <h1 className="text-3xl sm:text-4xl font-bold mt-1 break-words">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
+                <div className="flex items-center gap-3">
+                  {account && (
+                    <button type="button" onClick={() => setProfileOpen(true)} title="প্রোফাইল এডিট করুন" className="shrink-0 rounded-2xl ring-2 ring-white/20 hover:ring-white/50 transition">
+                      <AvatarSvg id={account.avatar} size={56} className="rounded-2xl block" />
+                    </button>
+                  )}
+                  <div className="min-w-0">
+                    <p className="text-white/60 text-sm">স্বাগতম 👋</p>
+                    <h1 className="text-3xl sm:text-4xl font-bold mt-1 break-words">{account?.name || subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
+                  </div>
+                </div>
+                {account && !account.email && (
+                  <button type="button" onClick={() => setProfileOpen(true)} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium bg-amber-400/15 text-amber-200 border border-amber-300/30 rounded-full px-3 py-1 hover:bg-amber-400/25">
+                    <Mail size={13} /> প্রোফাইলে আপনার ইমেইল যোগ করুন
+                  </button>
+                )}
                 <p className="text-white/60 text-sm mt-2">{active.length > 0 ? "আপনার একাউন্টের সব তথ্য নিচে আছে।" : "আপনার কোনো চালু সাবস্ক্রিপশন নেই। রিনিউ করতে নিচের বাটন চাপুন।"}</p>
               </div>
               <div className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -400,7 +507,7 @@ export default function CustomerHome() {
           <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
             <div className={`grid gap-4 items-start ${subs.length > 1 ? "md:grid-cols-2" : ""}`}>
               {subs.map((s, i) => (
-                <SubscriptionCard key={i} index={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
+                <SubscriptionCard key={i} index={i} sub={s} slug={slug} phone={activePhone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
               ))}
             </div>
             <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} onPay={openPay} />
@@ -529,12 +636,15 @@ export default function CustomerHome() {
           initial={payFor}
           info={payInfo}
           slug={slug}
-          phone={safeGet(phoneKey) || phone}
+          phone={activePhone}
           onClose={() => setPayFor(null)}
           onSubmitted={p => setPayments(list => [p, ...list])}
         />
       )}
-      {!payFor && <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />}
+      {!payFor && <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={account ? activePhone : safeGet(phoneKey)} />}
+      {account && profileOpen && (
+        <ProfileModal slug={slug} profile={account} onClose={() => setProfileOpen(false)} onSaved={p => setAccount(p)} />
+      )}
     </div>
     </ThemeCtx.Provider>
   );
@@ -629,9 +739,9 @@ function HowStep({ n, title, text }: { n: number; title: string; text: string })
 
 // ---------------------------------------------------------------------------
 
-function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, pin, setPin }: {
+function LookupCard({ phone, setPhone, onSubmit, searching, error, login, canSwitch, onSwitch, pin, setPin, wa }: {
   phone: string; setPhone: (v: string) => void; onSubmit: () => void; searching: boolean; error: string;
-  pinRequired: boolean; pin: string; setPin: (v: string) => void;
+  login: boolean; canSwitch: boolean; onSwitch: () => void; pin: string; setPin: (v: string) => void; wa: string;
 }) {
   const t = useTheme();
   return (
@@ -639,8 +749,8 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
       className={`bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl ${t.formShadow}`}
       onSubmit={e => { e.preventDefault(); onSubmit(); }}
     >
-      <p className="font-bold text-lg">সাবস্ক্রিপশন খুঁজুন</p>
-      <label htmlFor="phone" className="block text-sm text-slate-500 mt-1">ফোন নাম্বার</label>
+      <p className="font-bold text-lg">{login ? "লগইন করুন" : "সাবস্ক্রিপশন খুঁজুন"}</p>
+      <label htmlFor="phone" className="block text-sm text-slate-500 mt-1">{login ? "যে WhatsApp নাম্বার দিয়ে কিনেছেন" : "ফোন নাম্বার"}</label>
       <div className={`mt-3 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
         <Phone size={18} className="text-slate-400 shrink-0" />
         <input
@@ -655,7 +765,7 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
           style={{ fontFamily: "Inter, system-ui, sans-serif" }}
         />
       </div>
-      {pinRequired && (
+      {login && (
         <>
           <label htmlFor="pin" className="block text-sm text-slate-500 mt-3">PIN</label>
           <div className={`mt-1.5 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
@@ -664,8 +774,8 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
               id="pin"
               type="password"
               inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
+              autoComplete="current-password"
+              maxLength={8}
               placeholder="••••"
               value={pin}
               onChange={e => setPin(e.target.value.replace(/\D/g, ""))}
@@ -673,7 +783,12 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
               style={{ fontFamily: "Inter, system-ui, sans-serif" }}
             />
           </div>
-          <p className="text-xs text-slate-400 mt-1.5">PIN জানা না থাকলে WhatsApp এ মেসেজ দিন।</p>
+          <p className="text-xs text-slate-400 mt-1.5">
+            PIN জানা নেই বা ভুলে গেছেন?{" "}
+            {wa
+              ? <a href={waLink(wa, "আসসালামু আলাইকুম, আমার কাস্টমার পোর্টালের PIN দরকার।")} target="_blank" rel="noopener noreferrer" className={`font-medium underline ${t.accent}`}>WhatsApp এ মেসেজ দিন</a>
+              : "WhatsApp এ মেসেজ দিন।"}
+          </p>
         </>
       )}
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
@@ -682,9 +797,199 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
         disabled={searching}
         className={`mt-4 w-full h-12 rounded-2xl ${t.primary} disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg`}
       >
-        {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
+        {searching ? <Loader2 size={18} className="animate-spin" /> : <>{login ? "লগইন" : "দেখুন"} <ArrowRight size={18} /></>}
       </button>
-      <p className="text-xs text-slate-400 mt-3 flex items-center gap-1.5"><Lock size={12} /> শুধু আপনার নাম্বারের তথ্যই দেখানো হয়</p>
+      {canSwitch ? (
+        <button type="button" onClick={onSwitch} className="mt-3 w-full text-sm text-slate-500 hover:text-slate-800 flex items-center justify-center gap-1.5">
+          {login ? <>শুধু নাম্বার দিয়ে খুঁজুন</> : <><KeyRound size={14} /> PIN আছে? লগইন করে প্রোফাইল দেখুন</>}
+        </button>
+      ) : (
+        <p className="text-xs text-slate-400 mt-3 flex items-center gap-1.5"><Lock size={12} /> একবার লগইন করলে এই ফোনে ৩০ দিন লগইন থাকবে</p>
+      )}
+    </form>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Profile (logged-in customers)
+// ---------------------------------------------------------------------------
+function ProfileModal({ slug, profile, onClose, onSaved }: { slug: string; profile: Profile; onClose: () => void; onSaved: (p: Profile) => void }) {
+  const t = useTheme();
+  const [name, setName] = useState(profile.name);
+  const [email, setEmail] = useState(profile.email);
+  const [altPhone, setAltPhone] = useState(profile.altPhone);
+  const [avatar, setAvatar] = useState(profile.avatar || "");
+  const [consent, setConsent] = useState(profile.consentMarketing);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const [pinOpen, setPinOpen] = useState(false);
+  const firstTime = !profile.completed;
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = prev; };
+  }, [onClose]);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/profile`, {
+        method: "PUT",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, email, altPhone, avatar, consentMarketing: consent }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { setError("লগইনের মেয়াদ শেষ। পেজ রিফ্রেশ করে আবার লগইন করুন।"); return; }
+      if (!res.ok) { setError(data.error && data.error !== "TOO_MANY" ? data.error : "সেভ হয়নি। একটু পর আবার চেষ্টা করুন।"); return; }
+      onSaved(data.profile);
+      setSaved(true);
+      setTimeout(onClose, 700);
+    } catch {
+      setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const input = `w-full h-11 rounded-xl border-2 border-slate-200 px-3 outline-none focus:ring-4 ${t.focus.replace(/focus-within:/g, "focus:")} transition`;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-0 sm:p-4" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label="আমার প্রোফাইল"
+        className="bg-white text-slate-900 w-full sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-3xl sm:rounded-3xl shadow-2xl"
+        onClick={e => e.stopPropagation()}>
+        <div className="sticky top-0 bg-white/95 backdrop-blur px-5 pt-5 pb-3 flex items-start justify-between gap-3 border-b border-slate-100 z-10">
+          <div className="flex items-center gap-3 min-w-0">
+            <AvatarSvg id={avatar} size={48} className="rounded-2xl shrink-0" />
+            <div className="min-w-0">
+              <p className="font-bold text-lg leading-tight">{firstTime ? "আপনার প্রোফাইল ঠিক আছে কি?" : "আমার প্রোফাইল"}</p>
+              <p className="text-xs text-slate-500 mt-0.5">{firstTime ? "আমাদের কাছে থাকা তথ্য আগে থেকেই বসানো আছে। দেখে নিন, দরকার হলে বদলান।" : `লগইন নাম্বার 0${profile.phone}`}</p>
+            </div>
+          </div>
+          <button type="button" onClick={onClose} aria-label="বন্ধ করুন" className="p-2 -m-1 rounded-full hover:bg-slate-100 text-slate-500"><X size={18} /></button>
+        </div>
+
+        <form onSubmit={save} className="px-5 py-4 space-y-4">
+          <div>
+            <p className="text-sm font-medium text-slate-700">অবতার বেছে নিন</p>
+            <div className="mt-2 grid grid-cols-8 gap-2">
+              {AVATARS.map(a => (
+                <button key={a.id} type="button" onClick={() => setAvatar(a.id)} aria-label={`অবতার ${a.id.slice(1)}`} aria-pressed={avatar === a.id}
+                  className={`rounded-xl transition ${avatar === a.id ? "ring-[3px] ring-offset-2 ring-slate-900 scale-105" : "opacity-85 hover:opacity-100 hover:scale-105"}`}>
+                  <AvatarSvg id={a.id} size={40} className="rounded-xl block w-full h-auto" />
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <label className="block">
+            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><UserRound size={14} /> নাম</span>
+            <input value={name} onChange={e => setName(e.target.value)} maxLength={60} required className={`mt-1 ${input}`} placeholder="আপনার নাম" />
+          </label>
+
+          <label className="block">
+            <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><Mail size={14} /> ইমেইল <span className="text-slate-400 font-normal">(ঐচ্ছিক)</span></span>
+            <input type="email" inputMode="email" value={email} onChange={e => setEmail(e.target.value)} maxLength={120} className={`mt-1 ${input}`} placeholder="name@gmail.com" />
+            <span className="text-xs text-slate-400 mt-1 block">রসিদ আর জরুরি খবর পাঠাতে। Netflix এর মেইল না, আপনার নিজের মেইল দিন।</span>
+          </label>
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div>
+              <span className="text-sm font-medium text-slate-700 flex items-center gap-1.5"><Phone size={14} /> লগইন নাম্বার</span>
+              <div className="mt-1 h-11 rounded-xl bg-slate-100 px-3 flex items-center text-slate-600" style={{ fontFamily: "Inter, system-ui, sans-serif" }}>0{profile.phone}</div>
+            </div>
+            <label className="block">
+              <span className="text-sm font-medium text-slate-700">বিকল্প নাম্বার <span className="text-slate-400 font-normal">(ঐচ্ছিক)</span></span>
+              <input type="tel" inputMode="tel" value={altPhone} onChange={e => setAltPhone(e.target.value)} maxLength={16} className={`mt-1 ${input}`} placeholder="01XXXXXXXXX" style={{ fontFamily: "Inter, system-ui, sans-serif" }} />
+            </label>
+          </div>
+
+          <label className="flex items-start gap-2.5 text-sm text-slate-600 cursor-pointer">
+            <input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} className="mt-0.5 w-4 h-4 accent-current" />
+            <span>নতুন অফার আর রিনিউ রিমাইন্ডার WhatsApp বা ইমেইলে পেতে চাই</span>
+          </label>
+
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <button type="submit" disabled={saving || saved}
+            className={`w-full h-12 rounded-2xl ${t.primary} disabled:opacity-70 text-white font-semibold flex items-center justify-center gap-2 shadow-lg`}>
+            {saving ? <Loader2 size={18} className="animate-spin" /> : saved ? <><Check size={18} /> সেভ হয়েছে</> : <><Save size={17} /> সেভ করুন</>}
+          </button>
+        </form>
+
+        <div className="px-5 pb-6">
+          <button type="button" onClick={() => setPinOpen(v => !v)} className="w-full flex items-center justify-between text-sm font-medium text-slate-700 py-3 border-t border-slate-100">
+            <span className="flex items-center gap-1.5"><KeyRound size={15} /> PIN বদলান</span>
+            <ChevronDown size={16} className={`text-slate-400 transition-transform ${pinOpen ? "rotate-180" : ""}`} />
+          </button>
+          {pinOpen && <ChangePinForm slug={slug} />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ChangePinForm({ slug }: { slug: string }) {
+  const t = useTheme();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setMsg(null);
+    if (next.length !== 6) { setMsg({ ok: false, text: "নতুন PIN ৬ সংখ্যার দিন।" }); return; }
+    if (next !== again) { setMsg({ ok: false, text: "দুইবার একই PIN দিন।" }); return; }
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/change-pin`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPin: current, newPin: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const text = data.error === "PIN_WRONG" ? "বর্তমান PIN ভুল হয়েছে।" : PIN_ERRORS[data.error] || (data.error !== "TOO_MANY" && data.error) || "PIN বদলানো যায়নি।";
+        setMsg({ ok: false, text });
+        return;
+      }
+      setCurrent(""); setNext(""); setAgain("");
+      setMsg({ ok: true, text: "PIN বদলানো হয়েছে। অন্য সব ফোন থেকে লগআউট করা হয়েছে।" });
+    } catch {
+      setMsg({ ok: false, text: "ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const box = "w-full h-11 rounded-xl border-2 border-slate-200 px-3 outline-none tracking-[0.3em] focus:border-slate-400";
+  const pinInput = (value: string, set: (v: string) => void, label: string, ac: string) => (
+    <label className="block">
+      <span className="text-xs text-slate-500">{label}</span>
+      <input type="password" inputMode="numeric" autoComplete={ac} maxLength={8} value={value}
+        onChange={e => set(e.target.value.replace(/\D/g, ""))} className={`mt-1 ${box}`} style={{ fontFamily: "Inter, system-ui, sans-serif" }} />
+    </label>
+  );
+  return (
+    <form onSubmit={submit} className="space-y-3 pt-1">
+      {pinInput(current, setCurrent, "বর্তমান PIN", "current-password")}
+      <div className="grid grid-cols-2 gap-3">
+        {pinInput(next, v => setNext(v.slice(0, 6)), "নতুন PIN (৬ সংখ্যা)", "new-password")}
+        {pinInput(again, v => setAgain(v.slice(0, 6)), "আবার দিন", "new-password")}
+      </div>
+      {msg && <p className={`text-sm ${msg.ok ? "text-emerald-600" : "text-red-600"}`}>{msg.text}</p>}
+      <button type="submit" disabled={busy} className={`w-full h-11 rounded-xl ${t.solid} disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2`}>
+        {busy ? <Loader2 size={16} className="animate-spin" /> : "PIN বদলান"}
+      </button>
     </form>
   );
 }

@@ -312,10 +312,56 @@ export function getCustomerPaymentModel(conn: mongoose.Connection) {
 const portalPinSchema = new mongoose.Schema({
   phone: { type: String, required: true, unique: true }, // core digits
   pinEnc: { type: String, required: true },
+  // Wrong-PIN tracking (kept in the database so a server restart does not reset it).
+  wrongCount: { type: Number, default: 0 },
+  lockedUntil: { type: Date, default: null },
+  lockCount: { type: Number, default: 0 },
+  // After repeated locks the number stays locked until the admin unlocks it or sets a new PIN.
+  hardLocked: { type: Boolean, default: false },
   createdAt: { type: Date, default: Date.now },
   updatedAt: { type: Date, default: Date.now },
 });
 
 export function getPortalPinModel(conn: mongoose.Connection) {
   return conn.models["PortalPin"] || conn.model("PortalPin", portalPinSchema);
+}
+
+// ---------------------------------------------------------------------------
+// Customer portal login sessions and profiles (main portal only).
+// ---------------------------------------------------------------------------
+const customerSessionSchema = new mongoose.Schema({
+  tokenHash: { type: String, required: true, unique: true },
+  phone: { type: String, required: true, index: true }, // core digits
+  ip: { type: String, default: "" },
+  userAgent: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now },
+  lastSeenAt: { type: Date, default: Date.now },
+  expiresAt: { type: Date, required: true },
+});
+customerSessionSchema.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+
+export function getCustomerSessionModel(conn: mongoose.Connection) {
+  return conn.models["CustomerSession"] || conn.model("CustomerSession", customerSessionSchema);
+}
+
+const customerProfileSchema = new mongoose.Schema({
+  phone: { type: String, required: true, unique: true }, // core digits, the login number
+  name: { type: String, default: "" },
+  email: { type: String, default: "" },
+  altPhone: { type: String, default: "" },
+  avatar: { type: String, default: "" },
+  // Customer agreed to get offers and reminders on WhatsApp / email.
+  consentMarketing: { type: Boolean, default: false },
+  consentAt: { type: Date, default: null },
+  // Set the first time the customer saves the profile form.
+  completedAt: { type: Date, default: null },
+  firstLoginAt: { type: Date, default: null },
+  lastLoginAt: { type: Date, default: null },
+  loginCount: { type: Number, default: 0 },
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+export function getCustomerProfileModel(conn: mongoose.Connection) {
+  return conn.models["CustomerProfile"] || conn.model("CustomerProfile", customerProfileSchema);
 }

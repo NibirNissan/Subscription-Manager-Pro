@@ -36,8 +36,12 @@ export function clientIp(req: Request): string {
 // 8 lookups per 15 minutes per IP.
 const lookupLimiter = createLimiter(8, 15 * 60 * 1000);
 
+export function lookupHit(req: Request) {
+  return lookupLimiter(`lookup::${clientIp(req)}`);
+}
+
 export function phoneLookupLimit(req: Request, res: Response, next: NextFunction): void {
-  const r = lookupLimiter(`lookup::${clientIp(req)}`);
+  const r = lookupHit(req);
   if (!r.allowed) {
     const minutes = Math.ceil(r.resetInMs / 60000);
     res.status(429).json({
