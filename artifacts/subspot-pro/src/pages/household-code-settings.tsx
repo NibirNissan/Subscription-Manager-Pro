@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { format } from "date-fns";
-import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle } from "lucide-react";
+import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle, Search, Copy, Check, ExternalLink } from "lucide-react";
+import { formatDistanceToNow } from "date-fns";
 import { Layout } from "@/components/layout";
 import { useAuth, getAuthToken } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -148,9 +149,11 @@ export default function HouseholdCodeSettings() {
             <KeyRound className="text-indigo-400" /> Netflix Code
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
-            Customers get their Netflix sign-in / household code from the portal. Runs on your server, no AI, no extra cost.
+            Find Netflix codes and household links for any account yourself, and later let customers get them from the portal. Runs on your server, no AI, no extra cost.
           </p>
         </div>
+
+        <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />
 
         {!s ? (
           <Loader2 className="animate-spin text-indigo-400" />
@@ -162,7 +165,7 @@ export default function HouseholdCodeSettings() {
               <CardContent className="space-y-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <p className="font-medium">Code button for customers</p>
+                    <p className="font-medium">Code button for customers (portal)</p>
                     <p className="text-sm text-muted-foreground">
                       {s.enabled && s.mailboxConfigured
                         ? "ON. Customers can get codes from the portal."
@@ -289,5 +292,152 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
       <span className="text-sm text-muted-foreground">{label}</span>
       <Input type="number" min={1} value={value} onChange={e => onChange(Number(e.target.value))} className="mt-1" />
     </label>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Admin code finder: search by Netflix Gmail, phone or name, then fetch the
+// latest Netflix mails for those accounts with code + original button links.
+// ---------------------------------------------------------------------------
+
+interface Match { customerName: string; phone: string; product: string; profileName: string; gmail: string; expiryDate: string; isCancelled: boolean }
+interface Mail { uid: number; receivedAt: string; account: string; subject: string; kind: string; code: string | null; links: { label: string; url: string }[] }
+
+const KIND_LABEL: Record<string, string> = {
+  sign_in_code: "Sign-in code",
+  temporary_access: "Temporary access / travel",
+  household: "Household",
+  password_reset: "Password reset",
+  other: "Other",
+};
+
+function CopyBtn({ value, label }: { value: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <Button
+      size="sm"
+      variant="outline"
+      className="gap-1.5"
+      onClick={() => { navigator.clipboard?.writeText(value).catch(() => {}); setDone(true); setTimeout(() => setDone(false), 1500); }}
+    >
+      {done ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />} {label}
+    </Button>
+  );
+}
+
+function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
+  const [q, setQ] = useState("");
+  const [hours, setHours] = useState(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [matches, setMatches] = useState<Match[]>([]);
+  const [mails, setMails] = useState<Mail[] | null>(null);
+
+  async function run() {
+    setLoading(true);
+    setError("");
+    setNote("");
+    try {
+      const r = await api(`/admin/household-code/mails?q=${encodeURIComponent(q.trim())}&hours=${hours}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Search failed");
+      setMatches(d.matches || []);
+      setMails(d.mails || []);
+      if (d.note) setNote(d.note);
+    } catch (e: any) {
+      setError(e.message);
+      setMails(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card className="border-indigo-500/30">
+      <CardHeader><CardTitle className="text-base flex items-center gap-2"><Search size={16} /> Find code / household link</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        <form className="flex flex-col sm:flex-row gap-2" onSubmit={e => { e.preventDefault(); run(); }}>
+          <Input
+            value={q}
+            onChange={e => setQ(e.target.value)}
+            placeholder="Netflix Gmail, customer phone or name (empty = all accounts)"
+            className="flex-1"
+          />
+          <select
+            value={hours}
+            onChange={e => setHours(Number(e.target.value))}
+            className="h-10 rounded-md border border-input bg-background px-3 text-sm"
+          >
+            <option value={1}>Last 1 hour</option>
+            <option value={6}>Last 6 hours</option>
+            <option value={24}>Last 24 hours</option>
+            <option value={72}>Last 3 days</option>
+          </select>
+          <Button type="submit" disabled={loading || !mailboxReady} className="gap-1.5">
+            {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Fetch
+          </Button>
+        </form>
+        {!mailboxReady && <p className="text-sm text-amber-400">Set up the mailbox first (see Status below).</p>}
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
+
+        {matches.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {matches.map((m, i) => (
+              <div key={i} className="rounded-lg border border-slate-800 px-3 py-2 text-xs">
+                <span className="font-medium text-sm">{m.customerName}</span>
+                <span className="text-muted-foreground"> · {m.product}{m.profileName ? ` · ${m.profileName}` : ""}</span>
+                <div className="font-mono text-muted-foreground">{m.gmail || "no account"} · {m.phone}</div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {mails && mails.length === 0 && !note && (
+          <p className="text-sm text-muted-foreground">No Netflix mail in this time range. Ask the customer to press "Send Email" on Netflix, wait 30 seconds, then Fetch again.</p>
+        )}
+
+        {mails && mails.length > 0 && (
+          <div className="space-y-3">
+            {mails.map(m => (
+              <div key={m.uid} className="rounded-xl border border-slate-800 p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-sm truncate">{m.account || "unknown account"}</p>
+                    <p className="text-xs text-muted-foreground truncate">{m.subject}</p>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <Badge variant="outline">{KIND_LABEL[m.kind] || m.kind}</Badge>
+                    {formatDistanceToNow(new Date(m.receivedAt), { addSuffix: true })}
+                  </div>
+                </div>
+                {m.code && (
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl font-black font-mono tracking-[0.2em] text-emerald-400">{m.code}</span>
+                    <CopyBtn value={m.code} label="Copy code" />
+                  </div>
+                )}
+                {m.links.length > 0 && (
+                  <div className="flex flex-wrap gap-2">
+                    {m.links.map((l, i) => (
+                      <div key={i} className="flex items-center gap-1">
+                        <Button size="sm" className="gap-1.5" onClick={() => window.open(l.url, "_blank", "noopener,noreferrer")}>
+                          <ExternalLink size={14} /> {l.label}
+                        </Button>
+                        <CopyBtn value={l.url} />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {!m.code && m.links.length === 0 && (
+                  <p className="text-xs text-muted-foreground">No code or button found in this mail.</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

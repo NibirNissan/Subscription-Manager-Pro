@@ -139,3 +139,106 @@ export async function mailboxHealth(): Promise<{ ok: boolean; netflixMailsLast24
     await imap.logout().catch(() => {});
   }
 }
+
+// ---------------------------------------------------------------------------
+// Admin search: list recent Netflix mails (optionally only for some accounts)
+// with the code (if any) and the action buttons' links from the original mail.
+// ---------------------------------------------------------------------------
+
+export interface MailLink { label: string; url: string }
+export interface NetflixMail {
+  uid: number;
+  receivedAt: string;
+  account: string;
+  subject: string;
+  kind: "sign_in_code" | "temporary_access" | "household" | "password_reset" | "other";
+  code: string | null;
+  links: MailLink[];
+}
+
+const BUTTON_LABEL = /get\s*code|yes,?\s*this\s*was\s*me|update\s*(netflix\s*)?household|confirm|verify|send\s*code|watch\s*temporarily|i'?m\s*traveling|it\s*was\s*me|approve/i;
+
+function decodeEntities(s: string) {
+  return s.replace(/&amp;/g, "&").replace(/&#x2F;/gi, "/").replace(/&#47;/g, "/").replace(/&quot;/g, '"');
+}
+
+export function extractActionLinks(html: string): MailLink[] {
+  const out: MailLink[] = [];
+  const seen = new Set<string>();
+  const re = /<a\b[^>]*?href\s*=\s*["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html)) !== null) {
+    const url = decodeEntities(m[1].trim());
+    const label = m[2].replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+    if (!label || !BUTTON_LABEL.test(label)) continue;
+    let host = "";
+    try { host = new URL(url).hostname; } catch { continue; }
+    if (!/(^|\.)netflix\.com$/i.test(host)) continue; // only real Netflix links
+    if (seen.has(url)) continue;
+    seen.add(url);
+    out.push({ label, url });
+  }
+  return out;
+}
+
+function classify(subject: string, text: string): NetflixMail["kind"] {
+  const s = `${subject} ${text}`.toLowerCase();
+  if (/household/.test(s)) return "household";
+  if (/temporary access|travel/.test(s)) return "temporary_access";
+  if (/reset.*password|password.*reset/.test(s)) return "password_reset";
+  if (/sign[- ]?in code|code to sign in|enter this code/.test(s)) return "sign_in_code";
+  return "other";
+}
+
+function accountFromHeaders(headers: Array<{ key: string; value: string }>, wanted: string[]): string {
+  const vals = headers
+    .filter(h => ["to", "x-forwarded-to", "x-original-to", "delivered-to"].includes(h.key.toLowerCase()))
+    .map(h => h.value.toLowerCase());
+  for (const w of wanted) if (vals.some(v => v.includes(w))) return w;
+  const to = headers.find(h => h.key.toLowerCase() === "to")?.value || "";
+  const em = to.match(/[a-z0-9._%+-]+@[a-z0-9.-]+/i);
+  return em ? em[0].toLowerCase() : "";
+}
+
+export async function searchNetflixMails(opts: { accounts?: string[]; hours: number; limit?: number }): Promise<NetflixMail[]> {
+  const accounts = (opts.accounts || []).map(a => a.trim().toLowerCase()).filter(Boolean);
+  const hours = Math.max(1, Math.min(72, Math.round(opts.hours)));
+  const limit = Math.max(1, Math.min(60, opts.limit ?? 30));
+  const imap = client();
+  await imap.connect();
+  try {
+    const lock = await imap.getMailboxLock("INBOX");
+    try {
+      const toPart = accounts.length ? ` {${accounts.map(a => `to:${a}`).join(" ")}}` : "";
+      const uids = await imap.search({ gmraw: `from:netflix.com newer_than:${Math.ceil(hours / 24)}d${toPart}` }, { uid: true });
+      if (!uids || uids.length === 0) return [];
+      const sinceMs = Date.now() - hours * 3600_000;
+      const pick = [...uids].sort((a, b) => b - a).slice(0, limit * 2);
+      const out: NetflixMail[] = [];
+      for await (const msg of imap.fetch(pick, { source: true, internalDate: true }, { uid: true })) {
+        const when = msg.internalDate ? new Date(msg.internalDate) : new Date(0);
+        if (when.getTime() < sinceMs || !msg.source) continue;
+        const parsed = await PostalMime.parse(msg.source);
+        const headers = parsed.headers as any as Array<{ key: string; value: string }>;
+        if (accounts.length && !accounts.some(a => recipientMatches(headers, a))) continue;
+        const html = parsed.html || "";
+        const text = [parsed.text || "", html ? htmlToText(html) : ""].join("\n");
+        const subject = parsed.subject || "";
+        out.push({
+          uid: msg.uid,
+          receivedAt: when.toISOString(),
+          account: accountFromHeaders(headers, accounts),
+          subject,
+          kind: classify(subject, text),
+          code: extractNetflixCode(text),
+          links: extractActionLinks(html),
+        });
+      }
+      return out.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt)).slice(0, limit);
+    } finally {
+      lock.release();
+    }
+  } finally {
+    await imap.logout().catch(() => {});
+  }
+}

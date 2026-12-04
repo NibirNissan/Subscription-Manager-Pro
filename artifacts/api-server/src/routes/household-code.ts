@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
-import { mailboxConfigured, mailboxUser, mailboxHealth } from "../lib/codeMailbox";
-import { corePhoneDigits } from "../lib/rateLimit";
+import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails } from "../lib/codeMailbox";
+import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
+import { getSubscriptionModel } from "../lib/tenantDb";
 
 // Admin controls for the customer-portal Netflix code feature (super admin only).
 const router: IRouter = Router();
@@ -66,6 +67,57 @@ router.get("/admin/household-code/logs", async (req, res): Promise<void> => {
       ip: r.ip,
     })),
   });
+});
+
+// Admin code finder. q = Netflix Gmail, customer phone, customer name or
+// empty (all recent mails). Returns matching subscriptions and the mails with
+// code and the original button links (Get code / Yes this was me / ...).
+router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
+  if (!mailboxConfigured()) {
+    res.status(503).json({ error: "Mailbox not set. Add CODE_MAILBOX_USER and CODE_MAILBOX_APP_PASSWORD in Render." });
+    return;
+  }
+  const q = String(req.query.q || "").trim();
+  const hours = clampInt(req.query.hours, 1, 72, 24);
+
+  let accounts: string[] = [];
+  let matches: any[] = [];
+  if (q) {
+    const Sub = getSubscriptionModel((req as any).tenantDb);
+    const digits = corePhoneDigits(q);
+    let filter: Record<string, unknown>;
+    if (q.includes("@")) {
+      filter = { gmail: { $regex: new RegExp(`^${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") } };
+    } else if (/^[+\d\s-]+$/.test(q) && digits.length >= 6) {
+      filter = { whatsappNumber: { $regex: phoneEndRegex(digits) } };
+    } else {
+      filter = { customerName: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } };
+    }
+    const subs = await Sub.find({ ...filter, isDeleted: { $ne: true } }).limit(30).lean() as any[];
+    matches = subs.map(s => ({
+      customerName: s.customerName,
+      phone: s.whatsappNumber,
+      product: s.product,
+      profileName: s.profileName,
+      gmail: (s.gmail || "").toLowerCase(),
+      expiryDate: s.expiryDate,
+      isCancelled: Boolean(s.isCancelled),
+    }));
+    accounts = [...new Set(matches.map(m => m.gmail).filter(Boolean))];
+    if (q.includes("@") && !accounts.includes(q.toLowerCase())) accounts.push(q.toLowerCase());
+    if (accounts.length === 0) {
+      res.json({ matches, mails: [], note: "No Netflix account found for this search." });
+      return;
+    }
+  }
+
+  try {
+    const mails = await searchNetflixMails({ accounts, hours, limit: 30 });
+    res.json({ matches, accounts, mails });
+  } catch (err: any) {
+    console.error("[code] admin mail search failed:", err?.message || err);
+    res.status(502).json({ error: `Mailbox error: ${err?.message || "unknown"}` });
+  }
 });
 
 export default router;
