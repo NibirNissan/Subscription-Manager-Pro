@@ -884,23 +884,47 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
             {code.stage === "choose" && (
               <>
                 <p className="font-semibold text-sm">আপনার কোন সমস্যা?</p>
-                <div className="mt-3 grid gap-2">
-                  <button onClick={() => { setKind("sign_in"); setChoice("sign_in"); setCode({ stage: "steps" }); }}
-                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
-                    <p className="font-semibold text-sm">🔑 সাইন ইন কোড</p>
-                    <p className="text-xs text-slate-500 mt-0.5">লগইন করতে Netflix ৪ সংখ্যার কোড চাইছে</p>
-                  </button>
-                  <button onClick={() => { setKind("household"); setChoice("temporary"); setCode({ stage: "steps" }); }}
-                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
-                    <p className="font-semibold text-sm">⏳ টেম্পোরারি কোড</p>
-                    <p className="text-xs text-slate-500 mt-0.5">"Watch temporarily" বা TV তে "I'm travelling" চেপে কোড চাইছে</p>
-                  </button>
-                  <button onClick={() => { setKind("household"); setChoice("update"); setCode({ stage: "steps" }); }}
-                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
-                    <p className="font-semibold text-sm">🏠 Update Household</p>
-                    <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" দেখাচ্ছে, কোড চাইছে না</p>
-                  </button>
-                </div>
+                {(() => {
+                  const signIn = (
+                    <button key="sign_in" onClick={() => { setKind("sign_in"); setChoice("sign_in"); setCode({ stage: "steps" }); }}
+                            className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                      <p className="font-semibold text-sm">🔑 সাইন ইন কোড</p>
+                      <p className="text-xs text-slate-500 mt-0.5">লগইন করতে Netflix ৪ সংখ্যার কোড চাইছে</p>
+                    </button>
+                  );
+                  const temporary = sub.isTvDevice ? (
+                    <button key="temporary" onClick={() => { setKind("household"); setChoice("temporary"); setCode({ stage: "steps" }); }}
+                            className="relative text-left rounded-xl border-2 border-emerald-500/70 bg-emerald-50 hover:bg-emerald-100 p-3 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]">
+                      <span className="absolute -top-2.5 right-3 text-[10px] font-bold uppercase tracking-wide bg-emerald-500 text-white rounded-full px-2 py-0.5">⭐ সেরা অপশন</span>
+                      <p className="font-semibold text-sm">✈️ I'm travelling কোড (TV এর জন্য সবচেয়ে ভালো)</p>
+                      <p className="text-xs text-slate-600 mt-1">TV তে <b>"I'm travelling"</b> চেপে কোড নিন। এভাবে নিলে <b>১৪ দিন</b> আর হাউসহোল্ড সমস্যা আসবে না, আর একই একাউন্টের অন্য কারো TV বন্ধ হবে না।</p>
+                    </button>
+                  ) : (
+                    <button key="temporary" onClick={() => { setKind("household"); setChoice("temporary"); setCode({ stage: "steps" }); }}
+                            className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                      <p className="font-semibold text-sm">⏳ টেম্পোরারি কোড</p>
+                      <p className="text-xs text-slate-500 mt-0.5">"Watch temporarily" বা TV তে "I'm travelling" চেপে কোড চাইছে</p>
+                    </button>
+                  );
+                  const update = sub.isTvDevice ? (
+                    <button key="update" onClick={() => { setKind("household"); setChoice("update"); setCode({ stage: "steps" }); }}
+                            className="text-left rounded-xl border border-dashed border-slate-200 hover:bg-slate-50 px-3 py-2 opacity-80">
+                      <p className="text-sm text-slate-600">🏠 Update Household</p>
+                      <p className="text-xs text-slate-500 mt-0.5">শুধু "I'm travelling" কাজ না করলে এটা বেছে নিন।</p>
+                    </button>
+                  ) : (
+                    <button key="update" onClick={() => { setKind("household"); setChoice("update"); setCode({ stage: "steps" }); }}
+                            className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                      <p className="font-semibold text-sm">🏠 Update Household</p>
+                      <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" দেখাচ্ছে, কোড চাইছে না</p>
+                    </button>
+                  );
+                  return (
+                    <div className="mt-3 grid gap-2.5">
+                      {sub.isTvDevice ? [temporary, signIn, update] : [signIn, temporary, update]}
+                    </div>
+                  );
+                })()}
               </>
             )}
             {code.stage === "steps" && (
@@ -910,11 +934,23 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
                   {choice === "sign_in"
                     ? <li>Netflix লগইন স্ক্রিনে <b>"Use a sign-in code"</b> / <b>"Send code"</b> চাপুন (ইমেইলে পাঠাতে বলুন)।</li>
                     : choice === "temporary"
-                      ? <li>Netflix এর স্ক্রিনে <b>"Watch temporarily"</b> (মোবাইল) বা <b>"I'm travelling"</b> (TV) চাপুন, তারপর <b>"Send Email"</b> চাপুন।</li>
+                      ? (sub.isTvDevice
+                        ? <li>TV তে হাউসহোল্ডের স্ক্রিনে <b>"I'm travelling"</b> চাপুন (Update Household নয়), তারপর <b>"Send Email"</b> চাপুন।</li>
+                        : <li>Netflix এর স্ক্রিনে <b>"Watch temporarily"</b> (মোবাইল) বা <b>"I'm travelling"</b> (TV) চাপুন, তারপর <b>"Send Email"</b> চাপুন।</li>)
                       : <li>Netflix এর হাউসহোল্ড স্ক্রিনে <b>"Send Email"</b> চাপুন।</li>}
                   <li>৩০ সেকেন্ড অপেক্ষা করুন।</li>
                   <li>নিচের বাটনে চাপুন।</li>
                 </ol>
+                {sub.isTvDevice && choice === "update" && (
+                  <p className="mt-3 text-xs rounded-xl bg-amber-50 text-amber-800 px-3 py-2">
+                    💡 আগে "I'm travelling" চেষ্টা করেছেন? ওভাবে কোড নিলে ১৪ দিন সমস্যা আসে না, আর একাউন্টের অন্য TV বন্ধ হয় না। Update Household শেষ উপায়।
+                  </p>
+                )}
+                {sub.isTvDevice && choice === "temporary" && (
+                  <p className="mt-3 text-xs rounded-xl bg-emerald-50 text-emerald-700 px-3 py-2">
+                    ✅ "I'm travelling" দিয়ে কোড নিলে ১৪ দিন আর হাউসহোল্ড সমস্যা আসবে না।
+                  </p>
+                )}
                 <button onClick={fetchCode} className="mt-4 w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
                   {choice === "update" ? "চেক করুন" : "কোড দেখান"}
                 </button>
