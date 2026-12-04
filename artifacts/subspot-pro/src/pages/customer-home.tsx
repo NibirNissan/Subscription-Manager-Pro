@@ -109,11 +109,11 @@ type Theme = (typeof THEMES)[keyof typeof THEMES];
 const ThemeCtx = createContext<Theme>(THEMES.indigo);
 const useTheme = () => useContext(ThemeCtx);
 
-function pickTheme(saved?: string): Theme {
+function themeKey(saved?: string): keyof typeof THEMES {
   let preview = "";
   try { preview = new URLSearchParams(window.location.search).get("theme") || ""; } catch { /* ignore */ }
   const key = (preview || saved || "indigo") as keyof typeof THEMES;
-  return THEMES[key] || THEMES.indigo;
+  return key in THEMES ? key : "indigo";
 }
 
 function waLink(number: string, text: string) {
@@ -243,13 +243,14 @@ export default function CustomerHome() {
     );
   }
 
-  const t = pickTheme(seller.portalTheme);
+  const tk = themeKey(seller.portalTheme);
+  const t = THEMES[tk];
   const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
   const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
 
   return (
     <ThemeCtx.Provider value={t}>
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
+    <div data-theme={tk} className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
       {/* Hero */}
       <div className="relative overflow-hidden text-white" style={{ background: t.heroBg }}>
         <div aria-hidden className="absolute inset-0 opacity-90"
