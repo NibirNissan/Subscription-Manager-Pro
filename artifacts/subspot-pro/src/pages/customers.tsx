@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/load-error";
 import { recordMatches } from "@/lib/search";
 import { useGetCustomers, getGetCustomersQueryKey, useDeleteCustomer } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
@@ -72,7 +73,7 @@ export default function Customers() {
     if (!isAuthLoading && user && !hasCustomersAccess) setLocation("/");
   }, [user, isAuthLoading, setLocation, hasCustomersAccess]);
 
-  const { data: customers, isLoading } = useGetCustomers({
+  const { data: customers, isLoading, error: customersError, refetch: refetchCustomers } = useGetCustomers({
     query: { enabled: !!user && hasCustomersAccess, queryKey: getGetCustomersQueryKey() }
   });
 
@@ -218,6 +219,7 @@ export default function Customers() {
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-24">
+        <LoadError error={customersError} what="customers" onRetry={() => refetchCustomers()} />
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Master Customer List</h1>

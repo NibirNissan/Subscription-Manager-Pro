@@ -661,6 +661,9 @@ export default function SaasNetwork() {
                                 Suspended
                               </Badge>
                             )}
+                            {(seller as any).usesMainDb && (
+                              <Badge title="This seller uses your main database, so it can see your customers. Move it to its own database." className="bg-red-500/15 text-red-300 border-red-500/40 text-[10px] px-1.5 py-0 border">Uses your main database</Badge>
+                            )}
                             {(seller as any).approvalStatus === "pending" && (
                               <button type="button" onClick={() => setProfileId(seller.id)}>
                                 <Badge className="bg-amber-500/15 text-amber-300 border-amber-500/30 text-[10px] px-1.5 py-0 border">Needs approval</Badge>

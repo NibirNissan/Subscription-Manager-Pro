@@ -158,7 +158,7 @@ export default function HouseholdCodeSettings() {
       const d: Settings = await r.json();
       setS(d);
       if (!d.mailboxConfigured && !window.location.hash) setTabState("mailbox");
-      setBlockedText(d.blockedPhones.join("\n"));
+      setBlockedText((d.blockedPhones || []).join("\n"));
     });
     loadLogs();
   }, [loadLogs]);
@@ -176,7 +176,7 @@ export default function HouseholdCodeSettings() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Save failed");
       setS(d);
-      setBlockedText(d.blockedPhones.join("\n"));
+      setBlockedText((d.blockedPhones || []).join("\n"));
       toast({ title: "Saved" });
     } catch (e: any) {
       toast({ title: "Could not save", description: e.message, variant: "destructive" });
