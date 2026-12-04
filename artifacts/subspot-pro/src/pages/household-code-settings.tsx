@@ -157,6 +157,7 @@ export default function HouseholdCodeSettings() {
         </div>
 
         <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />
+        <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />
 
         {!s ? (
           <Loader2 className="animate-spin text-indigo-400" />
@@ -347,6 +348,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
   const [note, setNote] = useState("");
   const [matches, setMatches] = useState<Match[]>([]);
   const [mails, setMails] = useState<Mail[] | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
   async function run() {
     setLoading(true);
@@ -405,13 +407,18 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
 
         {matches.length > 0 && (
           <div className="flex flex-wrap gap-2">
-            {matches.map((m, i) => (
+            {(showAll ? matches : matches.slice(0, 3)).map((m, i) => (
               <div key={i} className="rounded-lg border border-slate-800 px-3 py-2 text-xs">
                 <span className="font-medium text-sm">{m.customerName}</span>
                 <span className="text-muted-foreground"> · {m.product}{m.profileName ? ` · ${m.profileName}` : ""}</span>
                 <div className="font-mono text-muted-foreground">{m.gmail || "no account"} · {m.phone}</div>
               </div>
             ))}
+            {matches.length > 3 && (
+              <Button type="button" size="sm" variant="ghost" onClick={() => setShowAll(v => !v)}>
+                {showAll ? "Show less" : `+${matches.length - 3} more customer(s)`}
+              </Button>
+            )}
           </div>
         )}
 
@@ -459,6 +466,115 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
               </div>
             ))}
           </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Which Netflix accounts forward into the mailbox, and which do not yet.
+// ---------------------------------------------------------------------------
+interface FwdRow { account: string; count: number; lastAt: string; inSubscriptions: boolean; customers: number }
+interface MissingRow { gmail: string; customers: number; active: number }
+
+function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
+  const [days, setDays] = useState(30);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [data, setData] = useState<{ totalMails: number; forwarding: FwdRow[]; missing: MissingRow[]; netflixAccountsTotal: number } | null>(null);
+  const [tab, setTab] = useState<"forwarding" | "missing">("forwarding");
+
+  async function load() {
+    setLoading(true);
+    setError("");
+    try {
+      const r = await api(`/admin/household-code/accounts?days=${days}`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      setData(d);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader className="flex flex-row items-center justify-between gap-3 flex-wrap">
+        <CardTitle className="text-base">Forwarding status</CardTitle>
+        <div className="flex items-center gap-2">
+          <select value={days} onChange={e => setDays(Number(e.target.value))}
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+            <option value={7}>Last 7 days</option>
+            <option value={30}>Last 30 days</option>
+            <option value={90}>Last 90 days</option>
+          </select>
+          <Button size="sm" onClick={load} disabled={loading || !mailboxReady} className="gap-1.5">
+            {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Check
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!data && !error && (
+          <p className="text-sm text-muted-foreground">
+            See which Netflix accounts send mail to the code mailbox, and which accounts from your subscriptions have not sent anything yet (forwarding probably not set up).
+          </p>
+        )}
+        {error && <p className="text-sm text-red-400">{error}</p>}
+        {data && (
+          <>
+            <div className="grid grid-cols-3 gap-3 text-center">
+              <div className="rounded-lg border border-slate-800 p-3">
+                <p className="text-2xl font-bold text-emerald-400">{data.forwarding.filter(f => f.inSubscriptions).length}</p>
+                <p className="text-xs text-muted-foreground">Accounts forwarding</p>
+              </div>
+              <div className="rounded-lg border border-slate-800 p-3">
+                <p className="text-2xl font-bold text-amber-400">{data.missing.length}</p>
+                <p className="text-xs text-muted-foreground">No mail yet</p>
+              </div>
+              <div className="rounded-lg border border-slate-800 p-3">
+                <p className="text-2xl font-bold">{data.totalMails}</p>
+                <p className="text-xs text-muted-foreground">Netflix mails</p>
+              </div>
+            </div>
+            <div className="flex gap-2">
+              <Button size="sm" variant={tab === "forwarding" ? "default" : "outline"} onClick={() => setTab("forwarding")}>
+                Forwarding ({data.forwarding.length})
+              </Button>
+              <Button size="sm" variant={tab === "missing" ? "default" : "outline"} onClick={() => setTab("missing")}>
+                No mail yet ({data.missing.length})
+              </Button>
+            </div>
+            <div className="max-h-96 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800">
+              {tab === "forwarding" && data.forwarding.map(f => (
+                <div key={f.account} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
+                  <div className="min-w-0">
+                    <p className="font-mono truncate">{f.account}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {f.inSubscriptions ? `${f.customers} customer(s)` : "Not in your subscriptions"}
+                    </p>
+                  </div>
+                  <div className="text-right text-xs text-muted-foreground whitespace-nowrap">
+                    <p>{f.count} mail(s)</p>
+                    {f.lastAt && <p>last {formatDistanceToNow(new Date(f.lastAt), { addSuffix: true })}</p>}
+                  </div>
+                </div>
+              ))}
+              {tab === "missing" && data.missing.map(m => (
+                <div key={m.gmail} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
+                  <p className="font-mono truncate">{m.gmail}</p>
+                  <p className="text-xs text-muted-foreground whitespace-nowrap">{m.active} active / {m.customers} customer(s)</p>
+                </div>
+              ))}
+              {tab === "missing" && data.missing.length === 0 && <p className="p-3 text-sm text-emerald-400">Every Netflix account has sent mail. 🎉</p>}
+              {tab === "forwarding" && data.forwarding.length === 0 && <p className="p-3 text-sm text-muted-foreground">No Netflix mail in this period.</p>}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              "No mail yet" means no Netflix mail arrived from that account in this period. Usually forwarding is not set up, or Netflix simply sent nothing.
+            </p>
+          </>
         )}
       </CardContent>
     </Card>
