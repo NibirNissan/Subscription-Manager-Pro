@@ -261,6 +261,13 @@ router.post("/bot/agent/jobs/:id", async (req, res): Promise<void> => {
 
 router.post("/bot/agent/events", async (req, res): Promise<void> => {
   const Event = getBotEventModel((req as any).tenantDb);
+  // The bot takes back its own earlier rows that turned out wrong (e.g. "Not on WhatsApp" for a number it later reached).
+  let retracted = 0;
+  if (Array.isArray(req.body?.retract) && req.body.retract.length) {
+    const uids = req.body.retract.filter((u: unknown) => typeof u === "string").slice(0, 200);
+    const r = await Event.deleteMany({ uid: { $in: uids }, type: { $in: ["no-chat", "failed"] } });
+    retracted = r.deletedCount ?? 0;
+  }
   const list = Array.isArray(req.body?.events) ? req.body.events.slice(0, 1000) : [];
   const docs = list
     .filter((e: any) => typeof e?.uid === "string" && e.uid && typeof e?.type === "string" && !isNaN(Date.parse(e.at)))
@@ -289,7 +296,7 @@ router.post("/bot/agent/events", async (req, res): Promise<void> => {
       inserted = err?.insertedDocs?.length ?? err?.result?.insertedCount ?? 0;
     }
   }
-  res.json({ received: docs.length, inserted });
+  res.json({ received: docs.length, inserted, retracted });
 });
 
 export default router;
