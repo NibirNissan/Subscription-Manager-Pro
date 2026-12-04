@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin, requireSuperPermission } from "../middlewares/requireAuth";
-import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
+import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings, TvHouseholdUpdate } from "../models/HouseholdCode";
+import { tvUpdateWarnings, expireOldPending, loopAccounts } from "../lib/tvHousehold";
 import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations, readGetCodePage } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
 import { corePhoneDigits, phoneEndRegex, looseNameRegex } from "../lib/rateLimit";
@@ -38,6 +39,12 @@ router.put("/admin/household-code/settings", async (req, res): Promise<void> => 
     blockedPhones: Array.isArray(b.blockedPhones)
       ? [...new Set((b.blockedPhones as unknown[]).map(p => corePhoneDigits(String(p))).filter(p => p.length >= 10))]
       : cur.blockedPhones,
+    tvUpdateEnabled: typeof b.tvUpdateEnabled === "boolean" ? b.tvUpdateEnabled : cur.tvUpdateEnabled,
+    tvUpdateMode: b.tvUpdateMode === "direct" || b.tvUpdateMode === "approval" ? b.tvUpdateMode : cur.tvUpdateMode,
+    tvUpdateMaxPerAccountPerDay: clampInt(b.tvUpdateMaxPerAccountPerDay, 1, 10, cur.tvUpdateMaxPerAccountPerDay),
+    tvUpdateCooldownDays: clampInt(b.tvUpdateCooldownDays, 0, 60, cur.tvUpdateCooldownDays),
+    tvLoopDays: clampInt(b.tvLoopDays, 1, 120, cur.tvLoopDays),
+    tvLoopUsers: clampInt(b.tvLoopUsers, 2, 10, cur.tvLoopUsers),
     updatedAt: new Date(),
   };
   await HouseholdCodeSettings.updateOne({ key: "default" }, { $set: next }, { upsert: true });
@@ -89,6 +96,75 @@ router.post("/admin/household-code/read-get-code", async (req, res): Promise<voi
   const url = String(req.body?.url || "");
   const r = await readGetCodePage(url);
   res.json(r);
+});
+
+// TV Update Household: pending requests (with warnings), history, loops.
+function tvRow(r: any) {
+  return {
+    id: String(r._id), accountEmail: r.accountEmail, product: r.product, phone: r.phone,
+    customerName: r.customerName, profileName: r.profileName, status: r.status, reason: r.reason || "",
+    source: r.source || "portal", hasLink: Boolean(r.linkUrl), linkUrl: r.status === "pending" ? r.linkUrl || "" : "",
+    linkLabel: r.linkLabel || "", createdAt: new Date(r.createdAt).toISOString(),
+    decidedAt: r.decidedAt ? new Date(r.decidedAt).toISOString() : "", decidedBy: r.decidedBy || "",
+  };
+}
+
+router.get("/admin/household-code/tv-updates", async (req, res): Promise<void> => {
+  const s = await getCodeSettings();
+  await expireOldPending();
+  const days = clampInt(req.query.days, 1, 120, s.tvLoopDays);
+  const [pendingRaw, history] = await Promise.all([
+    TvHouseholdUpdate.find({ status: "pending" }).sort({ createdAt: -1 }).limit(50).lean(),
+    TvHouseholdUpdate.find({ createdAt: { $gte: new Date(Date.now() - days * 86_400_000) } }).sort({ createdAt: -1 }).limit(300).lean(),
+  ]);
+  const pending = await Promise.all((pendingRaw as any[]).map(async r => ({
+    ...tvRow(r),
+    warnings: await tvUpdateWarnings(s, r.accountEmail, r.phone),
+  })));
+  let loops: any[] = [];
+  try { loops = await loopAccounts((req as any).tenantDb, s); } catch (err: any) { console.error("[tv] loops failed:", err?.message || err); }
+  res.json({ pending, history: (history as any[]).map(tvRow), loops, days });
+});
+
+// Admin updated a TV household by hand (e.g. from WhatsApp): record it so
+// the limits and loop warnings know about it.
+router.post("/admin/household-code/tv-updates/log", async (req, res): Promise<void> => {
+  const phone = corePhoneDigits(String(req.body?.phone || ""));
+  if (phone.length < 10) { res.status(400).json({ error: "Enter the customer's phone number" }); return; }
+  const Sub = getSubscriptionModel((req as any).tenantDb);
+  const subs = (await Sub.find({ whatsappNumber: { $regex: phoneEndRegex(phone) }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, product: /netflix/i }).lean()) as any[];
+  const sub = subs.find(x => /tv/i.test(x.deviceName || "") || x.deviceType === "TV" || x.deviceType === "TV+All") || subs[0];
+  if (!sub) { res.status(404).json({ error: "No Netflix subscription for this number" }); return; }
+  if (!sub.gmail) { res.status(400).json({ error: "This subscription has no Netflix account" }); return; }
+  const s = await getCodeSettings();
+  const accountEmail = String(sub.gmail).trim().toLowerCase();
+  const warnings = await tvUpdateWarnings(s, accountEmail, phone);
+  const who = (req as any).currentUser?.username || "admin";
+  const row = await TvHouseholdUpdate.create({
+    accountEmail, product: sub.product || "", phone, customerName: sub.customerName || "", profileName: sub.profileName || "",
+    status: "done", source: "admin", reason: warnings.map(w => `${w.kind}: ${w.text}`).join(" | "), decidedAt: new Date(), decidedBy: who,
+  });
+  res.json({ ok: true, row: tvRow(row), warnings });
+});
+
+router.post("/admin/household-code/tv-updates/:id/:action", async (req, res): Promise<void> => {
+  const action = String(req.params.action);
+  if (!["approve", "done", "reject"].includes(action)) { res.status(400).json({ error: "Unknown action" }); return; }
+  const r = (await TvHouseholdUpdate.findById(String(req.params.id))) as any;
+  if (!r) { res.status(404).json({ error: "Request not found" }); return; }
+  if (r.status !== "pending") { res.status(409).json({ error: `Request is already ${r.status}` }); return; }
+  const who = (req as any).currentUser?.username || (req as any).currentUser?.email || "admin";
+  r.decidedAt = new Date();
+  r.decidedBy = who;
+  if (action === "reject") {
+    r.status = "rejected";
+  } else {
+    r.status = "done";
+    // "done" = the admin opened the link themselves; the customer just sees "updated".
+    if (action === "done") r.linkUrl = "";
+  }
+  await r.save();
+  res.json({ ok: true, row: tvRow(r) });
 });
 
 router.get("/admin/household-code/forward-confirmations", async (req, res): Promise<void> => {

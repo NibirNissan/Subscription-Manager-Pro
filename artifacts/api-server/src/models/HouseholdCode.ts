@@ -11,6 +11,13 @@ const settingsSchema = new mongoose.Schema({
   allowTv: { type: Boolean, default: false },
   // Give customers the household mail button link in the portal (off until tested).
   shareHouseholdLinks: { type: Boolean, default: false },
+  // TV "Update Household" from the portal (TV customers only).
+  tvUpdateEnabled: { type: Boolean, default: false },
+  tvUpdateMode: { type: String, default: "approval" }, // approval | direct
+  tvUpdateMaxPerAccountPerDay: { type: Number, default: 1 },
+  tvUpdateCooldownDays: { type: Number, default: 7 },
+  tvLoopDays: { type: Number, default: 30 },
+  tvLoopUsers: { type: Number, default: 2 },
   // Core phone digits (no 880 / leading 0) that may not request codes.
   blockedPhones: { type: [String], default: [] },
   // Master mailbox set from the admin page (overrides Render env).
@@ -31,6 +38,12 @@ export interface CodeSettingsValue {
   allowTv: boolean;
   shareHouseholdLinks: boolean;
   blockedPhones: string[];
+  tvUpdateEnabled: boolean;
+  tvUpdateMode: "approval" | "direct";
+  tvUpdateMaxPerAccountPerDay: number;
+  tvUpdateCooldownDays: number;
+  tvLoopDays: number;
+  tvLoopUsers: number;
 }
 
 export async function getCodeSettings(): Promise<CodeSettingsValue> {
@@ -43,6 +56,12 @@ export async function getCodeSettings(): Promise<CodeSettingsValue> {
     allowTv: Boolean(doc?.allowTv),
     shareHouseholdLinks: Boolean(doc?.shareHouseholdLinks),
     blockedPhones: Array.isArray(doc?.blockedPhones) ? doc.blockedPhones : [],
+    tvUpdateEnabled: Boolean(doc?.tvUpdateEnabled),
+    tvUpdateMode: doc?.tvUpdateMode === "direct" ? "direct" : "approval",
+    tvUpdateMaxPerAccountPerDay: doc?.tvUpdateMaxPerAccountPerDay ?? 1,
+    tvUpdateCooldownDays: doc?.tvUpdateCooldownDays ?? 7,
+    tvLoopDays: doc?.tvLoopDays ?? 30,
+    tvLoopUsers: doc?.tvLoopUsers ?? 2,
   };
 }
 
@@ -67,3 +86,28 @@ logSchema.index({ createdAt: 1 }, { expireAfterSeconds: 90 * 24 * 3600, name: "t
 export const HouseholdCodeLog =
   mongoose.models.HouseholdCodeLog ||
   mongoose.model("HouseholdCodeLog", logSchema);
+
+// TV "Update Household" requests and updates, one row each.
+// status: pending (waiting for admin) | done (link given / admin confirmed)
+//         | rejected | blocked (stopped by a rule) | expired
+const tvUpdateSchema = new mongoose.Schema({
+  accountEmail: { type: String, index: true },
+  product: { type: String, default: "" },
+  phone: { type: String, index: true },
+  customerName: { type: String, default: "" },
+  profileName: { type: String, default: "" },
+  status: { type: String, index: true },
+  reason: { type: String, default: "" },
+  source: { type: String, default: "portal" }, // portal | admin
+  linkUrl: { type: String, default: "" }, // Netflix "Update household" button (short-lived)
+  linkLabel: { type: String, default: "" },
+  mailAt: { type: Date },
+  decidedAt: { type: Date },
+  decidedBy: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now, index: true },
+});
+tvUpdateSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 3600, name: "ttl_180d" });
+
+export const TvHouseholdUpdate =
+  mongoose.models.TvHouseholdUpdate ||
+  mongoose.model("TvHouseholdUpdate", tvUpdateSchema);

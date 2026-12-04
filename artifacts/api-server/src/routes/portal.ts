@@ -2,7 +2,8 @@ import { Router, type IRouter } from "express";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
 import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
-import { getCodeSettings, HouseholdCodeLog } from "../models/HouseholdCode";
+import { getCodeSettings, HouseholdCodeLog, TvHouseholdUpdate } from "../models/HouseholdCode";
+import { tvUpdateWarnings, updateLink, expireOldPending, PENDING_MINUTES } from "../lib/tvHousehold";
 import { findLatest, mailboxConfigured, type CodeKind } from "../lib/codeMailbox";
 import { paymentHistory } from "../lib/customerPayments";
 import { checkPortalPin, readPin, pinRequired } from "../lib/portalPin";
@@ -302,10 +303,47 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     }
     if (r.kind === "links") {
       if (r.mailKind === "household" && isTv) {
-        // Update Household on a TV: not automatic (one TV per account),
-        // the admin decides. See the Update Household plan.
-        await log("link_only", { ...base, detail: `${r.subject} (TV update household)` });
-        res.status(404).json({ error: "TV_UPDATE_HOUSEHOLD" });
+        // Update Household on a TV. One account can keep only one TV in its
+        // household, so this is switched on/off in settings and limited.
+        const link = updateLink(r.links);
+        if (!settings.tvUpdateEnabled || !link) {
+          await log("link_only", { ...base, detail: `${r.subject} (TV update household${link ? "" : ", no button"})` });
+          res.status(404).json({ error: "TV_UPDATE_HOUSEHOLD" });
+          return;
+        }
+        const row = {
+          accountEmail: base.accountEmail, product: sub.product || "", phone,
+          customerName: base.customerName, profileName: base.profileName,
+          linkUrl: link.url, linkLabel: link.label, mailAt: new Date(r.receivedAt),
+        };
+        const warnings = await tvUpdateWarnings(settings, base.accountEmail, phone);
+        if (settings.tvUpdateMode === "direct") {
+          if (warnings.length) {
+            await TvHouseholdUpdate.create({ ...row, linkUrl: "", status: "blocked", reason: warnings.map(w => `${w.kind}: ${w.text}`).join(" | ") });
+            await log("tv_blocked", { ...base, detail: warnings.map(w => w.text).join(" | ").slice(0, 300) });
+            res.status(409).json({ error: warnings.some(w => w.kind === "other_user") ? "TV_UPDATE_CONFLICT" : "TV_UPDATE_LIMIT" });
+            return;
+          }
+          await TvHouseholdUpdate.create({ ...row, status: "done", reason: "direct", decidedAt: new Date(), decidedBy: "auto" });
+          await log("link_shared", { ...base, detail: `${r.subject} (TV update household, direct)` });
+          res.json({ type: "tv_update_link", links: [link], receivedAt: r.receivedAt });
+          return;
+        }
+        // Approval mode: the admin sees the request (with warnings) and decides.
+        await expireOldPending();
+        const existing = (await TvHouseholdUpdate.findOne({ phone, accountEmail: base.accountEmail, status: "pending" }).sort({ createdAt: -1 })) as any;
+        let id: string;
+        if (existing) {
+          existing.linkUrl = link.url; existing.linkLabel = link.label; existing.mailAt = row.mailAt;
+          existing.reason = warnings.map(w => `${w.kind}: ${w.text}`).join(" | ");
+          await existing.save();
+          id = String(existing._id);
+        } else {
+          const created = await TvHouseholdUpdate.create({ ...row, status: "pending", reason: warnings.map(w => `${w.kind}: ${w.text}`).join(" | ") });
+          id = String(created._id);
+        }
+        await log("tv_pending", { ...base, detail: `${r.subject} (TV update household, waiting for admin)` });
+        res.json({ type: "tv_update_pending", requestId: id, minutes: PENDING_MINUTES });
         return;
       }
       if (settings.shareHouseholdLinks && r.links.length > 0) {
@@ -328,6 +366,26 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     await log("error", { ...base, detail: String(err?.message || err).slice(0, 300) });
     res.status(502).json({ error: "এই মুহূর্তে কোড আনা যাচ্ছে না। একটু পর চেষ্টা করুন বা WhatsApp এ যোগাযোগ করুন।" });
   }
+});
+
+// Customer checks their TV Update Household request (approval mode).
+router.post("/portal/:sellerUsername/tv-update-status", async (req, res): Promise<void> => {
+  const seller = await getSellerBySlug(String(req.params.sellerUsername));
+  if (!seller || !(seller as any).isSuperAdmin) { res.status(404).json({ error: "NOT_FOUND" }); return; }
+  const phone = corePhoneDigits(String(req.body?.phone || ""));
+  const id = String(req.body?.id || "");
+  if (phone.length < 10 || !/^[a-f0-9]{24}$/i.test(id)) { res.status(400).json({ error: "BAD_REQUEST" }); return; }
+  const db = await getTenantConnection((seller as any).tenantMongoUri);
+  const pinCheck = await checkPortalPin(db, phone, readPin(req));
+  if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
+  await expireOldPending();
+  const r = (await TvHouseholdUpdate.findById(id).lean()) as any;
+  if (!r || r.phone !== phone) { res.status(404).json({ error: "NOT_FOUND" }); return; }
+  res.json({
+    status: r.status,
+    links: r.status === "done" && r.linkUrl ? [{ label: r.linkLabel || "Update Household", url: r.linkUrl }] : [],
+    adminDone: r.status === "done" && r.decidedBy !== "auto" && !r.linkUrl,
+  });
 });
 
 export default router;
