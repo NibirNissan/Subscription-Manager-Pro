@@ -2,9 +2,10 @@ import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { phoneLookupLimit } from "../lib/rateLimit";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel, getAccountInventoryModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
-import { sendInvoiceEmail } from "../lib/mailer";
+import { sendInvoiceEmail, portalUrlForSeller } from "../lib/mailer";
 
 const router: IRouter = Router();
 
@@ -153,7 +154,7 @@ async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerNam
   }
 }
 
-router.get("/subscriptions/check-status", async (req, res): Promise<void> => {
+router.get("/subscriptions/check-status", phoneLookupLimit, async (req, res): Promise<void> => {
   const phone = (req.query.phone as string || "").replace(/\s+/g, "");
   if (!phone || phone.length < 6) {
     res.status(400).json({ error: "Please provide a valid WhatsApp number" });
@@ -355,6 +356,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
         accountEmail: gmail || "",
         accountPassword: accountPassword || "",
         isNewCustomer: true,
+        portalUrl: portalUrlForSeller(seller),
       });
       console.log(`[Invoice] ✅ Welcome invoice queued for ${cleanEmail}`);
     } catch (err) {
@@ -585,6 +587,7 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
         accountEmail: (existing as any).gmail || "",
         accountPassword: (existing as any).accountPassword || "",
         isNewCustomer: false,
+        portalUrl: portalUrlForSeller(seller),
       });
       console.log(`[Invoice] ✅ Renewal invoice queued for ${renewEmail}`);
     } catch (err) {

@@ -2,6 +2,18 @@ import { Resend } from "resend";
 
 const FROM_ADDRESS = "The Subspot Pro <support@support.thesubspot.com>";
 
+// Public link to the customer portal. Set PUBLIC_APP_URL on Render if the
+// domain changes again; no code change needed.
+export const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || "https://subspotpro.nibirnissan.com").replace(/\/$/, "");
+const PORTAL_URL = `${PUBLIC_APP_URL}/customer`;
+
+// Each seller's own portal link (super admin keeps the short /customer link).
+export function portalUrlForSeller(seller: any): string {
+  if (!seller || seller.isSuperAdmin) return PORTAL_URL;
+  const slug = seller.brandSlug || seller.username;
+  return slug ? `${PUBLIC_APP_URL}/portal/${encodeURIComponent(slug)}` : PORTAL_URL;
+}
+
 function getResend(): Resend {
   const apiKey = process.env.RESEND_API_KEY;
   console.log("[Resend] API Key exists:", !!apiKey);
@@ -23,6 +35,7 @@ export interface InvoiceEmailData {
   accountEmail?: string;
   accountPassword?: string;
   isNewCustomer?: boolean;
+  portalUrl?: string;
 }
 
 export async function sendInvoiceEmail(to: string, data: InvoiceEmailData): Promise<void> {
@@ -236,7 +249,7 @@ export async function sendInvoiceEmail(to: string, data: InvoiceEmailData): Prom
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto;">
               <tr>
                 <td style="border-radius:14px;background:linear-gradient(135deg,#6366f1 0%,#8b5cf6 100%);">
-                  <a href="https://portal.thesubspot.com" target="_blank"
+                  <a href="${data.portalUrl || PORTAL_URL}" target="_blank"
                      style="display:inline-block;padding:14px 40px;font-size:15px;font-weight:700;color:#ffffff;text-decoration:none;letter-spacing:0.3px;">
                     &#9654;&nbsp; Access Your Portal
                   </a>
@@ -278,7 +291,7 @@ export async function sendInvoiceEmail(to: string, data: InvoiceEmailData): Prom
                      style="display:inline-block;width:34px;height:34px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.08);border-radius:50%;text-align:center;line-height:34px;text-decoration:none;font-size:16px;">💬</a>
                 </td>
                 <td style="padding:0 5px;">
-                  <a href="https://portal.thesubspot.com" title="Portal"
+                  <a href="${data.portalUrl || PORTAL_URL}" title="Portal"
                      style="display:inline-block;width:34px;height:34px;background:rgba(99,102,241,0.13);border:1px solid rgba(99,102,241,0.28);border-radius:50%;text-align:center;line-height:34px;text-decoration:none;font-size:15px;">🌐</a>
                 </td>
                 <td style="padding:0 5px;">

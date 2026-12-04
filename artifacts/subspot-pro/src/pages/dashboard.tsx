@@ -481,7 +481,7 @@ export default function Dashboard() {
         `Renewal Date ⚠️: ${renewalDate}`,
         ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
         `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
-        `Customer Portal: https://portal.thesubspot.com`,
+        `Customer Portal: ${window.location.origin}/customer`,
       ];
     } else if (productLower.includes("prime")) {
       lines = [
@@ -502,7 +502,7 @@ export default function Dashboard() {
         `Renewal Date ⚠️: ${renewalDate}`,
         ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
         `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
-        `Customer Portal: https://portal.thesubspot.com`,
+        `Customer Portal: ${window.location.origin}/customer`,
       ];
     }
 
