@@ -13,6 +13,9 @@ const settingsSchema = new mongoose.Schema({
   shareHouseholdLinks: { type: Boolean, default: false },
   // Core phone digits (no 880 / leading 0) that may not request codes.
   blockedPhones: { type: [String], default: [] },
+  // Master mailbox set from the admin page (overrides Render env).
+  mailboxUser: { type: String, default: "" },
+  mailboxPassEnc: { type: String, default: "" }, // encrypted app password
   updatedAt: { type: Date, default: Date.now },
 });
 

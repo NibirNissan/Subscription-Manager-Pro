@@ -26,6 +26,8 @@ interface Settings {
   blockedPhones: string[];
   mailboxConfigured: boolean;
   mailboxUser: string;
+  mailboxSource?: "portal" | "render" | "";
+  renderMailboxSet?: boolean;
 }
 
 interface LogRow {
@@ -158,6 +160,7 @@ export default function HouseholdCodeSettings() {
 
         <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />
         <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />
+        <AddAccount master={s?.mailboxUser || ""} />
 
         {!s ? (
           <Loader2 className="animate-spin text-indigo-400" />
@@ -187,7 +190,7 @@ export default function HouseholdCodeSettings() {
                   <div className="flex items-center gap-2">
                     {s.mailboxConfigured
                       ? <><CheckCircle2 size={16} className="text-emerald-400" /> Mailbox: <span className="font-mono">{s.mailboxUser}</span></>
-                      : <><AlertTriangle size={16} className="text-amber-400" /> Mailbox not set. Add CODE_MAILBOX_USER and CODE_MAILBOX_APP_PASSWORD in Render → Environment.</>}
+                      : <><AlertTriangle size={16} className="text-amber-400" /> Master mailbox not set. Set it in "Master mailbox" below.</>}
                   </div>
                   <Button size="sm" variant="outline" onClick={test} disabled={testing || !s.mailboxConfigured} className="gap-1.5">
                     {testing ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />} Test mailbox
@@ -202,6 +205,8 @@ export default function HouseholdCodeSettings() {
                 )}
               </CardContent>
             </Card>
+
+            <MasterMailbox s={s} onChange={d => setS(prev => prev ? { ...prev, ...d } : prev)} />
 
             {/* Rules */}
             <Card className="border-slate-800">
@@ -579,6 +584,249 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
             </p>
           </>
         )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Add a Netflix Gmail: guided forwarding setup. Gmail does not let an outside
+// app turn on forwarding for a normal Gmail account, so the admin does two
+// short steps inside that Gmail; the confirmation code is read here.
+// ---------------------------------------------------------------------------
+interface Confirmation { from: string; code: string; link: string; receivedAt: string }
+
+function gmailLink(account: string, hash: string) {
+  const a = account.trim();
+  return `https://mail.google.com/mail/${a ? `?authuser=${encodeURIComponent(a)}` : "u/0/"}#${hash}`;
+}
+
+function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex gap-3">
+      <div className="h-6 w-6 shrink-0 rounded-full bg-indigo-500/20 text-indigo-300 text-xs font-bold flex items-center justify-center">{n}</div>
+      <div className="space-y-2 min-w-0 flex-1">
+        <p className="text-sm font-medium">{title}</p>
+        <div className="text-sm text-muted-foreground space-y-2">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+function AddAccount({ master }: { master: string }) {
+  const [account, setAccount] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [list, setList] = useState<Confirmation[] | null>(null);
+
+  async function check() {
+    setLoading(true);
+    setError("");
+    try {
+      const r = await api("/admin/household-code/forward-confirmations?days=7");
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      setList(d.confirmations || []);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const want = account.trim().toLowerCase();
+  const shown = list ? (want ? list.filter(c => c.from === want) : list) : null;
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader><CardTitle className="text-base">Add a Netflix Gmail (forwarding)</CardTitle></CardHeader>
+      <CardContent className="space-y-5">
+        {!master ? (
+          <p className="text-sm text-amber-400">Set the master mailbox first (below).</p>
+        ) : (
+          <>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <Input placeholder="Netflix Gmail to add, e.g. account@gmail.com" value={account} onChange={e => setAccount(e.target.value)} />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Gmail does not allow any app to switch on forwarding for a normal Gmail account, so two short steps happen inside that Gmail. The buttons open the exact page for the account you typed (it must be signed in in this browser). Only Netflix mail is forwarded.
+            </p>
+
+            <Step n={1} title="Add the master mailbox as a forwarding address">
+              <p>Open forwarding settings → "Add a forwarding address" → paste the address → Next → Proceed.</p>
+              <div className="flex flex-wrap gap-2">
+                <CopyBtn value={master} label={master} />
+                <Button size="sm" variant="outline" className="gap-1.5" asChild>
+                  <a href={gmailLink(account, "settings/fwdandpop")} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open forwarding settings</a>
+                </Button>
+              </div>
+            </Step>
+
+            <Step n={2} title="Confirm it here">
+              <p>Google sends a confirmation to the master mailbox. Press Check, then press Confirm (or type the code into "Verify" in that Gmail).</p>
+              <Button size="sm" onClick={check} disabled={loading} className="gap-1.5">
+                {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Check confirmation
+              </Button>
+              {error && <p className="text-red-400">{error}</p>}
+              {shown && shown.length === 0 && (
+                <p>Nothing yet{want ? ` for ${want}` : ""}. Wait 30 seconds after step 1 and check again.</p>
+              )}
+              {shown && shown.map(c => (
+                <div key={c.from} className="rounded-lg border border-slate-800 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-mono text-foreground truncate">{c.from}</p>
+                    <p className="text-xs">{formatDistanceToNow(new Date(c.receivedAt), { addSuffix: true })}{c.code ? ` · code ${c.code}` : ""}</p>
+                  </div>
+                  <div className="flex gap-2 flex-wrap">
+                    {c.code && <CopyBtn value={c.code} label="Copy code" />}
+                    {c.link && (
+                      <Button size="sm" className="gap-1.5" asChild>
+                        <a href={c.link} target="_blank" rel="noreferrer"><CheckCircle2 size={14} /> Confirm</a>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </Step>
+
+            <Step n={3} title="Forward only Netflix mail (filter)">
+              <p>
+                Leave "Forward a copy of incoming mail" OFF. Instead open the filter page → it is pre-filled with from: netflix.com → "Create filter" → tick "Forward it to" → pick the master mailbox → "Create filter".
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" className="gap-1.5" asChild>
+                  <a href={gmailLink(account, "create-filter/from=netflix.com")} target="_blank" rel="noreferrer"><ExternalLink size={14} /> Open filter page</a>
+                </Button>
+                <CopyBtn value="netflix.com" label="Copy: netflix.com" />
+              </div>
+            </Step>
+
+            <Step n={4} title="Done. Check it">
+              <p>The account shows in "Forwarding status" after its next Netflix mail. To test now, press "Send Email" on the Netflix sign-in page for that account, then use Find code above.</p>
+            </Step>
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Master mailbox: the one Gmail all Netflix accounts forward into.
+// ---------------------------------------------------------------------------
+function Guide({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="rounded-lg border border-slate-800 px-3 py-2 text-sm group">
+      <summary className="cursor-pointer font-medium select-none">{title}</summary>
+      <div className="mt-2 space-y-1.5 text-muted-foreground">{children}</div>
+    </details>
+  );
+}
+
+function MasterMailbox({ s, onChange }: { s: Settings; onChange: (d: Partial<Settings>) => void }) {
+  const { toast } = useToast();
+  const [editing, setEditing] = useState(!s.mailboxConfigured);
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function saveMailbox() {
+    setBusy(true);
+    setError("");
+    try {
+      const r = await api("/admin/household-code/mailbox", { method: "PUT", body: JSON.stringify({ user, appPassword: pass }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      onChange(d);
+      setPass("");
+      setEditing(false);
+      toast({ title: "Master mailbox saved", description: `Connected. ${d.netflixMailsLast24h ?? 0} Netflix mail(s) in the last 24 hours.` });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeSaved() {
+    setBusy(true);
+    try {
+      const r = await api("/admin/household-code/mailbox", { method: "DELETE" });
+      const d = await r.json();
+      onChange(d);
+      toast({ title: d.mailboxConfigured ? "Removed. Using the Render setting now." : "Removed" });
+      if (!d.mailboxConfigured) setEditing(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader><CardTitle className="text-base">Master mailbox</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        {s.mailboxConfigured && (
+          <div className="rounded-lg border border-slate-800 p-3 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="font-mono">{s.mailboxUser}</p>
+              <p className="text-xs text-muted-foreground">
+                {s.mailboxSource === "portal" ? "Saved here in the portal" : "Set in Render → Environment"}
+              </p>
+            </div>
+            <div className="flex gap-2">
+              {!editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Change</Button>}
+              {s.mailboxSource === "portal" && (
+                <Button size="sm" variant="ghost" onClick={removeSaved} disabled={busy}>Remove</Button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {editing && (
+          <div className="space-y-3 rounded-lg border border-indigo-500/30 p-3">
+            <div className="grid sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">Gmail address</label>
+                <Input value={user} onChange={e => setUser(e.target.value)} placeholder="newmaster@gmail.com" autoComplete="off" />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">App password (16 letters)</label>
+                <Input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="abcd efgh ijkl mnop" autoComplete="new-password" />
+              </div>
+            </div>
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            <div className="flex gap-2">
+              <Button size="sm" onClick={saveMailbox} disabled={busy || !user || !pass} className="gap-1.5">
+                {busy ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />} Test & save
+              </Button>
+              {s.mailboxConfigured && <Button size="sm" variant="ghost" onClick={() => { setEditing(false); setError(""); }}>Cancel</Button>}
+            </div>
+            <p className="text-xs text-muted-foreground">The login is tested first. Nothing is saved if Gmail refuses it. The password is stored encrypted and never shown again.</p>
+          </div>
+        )}
+
+        <div className="space-y-2">
+          <Guide title="How to get an app password">
+            <p>1. Sign in to the master Gmail in a browser.</p>
+            <p>2. Turn on 2-Step Verification: <a className="text-indigo-400 underline" href="https://myaccount.google.com/signinoptions/twosv" target="_blank" rel="noreferrer">myaccount.google.com → 2-Step Verification</a>.</p>
+            <p>3. Open <a className="text-indigo-400 underline" href="https://myaccount.google.com/apppasswords" target="_blank" rel="noreferrer">myaccount.google.com/apppasswords</a>, type a name such as "Subspot", press Create.</p>
+            <p>4. Copy the 16 letters and paste them above. Google shows them only once.</p>
+            <p>If you change the Gmail password later, Google cancels app passwords. Make a new one and save it here again.</p>
+          </Guide>
+          <Guide title="Set it in Render instead (optional)">
+            <p>1. Render dashboard → your API service → Environment.</p>
+            <p>2. Add <code>CODE_MAILBOX_USER</code> = the Gmail address, and <code>CODE_MAILBOX_APP_PASSWORD</code> = the 16 letters.</p>
+            <p>3. Save Changes. Render redeploys in 1 to 2 minutes.</p>
+            <p>If a mailbox is also saved here in the portal, the portal one is used. Press Remove above to go back to the Render one.</p>
+          </Guide>
+          <Guide title="Switching to a new master mailbox">
+            <p>1. Make the app password for the new Gmail and press "Test & save" above.</p>
+            <p>2. Every Netflix Gmail must now forward to the new address. In each one, add the new address (Add a Netflix Gmail, step 1 to 3) and change its netflix.com filter to forward to the new address.</p>
+            <p>3. Old mails stay in the old mailbox. Codes are only found for mails that arrive after forwarding points to the new one.</p>
+            <p>4. Use "Forwarding status" to see which accounts are already sending to the new mailbox.</p>
+          </Guide>
+        </div>
       </CardContent>
     </Card>
   );

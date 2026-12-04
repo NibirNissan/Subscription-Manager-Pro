@@ -1,35 +1,70 @@
 import { ImapFlow } from "imapflow";
 import PostalMime from "postal-mime";
+import { HouseholdCodeSettings } from "../models/HouseholdCode";
+import { decrypt } from "./crypto";
 
 // ---------------------------------------------------------------------------
 // Reads Netflix mails that the customer Gmail accounts forward into one
 // dedicated mailbox, using a Gmail app password over IMAP. No AI, no paid API.
 //
-// Env:
-//   CODE_MAILBOX_USER          the dedicated Gmail address
-//   CODE_MAILBOX_APP_PASSWORD  16-letter Google app password for it
+// The mailbox can be set in two places:
+//   1. Admin page (Netflix Code -> Master mailbox), saved encrypted in the DB
+//   2. Render env CODE_MAILBOX_USER + CODE_MAILBOX_APP_PASSWORD
+// The admin page setting wins when both exist.
 // ---------------------------------------------------------------------------
 
-export function mailboxConfigured(): boolean {
-  return Boolean(process.env.CODE_MAILBOX_USER && process.env.CODE_MAILBOX_APP_PASSWORD);
+export interface MailboxCreds { user: string; pass: string; source: "portal" | "render" }
+
+let cache: { at: number; creds: MailboxCreds | null } | null = null;
+
+export function clearMailboxCache() { cache = null; }
+
+export async function getMailboxCreds(): Promise<MailboxCreds | null> {
+  if (cache && Date.now() - cache.at < 60_000) return cache.creds;
+  let creds: MailboxCreds | null = null;
+  try {
+    const doc: any = await HouseholdCodeSettings.findOne({ key: "default" }).select("mailboxUser mailboxPassEnc").lean();
+    if (doc?.mailboxUser && doc?.mailboxPassEnc) {
+      creds = { user: doc.mailboxUser, pass: decrypt(doc.mailboxPassEnc), source: "portal" };
+    }
+  } catch (err: any) {
+    console.error("[code] could not read saved mailbox:", err?.message || err);
+  }
+  if (!creds && process.env.CODE_MAILBOX_USER && process.env.CODE_MAILBOX_APP_PASSWORD) {
+    creds = { user: process.env.CODE_MAILBOX_USER, pass: process.env.CODE_MAILBOX_APP_PASSWORD, source: "render" };
+  }
+  cache = { at: Date.now(), creds };
+  return creds;
 }
 
-export function mailboxUser(): string {
-  return process.env.CODE_MAILBOX_USER || "";
+export async function mailboxConfigured(): Promise<boolean> {
+  return Boolean(await getMailboxCreds());
 }
 
-function client() {
+export async function mailboxInfo(): Promise<{ user: string; source: "portal" | "render" | "" ; renderSet: boolean }> {
+  const c = await getMailboxCreds();
+  return {
+    user: c?.user || "",
+    source: c?.source || "",
+    renderSet: Boolean(process.env.CODE_MAILBOX_USER && process.env.CODE_MAILBOX_APP_PASSWORD),
+  };
+}
+
+function makeClient(user: string, pass: string) {
   return new ImapFlow({
     host: "imap.gmail.com",
     port: 993,
     secure: true,
-    auth: {
-      user: process.env.CODE_MAILBOX_USER!,
-      pass: (process.env.CODE_MAILBOX_APP_PASSWORD || "").replace(/\s+/g, ""),
-    },
+    auth: { user: user.trim(), pass: pass.replace(/\s+/g, "") },
     logger: false,
     socketTimeout: 20_000,
   });
+}
+
+async function client() {
+  const c = await getMailboxCreds();
+  if (!c) throw new Error("Mailbox not set.");
+  return makeClient(c.user, c.pass);
 }
 
 function htmlToText(html: string): string {
@@ -66,22 +101,76 @@ function recipientMatches(headers: Array<{ key: string; value: string }>, accoun
     h.value.toLowerCase().includes(want));
 }
 
+function loginError(err: any): string {
+  const msg = String(err?.responseText || err?.message || err);
+  return /auth|credential|password|invalid/i.test(msg) ? "Login failed. Check the Gmail address and app password." : msg;
+}
+
+async function countNetflix(imap: ImapFlow): Promise<number> {
+  const lock = await imap.getMailboxLock("INBOX");
+  try {
+    const uids = await imap.search({ gmraw: "from:netflix.com newer_than:1d" }, { uid: true });
+    return uids ? uids.length : 0;
+  } finally {
+    lock.release();
+  }
+}
+
 // Used by the admin "test connection" button.
 export async function mailboxHealth(): Promise<{ ok: boolean; netflixMailsLast24h?: number; error?: string }> {
-  if (!mailboxConfigured()) return { ok: false, error: "CODE_MAILBOX_USER / CODE_MAILBOX_APP_PASSWORD not set on the server." };
-  const imap = client();
+  const c = await getMailboxCreds();
+  if (!c) return { ok: false, error: "Master mailbox is not set yet." };
+  return testLogin(c.user, c.pass);
+}
+
+// Try a login with the given address + app password (before saving it).
+export async function testLogin(user: string, pass: string): Promise<{ ok: boolean; netflixMailsLast24h?: number; error?: string }> {
+  const imap = makeClient(user, pass);
   try {
     await imap.connect();
+    return { ok: true, netflixMailsLast24h: await countNetflix(imap) };
+  } catch (err: any) {
+    return { ok: false, error: loginError(err) };
+  } finally {
+    await imap.logout().catch(() => {});
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Gmail forwarding confirmations. When a Netflix Gmail adds the master
+// mailbox as a forwarding address, Google mails a confirmation code + link to
+// the master mailbox. We read those so the admin does not have to log in.
+// ---------------------------------------------------------------------------
+export interface ForwardConfirmation { from: string; code: string; link: string; receivedAt: string }
+
+export async function forwardConfirmations(days = 3): Promise<ForwardConfirmation[]> {
+  const imap = await client();
+  await imap.connect();
+  try {
     const lock = await imap.getMailboxLock("INBOX");
     try {
-      const uids = await imap.search({ gmraw: "from:netflix.com newer_than:1d" }, { uid: true });
-      return { ok: true, netflixMailsLast24h: uids ? uids.length : 0 };
+      const uids = await imap.search({ gmraw: `from:forwarding-noreply@google.com newer_than:${Math.max(1, Math.min(30, days))}d` }, { uid: true });
+      if (!uids || uids.length === 0) return [];
+      const pick = [...uids].sort((a, b) => b - a).slice(0, 40);
+      const out: ForwardConfirmation[] = [];
+      const seen = new Set<string>();
+      for await (const msg of imap.fetch(pick, { source: true, internalDate: true }, { uid: true })) {
+        if (!msg.source) continue;
+        const parsed = await PostalMime.parse(msg.source);
+        const subject = parsed.subject || "";
+        const text = [parsed.text || "", parsed.html ? htmlToText(parsed.html) : ""].join("\n");
+        const from = (subject.match(/from\s+([a-z0-9._%+-]+@[a-z0-9.-]+)/i)?.[1]
+          || text.match(/([a-z0-9._%+-]+@[a-z0-9.-]+)\s+has requested to automatically forward/i)?.[1] || "").toLowerCase();
+        const code = subject.match(/\(#(\d{6,12})\)/)?.[1] || text.match(/confirmation code:?\s*(\d{6,12})/i)?.[1] || "";
+        const link = (text.match(/https:\/\/mail(?:-settings)?\.google\.com\/mail\/[^\s"'<>)]+/i)?.[0] || "").replace(/&amp;/g, "&");
+        if (!from || (!code && !link) || seen.has(from)) continue;
+        seen.add(from);
+        out.push({ from, code, link, receivedAt: (msg.internalDate ? new Date(msg.internalDate) : new Date()).toISOString() });
+      }
+      return out.sort((a, b) => b.receivedAt.localeCompare(a.receivedAt));
     } finally {
       lock.release();
     }
-  } catch (err: any) {
-    const msg = String(err?.responseText || err?.message || err);
-    return { ok: false, error: /auth|credential|password/i.test(msg) ? "Login failed. Check the Gmail address and app password." : msg };
   } finally {
     await imap.logout().catch(() => {});
   }
@@ -158,7 +247,7 @@ export async function searchNetflixMails(opts: { accounts?: string[]; hours?: nu
   const minutes = Math.max(1, Math.min(72 * 60, Math.round(opts.minutes ?? (opts.hours ?? 24) * 60)));
   const hours = Math.ceil(minutes / 60);
   const limit = Math.max(1, Math.min(60, opts.limit ?? 30));
-  const imap = client();
+  const imap = await client();
   await imap.connect();
   try {
     const lock = await imap.getMailboxLock("INBOX");
@@ -230,7 +319,7 @@ export async function findLatest(accountEmail: string, lookbackMinutes: number, 
 export interface ForwardedAccount { account: string; count: number; lastAt: string }
 
 export async function forwardedAccounts(days: number): Promise<{ total: number; accounts: ForwardedAccount[] }> {
-  const imap = client();
+  const imap = await client();
   await imap.connect();
   try {
     const lock = await imap.getMailboxLock("INBOX");
