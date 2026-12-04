@@ -5,7 +5,7 @@ import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
   ShoppingBag, UserCog, Globe, KeyRound, Settings, LayoutGrid, Trash2, BookOpen,
   ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt, Wallet,
-  Bot,
+  Bot, PanelLeftClose, PanelLeftOpen,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -43,6 +43,27 @@ export function Layout({ children }: LayoutProps) {
   const logout = useLogout();
   const qc = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Desktop only: hide the whole sidebar for a full-width page. Remembered on this browser.
+  const [desktopHidden, setDesktopHidden] = useState(() => localStorage.getItem("sidebar_hidden") === "1");
+  const toggleDesktopSidebar = () => {
+    setDesktopHidden(h => {
+      localStorage.setItem("sidebar_hidden", h ? "0" : "1");
+      return !h;
+    });
+  };
+  useEffect(() => {
+    // Ctrl+B / Cmd+B toggles the sidebar on desktop.
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "b") {
+        const t = e.target as HTMLElement | null;
+        if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+        e.preventDefault();
+        toggleDesktopSidebar();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const [adminToken] = useState(() => localStorage.getItem("saas_admin_token"));
   const [upgradeModalOpen, setUpgradeModalOpen] = useState(false);
   const [lockedFeatureName, setLockedFeatureName] = useState("");
@@ -147,6 +168,7 @@ export function Layout({ children }: LayoutProps) {
         transform transition-transform duration-200 ease-in-out
         lg:relative lg:translate-x-0 lg:z-auto
         ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}
+        ${desktopHidden ? 'lg:hidden' : ''}
       `}>
         <div className="h-14 flex items-center justify-between px-4 border-b border-slate-800/50">
           <Link href="/" className="flex items-center gap-2.5 min-w-0">
@@ -157,6 +179,16 @@ export function Layout({ children }: LayoutProps) {
             )}
             <span className="text-base font-bold text-white tracking-tight truncate">{businessName}</span>
           </Link>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="hidden lg:inline-flex text-slate-400 hover:text-white hover:bg-slate-800/50 h-8 w-8 shrink-0"
+            onClick={toggleDesktopSidebar}
+            title="Hide sidebar (Ctrl+B)"
+            aria-label="Hide sidebar"
+          >
+            <PanelLeftClose size={18} />
+          </Button>
           <Button
             variant="ghost"
             size="icon"
@@ -287,7 +319,19 @@ export function Layout({ children }: LayoutProps) {
         </div>
       </aside>
 
-      <div className="flex-1 flex flex-col min-w-0">
+      <div className="flex-1 flex flex-col min-w-0 relative">
+        {desktopHidden && (
+          <Button
+            variant="outline"
+            size="icon"
+            className="hidden lg:inline-flex fixed top-3 left-3 z-40 h-9 w-9 glass border-slate-700/60 text-slate-300 hover:text-white shadow-lg"
+            onClick={toggleDesktopSidebar}
+            title="Show sidebar (Ctrl+B)"
+            aria-label="Show sidebar"
+          >
+            <PanelLeftOpen size={18} />
+          </Button>
+        )}
         <header className="sticky top-0 z-30 h-14 glass border-b border-slate-800/50 flex items-center px-4 lg:hidden shrink-0">
           <Button
             variant="ghost"

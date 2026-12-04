@@ -19,6 +19,7 @@ export function useBulkSelection(ids: string[]) {
   }, [ids]);
 
   const clear = useCallback(() => setSelectedIds(new Set()), []);
+  const selectOnly = useCallback((list: string[]) => setSelectedIds(new Set(list)), []);
 
   const isSelected = (id: string) => selectedIds.has(id);
   const allSelected = ids.length > 0 && selectedIds.size === ids.length;
@@ -26,5 +27,5 @@ export function useBulkSelection(ids: string[]) {
   const count = selectedIds.size;
   const hasSelection = count > 0;
 
-  return { selectedIds, toggle, toggleAll, clear, isSelected, allSelected, someSelected, count, hasSelection };
+  return { selectedIds, toggle, toggleAll, clear, selectOnly, isSelected, allSelected, someSelected, count, hasSelection };
 }
