@@ -1,3 +1,4 @@
+import { corePhone } from "@/lib/search";
 import { useState, useEffect, useCallback, createContext, useContext } from "react";
 import { useParams } from "wouter";
 import { format } from "date-fns";
@@ -1111,7 +1112,7 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
   async function submit() {
     setErr("");
     const digits = sender.replace(/\D/g, "");
-    if (digits.length < 11) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
+    if (corePhone(digits).length < 10) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
     if (!/^[A-Za-z0-9]{6,20}$/.test(trx.trim())) { setErr("Transaction ID (TrxID) ঠিকভাবে দিন। মেসেজে যেমন আছে হুবহু।"); return; }
     if (!(Number(amount) > 0)) { setErr("কত টাকা পাঠিয়েছেন লিখুন।"); return; }
     setBusy(true);

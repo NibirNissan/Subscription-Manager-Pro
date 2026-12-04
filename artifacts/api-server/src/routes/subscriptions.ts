@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
-import { phoneLookupLimit } from "../lib/rateLimit";
+import { phoneLookupLimit, corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel, getAccountInventoryModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
 import { sendInvoiceEmail, portalUrlForSeller } from "../lib/mailer";
@@ -18,7 +18,8 @@ function normalizePhoneNumber(raw: string): string {
   let phone = raw.trim();
   if (!phone) return phone;
 
-  if (phone.startsWith("+")) return phone;
+  // "+880 1711-439846" -> "+8801711439846" (no spaces or dashes inside)
+  if (phone.startsWith("+")) return "+" + phone.replace(/\D/g, "");
 
   const digits = phone.replace(/\D/g, "");
 
@@ -126,13 +127,13 @@ function formatSubscription(sub: any) {
 
 
 router.get("/subscriptions/check-status", phoneLookupLimit, async (req, res): Promise<void> => {
-  const phone = (req.query.phone as string || "").replace(/\s+/g, "");
-  if (!phone || phone.length < 6) {
+  const phone = corePhoneDigits(String(req.query.phone || ""));
+  if (phone.length < 10) {
     res.status(400).json({ error: "Please provide a valid WhatsApp number" });
     return;
   }
 
-  const subs = await Subscription.find({ whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') } });
+  const subs = await Subscription.find({ whatsappNumber: { $regex: phoneEndRegex(phone) } });
   if (subs.length === 0) {
     res.json({ found: false, subscriptions: [] });
     return;

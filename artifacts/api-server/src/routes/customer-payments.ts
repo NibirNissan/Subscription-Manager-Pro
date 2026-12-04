@@ -4,7 +4,7 @@ import { Seller } from "../models/Seller";
 import { ActivityLog } from "../models/ActivityLog";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 import { getTenantConnection, getSubscriptionModel, getCustomerPaymentModel, getPaymentSettingsModel, getPortalPinModel } from "../lib/tenantDb";
-import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
+import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex, phoneContainsRegex, looseNameRegex } from "../lib/rateLimit";
 import { checkPortalPin, readPin, getPin, setPin, randomPin } from "../lib/portalPin";
 import { applyCombos, comboRows, deviceKey } from "../lib/customerPayments";
 import { getPaymentSettings, expectedPrice, isTvSub, renewSubscription, METHOD_TYPES, type PaymentSettings } from "../lib/customerPayments";
@@ -261,7 +261,7 @@ router.get("/customer-payments", async (req, res): Promise<void> => {
     const rx = new RegExp(escapeRx(q), "i");
     const digits = corePhoneDigits(q);
     filter.$or = [
-      { trxId: rx }, { customerName: rx }, { "items.gmail": rx }, { "items.product": rx },
+      { trxId: rx }, { customerName: looseNameRegex(q) }, { "items.gmail": rx }, { "items.product": rx },
       ...(digits.length >= 4 ? [{ phone: { $regex: escapeRx(digits) } }, { senderNumber: { $regex: escapeRx(digits) } }] : []),
     ];
   }
@@ -396,7 +396,7 @@ router.get("/customer-payments/customer-prices", async (req, res): Promise<void>
   if (q) {
     const rx = new RegExp(escapeRx(q), "i");
     const digits = corePhoneDigits(q);
-    filter.$or = [{ customerName: rx }, { gmail: rx }, { profileName: rx }, ...(digits.length >= 4 ? [{ whatsappNumber: { $regex: escapeRx(digits) } }] : [])];
+    filter.$or = [{ customerName: looseNameRegex(q) }, { gmail: rx }, { profileName: rx }, ...(digits.length >= 4 ? [{ whatsappNumber: { $regex: phoneContainsRegex(digits) } }] : [])];
   } else if (!onlyCustom) {
     res.json([]);
     return;
@@ -458,7 +458,7 @@ router.get("/customer-payments/pins", async (req, res): Promise<void> => {
   const PinModel = getPortalPinModel(db);
   const pinDocs = (await PinModel.find({}).select("phone").lean()) as any[];
   const withPin = new Set(pinDocs.map(d => d.phone));
-  if (q) list = list.filter(c => c.customerName.toLowerCase().includes(q) || (digits.length >= 4 && c.phone.includes(digits)));
+  if (q) { const nameRx = looseNameRegex(q); list = list.filter(c => nameRx.test(c.customerName || "") || (digits.length >= 4 && c.phone.includes(digits))); }
   if (req.query.missing === "1") list = list.filter(c => !withPin.has(c.phone));
   const product = String(req.query.product || "").trim().toLowerCase();
   if (product) list = list.filter(c => c.products.some(p => p.toLowerCase() === product));

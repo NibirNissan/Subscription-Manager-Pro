@@ -1,3 +1,4 @@
+import { recordMatches } from "@/lib/search";
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useCurrency } from "@/contexts/currency-context";
@@ -342,11 +343,7 @@ export default function Dashboard() {
   const matchesSub = (sub: any, accountGmail?: string): boolean => {
     if (!q) return true;
     try {
-      const name = (sub.customerName || "").toLowerCase();
-      const phone = (sub.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
-      const gmail = (accountGmail || sub.gmail || "").toLowerCase();
-      const qNorm = q.replace(/\s+/g, "");
-      return name.includes(q) || phone.includes(qNorm) || gmail.includes(q);
+      return recordMatches(q, { name: sub.customerName, phone: sub.whatsappNumber, other: [accountGmail || sub.gmail, sub.profileName] });
     } catch {
       return false;
     }
