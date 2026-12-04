@@ -16,7 +16,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput, Bot, ListOrdered, X } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,7 +29,7 @@ import { AddSubscriptionForm, GmailSuggestInput } from "@/components/add-subscri
 import { EditSubscriptionForm } from "@/components/edit-subscription-form";
 import { EditAccountForm } from "@/components/edit-account-form";
 import { useCategories } from "@/hooks/use-categories";
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -53,6 +55,19 @@ function exportCSV(records: any[], filename: string) {
   URL.revokeObjectURL(url);
 }
 
+function IconAction({ label, className, onClick, children }: { label: string; className: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" className={`h-8 w-8 ${className}`} onClick={onClick} aria-label={label}>
+          {children}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 export default function Dashboard() {
   const { symbol, formatPrice } = useCurrency();
   const { user } = useAuth();
@@ -76,7 +91,6 @@ export default function Dashboard() {
   const [shiftGmail, setShiftGmail] = useState("");
   const [shiftProfile, setShiftProfile] = useState("");
   const [portalLinkCopied, setPortalLinkCopied] = useState(false);
-  const [renewalCollapsed, setRenewalCollapsed] = useState(false);
   const [generalPage, setGeneralPage]           = useState(1);
   const [sharedPage, setSharedPage]             = useState(1);
   const [reminderCategoryTab, setReminderCategoryTab] = useState("All");
@@ -295,10 +309,11 @@ export default function Dashboard() {
   };
 
   const getDaysLeftBadge = (days: number, isOneTime?: boolean) => {
+    // whitespace-nowrap: "Expired 96d ago" must stay on one line and not run into the expiry date.
     if (isOneTime) return <Badge variant="outline" className="bg-blue-500/10 text-blue-400 border-blue-500/30 font-mono text-xs">Active</Badge>;
-    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs bg-red-500/15 text-red-400 border-red-500/30">Expired {Math.abs(days)}d ago</Badge>;
-    if (days <= 7) return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-xs">{days}d left</Badge>;
-    return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs">{days}d left</Badge>;
+    if (days <= 0) return <Badge variant="destructive" className="font-mono text-xs whitespace-nowrap bg-red-500/15 text-red-400 border-red-500/30">Expired {Math.abs(days)}d ago</Badge>;
+    if (days <= 7) return <Badge variant="outline" className="bg-amber-500/10 text-amber-400 border-amber-500/30 font-mono text-xs whitespace-nowrap">{days}d left</Badge>;
+    return <Badge variant="outline" className="bg-emerald-500/10 text-emerald-400 border-emerald-500/30 font-mono text-xs whitespace-nowrap">{days}d left</Badge>;
   };
 
   const formatWaNumber = (phone: string): string => {
@@ -433,7 +448,6 @@ export default function Dashboard() {
 
   const allProfiles = [...sharedAccounts.flatMap((a: any) => a.profiles || []), ...generalSubs];
   const searchedAllProfiles = [...searchedSharedAccounts.flatMap((a: any) => a.profiles || []), ...searchedGeneralSubs];
-  const expiredProfiles = searchedAllProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 0);
 
   const todayReminders = useMemo(() => {
     return allProfiles.filter((p: any) => !p.isOneTime && p.daysLeft <= 3);
@@ -509,6 +523,42 @@ export default function Dashboard() {
     }
   };
 
+  const REMINDERS_TAB = "Today's Reminders";
+  const remindersRef = useRef<HTMLDivElement>(null);
+
+  const reminderStats = useMemo(() => {
+    let expired = 0, handled = 0, pending = 0, botReady = 0;
+    for (const r of todayReminders) {
+      const st = r.followUpStatus || "Pending";
+      if (r.daysLeft <= 0) expired++;
+      if (HANDLED_STATUSES.has(st)) handled++;
+      if (st === "Pending") {
+        pending++;
+        if (!r.botQueuedAt) botReady++;
+      }
+    }
+    return { expired, soon: todayReminders.length - expired, handled, pending, botReady };
+  }, [todayReminders]);
+
+  // Opens Today's Reminders and scrolls to it. With forBot, it also ticks every
+  // Pending customer not yet in the bot queue, so the bulk bar's "Send via Bot"
+  // (which asks for confirmation) is one click away.
+  const openReminders = (forBot: boolean) => {
+    setActiveTab(REMINDERS_TAB);
+    setReminderCategoryTab("All");
+    if (forBot) {
+      const ids = todayReminders
+        .filter((r: any) => (r.followUpStatus || "Pending") === "Pending" && !r.botQueuedAt)
+        .map((r: any) => r.id);
+      reminderSelection.selectOnly(ids);
+      toast({
+        title: `${ids.length} customer(s) selected for the bot`,
+        description: "Untick anyone you want to skip, then press \"Send via Bot\" in the bar at the bottom.",
+      });
+    }
+    setTimeout(() => remindersRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
+
   const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
   const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
 
@@ -525,7 +575,35 @@ export default function Dashboard() {
     p => p !== "All" && p !== "Today's Reminders" && !categoryNameSet.has(p),
   );
   const isUncategorizedTab = uncategorizedProducts.includes(activeTab);
-  const PRODUCT_TABS = ["All", ...categories.map(c => c.name), ...uncategorizedProducts, "Today's Reminders"];
+  // Category chips, biggest first. Categories with more than 5 users are shown;
+  // the smaller ones go in a "More" menu so the row stays short.
+  const MAIN_TAB_MIN_USERS = 6;
+  const sortedProductTabs = [...categories.map(c => c.name), ...uncategorizedProducts]
+    .sort((a, b) => (tabCounts[b] ?? 0) - (tabCounts[a] ?? 0));
+  let mainTabs = sortedProductTabs.filter(t => (tabCounts[t] ?? 0) >= MAIN_TAB_MIN_USERS);
+  if (mainTabs.length === 0) mainTabs = sortedProductTabs.slice(0, 3);
+  const moreTabs = sortedProductTabs.filter(t => !mainTabs.includes(t));
+
+  const renderCategoryChip = (tab: string) => {
+    const count = tabCounts[tab] ?? 0;
+    const active = activeTab === tab;
+    return (
+      <button
+        key={tab}
+        onClick={() => setActiveTab(tab)}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors ${
+          active
+            ? "bg-primary/15 border-primary/50 text-primary shadow-sm"
+            : "bg-card/60 border-border text-muted-foreground hover:text-foreground hover:bg-muted/30"
+        }`}
+      >
+        {tab}
+        <span className={`inline-flex items-center justify-center text-[10px] font-semibold px-1.5 h-4 min-w-[18px] rounded-full ${active ? "bg-primary/25 text-primary" : "bg-muted/60 text-muted-foreground"}`}>
+          {count}
+        </span>
+      </button>
+    );
+  };
 
   const filteredShared = activeTab === "All"
     ? searchedSharedAccounts
@@ -632,109 +710,131 @@ export default function Dashboard() {
       isDead = deadKeySet.has(`${(sub.product || "").trim().toLowerCase()}::${(sub.gmail || "").trim().toLowerCase()}`);
     }
     const rowBg = isDead ? 'bg-red-950/20' : sub.daysLeft <= 0 && followStatus !== "Cancelled" ? 'bg-destructive/5' : '';
+    const label = "text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5 whitespace-nowrap";
+    // Mobile: two-column grid. sm and up: fixed-width columns that wrap as a whole.
+    const col = (w: string) => `min-w-0 sm:shrink-0 ${w}`;
+    const isAdmin = user.role === "admin";
+    const canShift = sharedCategoryNames.includes(sub.product);
     return (
-      <div key={sub.id} className={`px-3 sm:px-5 py-2 transition-colors hover:bg-muted/10 ${rowBg} ${isDead ? '' : statusRowClass}`}>
-        <div className="flex flex-col lg:flex-row justify-between gap-2">
-          <div className="flex flex-wrap items-start gap-x-5 gap-y-1 flex-1 min-w-0">
-            <div className="min-w-0 w-36 shrink-0">
-              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Customer</p>
-              <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>
-                {sub.customerName}
-                {isDead && <span className="text-red-400 text-[9px] font-normal ml-1" title="This customer's account is dead — needs to be shifted">⚠️ Shift needed</span>}
-              </p>
-              <p className="text-[11px] text-muted-foreground truncate">{sub.whatsappNumber}</p>
-              <div className="mt-0.5"><FollowUpBadge status={followStatus} /></div>
+      <div key={sub.id} className={`px-3 sm:px-5 py-2.5 transition-colors hover:bg-muted/10 ${rowBg} ${isDead ? '' : statusRowClass}`}>
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
+          <div className="grid grid-cols-2 gap-x-4 gap-y-2 sm:flex sm:flex-wrap sm:items-start sm:gap-x-6 flex-1 min-w-0">
+            <div className={col("col-span-2 sm:w-44")}>
+              <p className={label}>Customer</p>
+              <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
+              <p className="text-[11px] text-muted-foreground truncate" title={sub.whatsappNumber}>{sub.whatsappNumber}</p>
+              {(isDead || followStatus !== "Pending") && (
+                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                  <FollowUpBadge status={followStatus} />
+                  {isDead && <span className="text-red-400 text-[9px] whitespace-nowrap" title="This customer's account is dead and needs to be shifted">⚠️ Shift needed</span>}
+                </div>
+              )}
             </div>
             {showProduct && (
-              <div className="min-w-0 w-24 shrink-0">
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Product</p>
-                <Badge variant="secondary" className="text-[10px] px-1.5 py-0">{sub.product}</Badge>
+              <div className={col("sm:w-24")}>
+                <p className={label}>Product</p>
+                <Badge variant="secondary" className="text-[10px] px-1.5 py-0 max-w-full truncate" title={sub.product}>{sub.product}</Badge>
               </div>
             )}
-            <div className="min-w-0 w-28 shrink-0">
-              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">{sub.profileName ? 'Profile' : 'Info'}</p>
+            <div className={col("sm:w-28")}>
+              <p className={label}>{sub.profileName ? 'Profile' : 'Info'}</p>
               {sub.profileName && <p className="text-xs font-medium truncate" title={sub.profileName}>{sub.profileName}</p>}
               {sub.deviceName && <p className="text-[11px] text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</p>}
+              {!sub.profileName && !sub.deviceName && <p className="text-[11px] text-muted-foreground">—</p>}
             </div>
             {showProduct && sub.gmail && (
-              <div className="min-w-0 w-36 shrink-0">
+              <div className={col("col-span-2 sm:w-48")}>
                 <div className="flex items-center gap-1">
-                  <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Account</p>
-                  {user.role === "admin" && (
-                    <Button variant="ghost" size="icon" className="h-4 w-4 text-muted-foreground hover:text-primary -mt-0.5" onClick={() => setEditingAccount({ product: sub.product, gmail: sub.gmail, accountPassword: sub.accountPassword })} title="Edit Account">
+                  <p className={label}>Account</p>
+                  {isAdmin && (
+                    <Button variant="ghost" size="icon" className="h-4 w-4 text-muted-foreground hover:text-primary -mt-0.5" onClick={() => setEditingAccount({ product: sub.product, gmail: sub.gmail, accountPassword: sub.accountPassword })} title="Edit account">
                       <Pencil size={9} />
                     </Button>
                   )}
                 </div>
-                <p className={`text-[11px] truncate ${isDead ? "text-red-400 line-through" : "text-muted-foreground"}`} title={isDead ? `⚠️ Account Dead — ${sub.gmail}` : sub.gmail}>{sub.gmail}</p>
+                <p className={`text-[11px] truncate ${isDead ? "text-red-400 line-through" : "text-muted-foreground"}`} title={isDead ? `Account dead: ${sub.gmail}` : sub.gmail}>{sub.gmail}</p>
                 {isDead && <Badge className="bg-red-500/15 text-red-400 border-red-500/40 text-[9px] px-1 py-0 gap-0.5 mt-0.5"><Skull size={8} /> Dead</Badge>}
                 {sub.accountPassword && <p className="text-[11px] font-mono text-foreground truncate" title={sub.accountPassword}>{sub.accountPassword}</p>}
               </div>
             )}
-            <div className="min-w-0 w-24 shrink-0">
-              <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Status</p>
+            <div className={col("sm:w-32")}>
+              <p className={label}>Status</p>
               <div className="mt-0.5">{getDaysLeftBadge(sub.daysLeft, sub.isOneTime)}</div>
             </div>
             {sub.pin && (
-              <div className="min-w-0 w-20 shrink-0">
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">PIN</p>
+              <div className={col("sm:w-16")}>
+                <p className={label}>PIN</p>
                 <p className="text-xs font-mono font-medium text-foreground truncate">{sub.pin}</p>
               </div>
             )}
-            {!sub.isOneTime && (
-              <div className="min-w-0 w-28 shrink-0">
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Expiry</p>
+            {!sub.isOneTime ? (
+              <div className={col("sm:w-28")}>
+                <p className={label}>Expiry</p>
                 <p className="text-xs font-medium text-foreground whitespace-nowrap">{format(new Date(sub.expiryDate), "MMM d, yyyy")}</p>
-                <p className="text-[11px] text-muted-foreground">{formatPrice(sub.price)}</p>
+                <p className="text-[11px] text-muted-foreground whitespace-nowrap">{formatPrice(sub.price)}</p>
               </div>
-            )}
-            {sub.isOneTime && (
-              <div className="min-w-0 w-20 shrink-0">
-                <p className="text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5">Price</p>
-                <p className="text-[11px] text-muted-foreground">{formatPrice(sub.price)}</p>
+            ) : (
+              <div className={col("sm:w-20")}>
+                <p className={label}>Price</p>
+                <p className="text-[11px] text-muted-foreground whitespace-nowrap">{formatPrice(sub.price)}</p>
               </div>
             )}
           </div>
-          <div className="flex items-center gap-0.5 shrink-0 flex-wrap justify-end">
+          <div className="flex items-center gap-1 shrink-0 justify-end">
             <FollowUpDropdown
               subscriptionId={sub.id}
               currentStatus={followStatus}
               onStatusChange={handleFollowUpStatusChange}
             />
             {sub.whatsappNumber && (
-              <Button variant="ghost" size="icon" className="h-8 w-8 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)} title="WhatsApp">
+              <IconAction label="Message on WhatsApp" className="text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10" onClick={() => handleWhatsApp(sub)}>
                 <MessageCircle size={16} />
-              </Button>
+              </IconAction>
             )}
-            {user.role === "admin" && (
+            {isAdmin && (
               <>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-sky-400 hover:text-sky-300 hover:bg-sky-500/10" onClick={() => handleCopyCredentials(sub)} title="Copy Credentials">
+                <IconAction label="Copy login details" className="text-sky-400 hover:text-sky-300 hover:bg-sky-500/10" onClick={() => handleCopyCredentials(sub)}>
                   <Copy size={16} />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-blue-400 hover:text-blue-300 hover:bg-blue-500/10" onClick={() => setEditingSub(sub)} title="Edit">
-                  <Pencil size={16} />
-                </Button>
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-teal-400 hover:text-teal-300 hover:bg-teal-500/10" onClick={() => { setChangeCategorySub(sub); setChangeCategoryProduct(sub.product || ""); setChangeCategoryGmail(""); setChangeCategoryProfile(""); }} title="Change Category">
-                  <FolderInput size={16} />
-                </Button>
+                </IconAction>
                 {!sub.isOneTime && (
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-violet-400 hover:text-violet-300 hover:bg-violet-500/10" onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} title="Add Extra Days">
-                    <Clock size={16} />
-                  </Button>
-                )}
-                {sharedCategoryNames.includes(sub.product) && (
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-amber-400 hover:text-amber-300 hover:bg-amber-500/10" onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} title="Shift Account">
-                    <ArrowRightLeft size={16} />
-                  </Button>
-                )}
-                {!sub.isOneTime && (
-                  <Button variant="ghost" size="icon" className="h-8 w-8 text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }} title="Renew">
+                  <IconAction label="Renew" className="text-indigo-400 hover:text-indigo-300 hover:bg-indigo-500/10" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
                     <RefreshCw size={16} />
-                  </Button>
+                  </IconAction>
                 )}
-                <Button variant="ghost" size="icon" className="h-8 w-8 text-slate-500 hover:text-orange-400 hover:bg-orange-500/10" onClick={() => handleDelete(sub.id)} title="Cancel Subscription">
-                  <Ban size={16} />
-                </Button>
+                <DropdownMenu modal={false}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/40" aria-label="More actions">
+                          <MoreHorizontal size={16} />
+                        </Button>
+                      </DropdownMenuTrigger>
+                    </TooltipTrigger>
+                    <TooltipContent>More actions</TooltipContent>
+                  </Tooltip>
+                  <DropdownMenuContent align="end" className="w-48">
+                    <DropdownMenuItem onClick={() => setEditingSub(sub)} className="gap-2">
+                      <Pencil size={14} className="text-blue-400" /> Edit
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => { setChangeCategorySub(sub); setChangeCategoryProduct(sub.product || ""); setChangeCategoryGmail(""); setChangeCategoryProfile(""); }} className="gap-2">
+                      <FolderInput size={14} className="text-teal-400" /> Change category
+                    </DropdownMenuItem>
+                    {!sub.isOneTime && (
+                      <DropdownMenuItem onClick={() => { setAddDaysSub(sub); setExtraDays(""); }} className="gap-2">
+                        <Clock size={14} className="text-violet-400" /> Add extra days
+                      </DropdownMenuItem>
+                    )}
+                    {canShift && (
+                      <DropdownMenuItem onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} className="gap-2">
+                        <ArrowRightLeft size={14} className="text-amber-400" /> Shift account
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => handleDelete(sub.id)} className="gap-2 text-red-400 focus:text-red-300 focus:bg-red-500/10">
+                      <Ban size={14} /> Cancel subscription
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
           </div>
@@ -814,18 +914,18 @@ export default function Dashboard() {
               <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-400">{summary?.totalActive ?? 0}</h3>
             </CardContent>
           </Card>
-          <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
+          <Card role="button" tabIndex={0} title="Open Today's Reminders" onClick={() => openReminders(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReminders(false); } }} className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40 cursor-pointer transition-colors hover:border-amber-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40">
             <CardContent className="p-4 sm:p-6">
-              <p className="text-xs sm:text-sm font-medium text-slate-400">Needs Renewal</p>
+              <p className="text-xs sm:text-sm font-medium text-slate-400 flex items-center justify-between gap-1">Needs Renewal <ChevronRight size={14} className="text-slate-600" /></p>
               <div className="flex items-center gap-2 mt-1">
                 <h3 className="text-2xl sm:text-3xl font-bold text-red-400">{summary?.totalExpired ?? 0}</h3>
                 {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-red-400" size={18} />}
               </div>
             </CardContent>
           </Card>
-          <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
+          <Card role="button" tabIndex={0} title="Open Today's Reminders" onClick={() => openReminders(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReminders(false); } }} className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40 cursor-pointer transition-colors hover:border-amber-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40">
             <CardContent className="p-4 sm:p-6">
-              <p className="text-xs sm:text-sm font-medium text-slate-400">Expiring in 3 Days</p>
+              <p className="text-xs sm:text-sm font-medium text-slate-400 flex items-center justify-between gap-1">Expiring in 3 Days <ChevronRight size={14} className="text-slate-600" /></p>
               <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-amber-400">{summary?.expiringIn3Days ?? 0}</h3>
             </CardContent>
           </Card>
@@ -847,71 +947,88 @@ export default function Dashboard() {
           )}
         </div>
 
-        {activeTab !== "Today's Reminders" && expiredProfiles.length > 0 && (
-          <Card className="overflow-hidden border-red-500/20 bg-red-500/[0.03]">
-            {/* Sticky header — always visible while scrolling */}
-            <button
-              className="w-full flex items-center justify-between px-4 sm:px-6 py-3 border-b border-red-500/15 bg-card/90 backdrop-blur-sm sticky top-0 z-10 hover:bg-muted/10 transition-colors"
-              onClick={() => setRenewalCollapsed(c => !c)}
-              aria-expanded={!renewalCollapsed}
-            >
-              <h2 className="text-sm sm:text-base font-bold text-destructive flex items-center gap-2">
-                <AlertCircle size={16} className="shrink-0" />
-                Needs Renewal
-                <span className="font-mono bg-red-500/15 text-red-400 border border-red-500/25 text-xs px-1.5 py-0.5 rounded-full">
-                  {expiredProfiles.length}
-                </span>
-              </h2>
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] text-muted-foreground hidden sm:inline">
-                  {renewalCollapsed ? "Show" : "Hide"}
-                </span>
-                {renewalCollapsed
-                  ? <ChevronDown size={15} className="text-muted-foreground" />
-                  : <ChevronUp size={15} className="text-muted-foreground" />
-                }
+        {activeTab !== REMINDERS_TAB && todayReminders.length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.06] px-4 py-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-10 w-10 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0">
+                <Bell size={18} className="text-amber-400" />
               </div>
-            </button>
-
-            {/* Scrollable body — max 400px, hidden on mobile when collapsed */}
-            {!renewalCollapsed && (
-              <div
-                className="overflow-y-auto scrollbar-dark divide-y divide-border"
-                style={{ maxHeight: "400px" }}
-              >
-                {expiredProfiles.map((sub: any) => renderProfileRow(sub, true))}
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-foreground">
+                  {reminderStats.pending > 0
+                    ? `${reminderStats.pending} customer${reminderStats.pending === 1 ? "" : "s"} still need a reminder today`
+                    : "Everyone due today has been messaged"}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {reminderStats.expired} expired · {reminderStats.soon} expiring in 3 days · {reminderStats.handled} messaged or will renew
+                </p>
               </div>
-            )}
-          </Card>
+            </div>
+            <div className="flex flex-col min-[420px]:flex-row gap-2 w-full sm:w-auto">
+              <Button variant="outline" size="sm" className="gap-1.5 flex-1 sm:flex-none border-amber-500/40 text-amber-300 hover:bg-amber-500/10" onClick={() => openReminders(false)}>
+                <Bell size={14} /> Open Today's Reminders
+              </Button>
+              {reminderStats.botReady > 0 && (
+                <Button size="sm" className="gap-1.5 flex-1 sm:flex-none bg-violet-600 hover:bg-violet-700 text-white" onClick={() => openReminders(true)}>
+                  <Bot size={14} /> Send via Bot ({reminderStats.botReady})
+                </Button>
+              )}
+            </div>
+          </div>
         )}
 
-        <div className="flex gap-1 border-b border-border pb-0 overflow-x-auto">
-          {PRODUCT_TABS.map(tab => {
-            const count = tabCounts[tab] ?? 0;
-            const isReminders = tab === "Today's Reminders";
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 text-sm font-medium border-b-2 transition-colors -mb-[1px] whitespace-nowrap flex items-center gap-1.5 ${activeTab === tab ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'}`}
-              >
-                {isReminders && <Bell size={14} />}
-                {tab}
-                {isReminders ? (
-                  count > 0 && (
-                    <Badge variant="destructive" className="text-[10px] px-1.5 py-0 h-4 ml-1">{count}</Badge>
-                  )
-                ) : (
-                  count > 0 && (
-                    <span className={`inline-flex items-center justify-center text-[10px] font-semibold px-1.5 py-0 h-4 min-w-[16px] rounded-full ml-1 transition-colors ${activeTab === tab ? 'bg-indigo-500/25 text-indigo-300' : 'bg-slate-700/60 text-slate-400'}`}>
-                      {count}
-                    </span>
-                  )
-                )}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            onClick={() => openReminders(false)}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
+              activeTab === REMINDERS_TAB
+                ? "bg-amber-500/20 border-amber-500/60 text-amber-300"
+                : "bg-amber-500/[0.06] border-amber-500/30 text-amber-300/90 hover:bg-amber-500/15"
+            }`}
+          >
+            <Bell size={14} />
+            Today's Reminders
+            {todayReminders.length > 0 && (
+              <span className="inline-flex items-center justify-center text-[10px] font-bold px-1.5 h-4 min-w-[18px] rounded-full bg-red-500 text-white">{todayReminders.length}</span>
+            )}
+          </button>
+          <span className="hidden sm:block h-6 w-px bg-border mx-1" aria-hidden />
+          {["All", ...mainTabs].map(renderCategoryChip)}
+          {moreTabs.length > 0 && (
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <button
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors ${
+                    moreTabs.includes(activeTab)
+                      ? "bg-primary/15 border-primary/50 text-primary"
+                      : "border-dashed border-border text-muted-foreground hover:text-foreground hover:bg-muted/30"
+                  }`}
+                >
+                  {moreTabs.includes(activeTab) ? (
+                    <>
+                      {activeTab}
+                      <span className="text-[10px] font-semibold px-1.5 rounded-full bg-primary/20">{tabCounts[activeTab] ?? 0}</span>
+                    </>
+                  ) : (
+                    <>More <span className="text-[11px] text-muted-foreground">({moreTabs.length})</span></>
+                  )}
+                  <ChevronDown size={14} />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-56 max-h-80 overflow-y-auto">
+                <DropdownMenuLabel className="text-[11px] text-muted-foreground font-normal">Smaller categories</DropdownMenuLabel>
+                {moreTabs.map(tab => (
+                  <DropdownMenuItem key={tab} onClick={() => setActiveTab(tab)} className={`justify-between ${activeTab === tab ? "text-primary" : ""}`}>
+                    <span className="truncate">{tab}</span>
+                    <span className="text-xs font-mono text-muted-foreground">{tabCounts[tab] ?? 0}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
         </div>
+
+        <div ref={remindersRef} className="scroll-mt-4" />
 
         {showReminders && (
           <div className="space-y-4">
@@ -1004,7 +1121,7 @@ export default function Dashboard() {
                         <div className={`flex flex-col lg:flex-row justify-between gap-4 ${handledDim}`}>
                           <div className="flex flex-wrap items-start gap-x-8 gap-y-3 flex-1 min-w-0">
                             {/* Customer */}
-                            <div className="flex items-start gap-3 min-w-0 w-44 shrink-0">
+                            <div className="flex items-start gap-3 min-w-0 w-full sm:w-56 shrink-0">
                               <Checkbox
                                 checked={isReminderSelected}
                                 onCheckedChange={() => reminderSelection.toggle(sub.id)}
