@@ -22,6 +22,7 @@ interface Settings {
   maxPerDay: number;
   lookbackMinutes: number;
   allowTv: boolean;
+  shareHouseholdLinks: boolean;
   blockedPhones: string[];
   mailboxConfigured: boolean;
   mailboxUser: string;
@@ -35,6 +36,7 @@ interface LogRow {
   product: string;
   profileName: string;
   accountEmail: string;
+  kind?: string;
   result: string;
   code: string;
   detail: string;
@@ -44,7 +46,8 @@ const RESULT_LABEL: Record<string, { text: string; cls: string }> = {
   success: { text: "Code sent", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
   no_mail: { text: "No mail", cls: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
   no_code: { text: "Mail, no code", cls: "bg-amber-500/15 text-amber-400 border-amber-500/30" },
-  link_only: { text: "Link only", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
+  link_shared: { text: "Link given", cls: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" },
+  link_only: { text: "Household (WhatsApp)", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
   limit: { text: "Limit hit", cls: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
   blocked: { text: "Blocked", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
   expired: { text: "Expired", cls: "bg-slate-500/15 text-slate-400 border-slate-500/30" },
@@ -218,6 +221,16 @@ export default function HouseholdCodeSettings() {
                   </div>
                   <Switch checked={s.allowTv} onCheckedChange={v => setS({ ...s, allowTv: v })} />
                 </div>
+                <div className="flex items-center justify-between gap-4">
+                  <div>
+                    <p className="font-medium">Give household links to customers</p>
+                    <p className="text-sm text-muted-foreground">
+                      Off (recommended until tested): customers choosing "Household" are told to message you on WhatsApp, and you open the link from "Find code" above.
+                      On: the customer gets the Netflix button link (Yes, this was me / Get code) directly. First open one link in an incognito window and check it does not open Account settings.
+                    </p>
+                  </div>
+                  <Switch checked={s.shareHouseholdLinks} onCheckedChange={v => setS({ ...s, shareHouseholdLinks: v })} />
+                </div>
                 <div>
                   <p className="font-medium flex items-center gap-2"><ShieldOff size={15} /> Blocked numbers</p>
                   <p className="text-sm text-muted-foreground mb-2">One phone number per line. These customers cannot get codes from the portal.</p>
@@ -267,7 +280,7 @@ export default function HouseholdCodeSettings() {
                         </TableCell>
                         <TableCell>
                           <div className="text-xs font-mono">{l.accountEmail || "—"}</div>
-                          <div className="text-xs text-muted-foreground">{[l.product, l.profileName].filter(Boolean).join(" · ")}</div>
+                          <div className="text-xs text-muted-foreground">{[l.kind === "household" ? "Household" : "Sign-in", l.product, l.profileName].filter(Boolean).join(" · ")}</div>
                         </TableCell>
                         <TableCell>
                           <Badge variant="outline" className={r.cls} title={l.detail}>{r.text}</Badge>
@@ -328,6 +341,7 @@ function CopyBtn({ value, label }: { value: string; label?: string }) {
 function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
   const [q, setQ] = useState("");
   const [hours, setHours] = useState(1);
+  const [type, setType] = useState<"all" | "sign_in" | "household">("all");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -339,7 +353,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
     setError("");
     setNote("");
     try {
-      const r = await api(`/admin/household-code/mails?q=${encodeURIComponent(q.trim())}&hours=${hours}`);
+      const r = await api(`/admin/household-code/mails?q=${encodeURIComponent(q.trim())}&hours=${hours}&type=${type}`);
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Search failed");
       setMatches(d.matches || []);
@@ -378,6 +392,13 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
             {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Fetch
           </Button>
         </form>
+        <div className="flex flex-wrap gap-2">
+          {([["all", "All mails"], ["sign_in", "🔑 Sign-in code"], ["household", "🏠 Household"]] as const).map(([v, label]) => (
+            <Button key={v} type="button" size="sm" variant={type === v ? "default" : "outline"} onClick={() => setType(v)}>
+              {label}
+            </Button>
+          ))}
+        </div>
         {!mailboxReady && <p className="text-sm text-amber-400">Set up the mailbox first (see Status below).</p>}
         {error && <p className="text-sm text-red-400">{error}</p>}
         {note && <p className="text-sm text-muted-foreground">{note}</p>}
@@ -416,6 +437,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
                   <div className="flex items-center gap-3">
                     <span className="text-3xl font-black font-mono tracking-[0.2em] text-emerald-400">{m.code}</span>
                     <CopyBtn value={m.code} label="Copy code" />
+                    <CopyBtn value={`আপনার Netflix কোড: ${m.code}\nকয়েক মিনিটের মধ্যে ব্যবহার করুন।`} label="Copy WhatsApp reply" />
                   </div>
                 )}
                 {m.links.length > 0 && (
@@ -426,6 +448,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
                           <ExternalLink size={14} /> {l.label}
                         </Button>
                         <CopyBtn value={l.url} />
+                        <CopyBtn value={`এই লিংকে ক্লিক করে Netflix পেজে "${l.label}" কনফার্ম করুন, তারপর TV/ডিভাইসে ফিরে যান:\n${l.url}`} label="Copy WhatsApp reply" />
                       </div>
                     ))}
                   </div>

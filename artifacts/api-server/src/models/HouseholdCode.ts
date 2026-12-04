@@ -9,6 +9,8 @@ const settingsSchema = new mongoose.Schema({
   maxPerDay: { type: Number, default: 10 },
   lookbackMinutes: { type: Number, default: 15 },
   allowTv: { type: Boolean, default: false },
+  // Give customers the household mail button link in the portal (off until tested).
+  shareHouseholdLinks: { type: Boolean, default: false },
   // Core phone digits (no 880 / leading 0) that may not request codes.
   blockedPhones: { type: [String], default: [] },
   updatedAt: { type: Date, default: Date.now },
@@ -24,6 +26,7 @@ export interface CodeSettingsValue {
   maxPerDay: number;
   lookbackMinutes: number;
   allowTv: boolean;
+  shareHouseholdLinks: boolean;
   blockedPhones: string[];
 }
 
@@ -35,6 +38,7 @@ export async function getCodeSettings(): Promise<CodeSettingsValue> {
     maxPerDay: doc?.maxPerDay ?? 10,
     lookbackMinutes: doc?.lookbackMinutes ?? 15,
     allowTv: Boolean(doc?.allowTv),
+    shareHouseholdLinks: Boolean(doc?.shareHouseholdLinks),
     blockedPhones: Array.isArray(doc?.blockedPhones) ? doc.blockedPhones : [],
   };
 }
@@ -47,7 +51,8 @@ const logSchema = new mongoose.Schema({
   profileName: { type: String, default: "" },
   accountEmail: { type: String, default: "" },
   ip: { type: String, default: "" },
-  result: { type: String, index: true }, // success | no_mail | no_code | link_only | limit | blocked | expired | tv | not_found | error | disabled
+  kind: { type: String, default: "sign_in" }, // sign_in | household | admin
+  result: { type: String, index: true }, // success | link_shared | no_mail | no_code | link_only | limit | blocked | expired | tv | not_found | error | disabled
   code: { type: String, default: "" },
   detail: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now, index: true },

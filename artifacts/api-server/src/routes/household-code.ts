@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
-import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails } from "../lib/codeMailbox";
+import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails, mailMatchesKind } from "../lib/codeMailbox";
 import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { getSubscriptionModel } from "../lib/tenantDb";
 
@@ -28,6 +28,7 @@ router.put("/admin/household-code/settings", async (req, res): Promise<void> => 
     maxPerDay: clampInt(b.maxPerDay, 1, 100, cur.maxPerDay),
     lookbackMinutes: clampInt(b.lookbackMinutes, 5, 60, cur.lookbackMinutes),
     allowTv: typeof b.allowTv === "boolean" ? b.allowTv : cur.allowTv,
+    shareHouseholdLinks: typeof b.shareHouseholdLinks === "boolean" ? b.shareHouseholdLinks : cur.shareHouseholdLinks,
     blockedPhones: Array.isArray(b.blockedPhones)
       ? [...new Set((b.blockedPhones as unknown[]).map(p => corePhoneDigits(String(p))).filter(p => p.length >= 10))]
       : cur.blockedPhones,
@@ -61,6 +62,7 @@ router.get("/admin/household-code/logs", async (req, res): Promise<void> => {
       product: r.product,
       profileName: r.profileName,
       accountEmail: r.accountEmail,
+      kind: r.kind || "sign_in",
       result: r.result,
       code: r.code,
       detail: r.detail,
@@ -112,7 +114,9 @@ router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
   }
 
   try {
-    const mails = await searchNetflixMails({ accounts, hours, limit: 30 });
+    const type = String(req.query.type || "all");
+    let mails = await searchNetflixMails({ accounts, hours, limit: 40 });
+    if (type === "sign_in" || type === "household") mails = mails.filter(m => mailMatchesKind(m, type));
     res.json({ matches, accounts, mails });
   } catch (err: any) {
     console.error("[code] admin mail search failed:", err?.message || err);
