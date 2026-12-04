@@ -528,7 +528,7 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="rounded-lg border border-slate-800 p-3">
                 <p className="text-2xl font-bold text-emerald-400">{data.forwarding.filter(f => f.inSubscriptions).length}</p>
-                <p className="text-xs text-muted-foreground">Accounts forwarding</p>
+                <p className="text-xs text-muted-foreground">Your accounts forwarding</p>
               </div>
               <div className="rounded-lg border border-slate-800 p-3">
                 <p className="text-2xl font-bold text-amber-400">{data.missing.length}</p>
@@ -541,19 +541,19 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
             </div>
             <div className="flex gap-2">
               <Button size="sm" variant={tab === "forwarding" ? "default" : "outline"} onClick={() => setTab("forwarding")}>
-                Forwarding ({data.forwarding.length})
+                Forwarding ({data.forwarding.filter(f => f.inSubscriptions).length}{data.forwarding.some(f => !f.inSubscriptions) ? ` + ${data.forwarding.filter(f => !f.inSubscriptions).length} other` : ""})
               </Button>
               <Button size="sm" variant={tab === "missing" ? "default" : "outline"} onClick={() => setTab("missing")}>
                 No mail yet ({data.missing.length})
               </Button>
             </div>
             <div className="max-h-96 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800">
-              {tab === "forwarding" && data.forwarding.map(f => (
+              {tab === "forwarding" && [...data.forwarding].sort((a, b) => Number(b.inSubscriptions) - Number(a.inSubscriptions)).map(f => (
                 <div key={f.account} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
                   <div className="min-w-0">
                     <p className="font-mono truncate">{f.account}</p>
                     <p className="text-xs text-muted-foreground">
-                      {f.inSubscriptions ? `${f.customers} customer(s)` : "Not in your subscriptions"}
+                      {f.inSubscriptions ? `${f.customers} active customer(s)` : "Other: not a Netflix account in your subscriptions"}
                     </p>
                   </div>
                   <div className="text-right text-xs text-muted-foreground whitespace-nowrap">
