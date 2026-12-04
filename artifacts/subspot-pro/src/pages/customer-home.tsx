@@ -411,6 +411,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60 }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
+      if (data.error === "LINK_ONLY") { setCode({ stage: "error", message: "Netflix এই মেইলে কোডের বদলে একটা লিংক পাঠিয়েছে। কোডের জন্য WhatsApp এ মেসেজ দিন।" }); return; }
       if (data.error === "TV_DEVICE") { setCode({ stage: "error", message: "TV এর জন্য অটো কোড পাওয়া যায় না। WhatsApp এ মেসেজ দিন।" }); return; }
       setCode({ stage: "error", message: data.error || "কোড পাওয়া যায়নি। একটু পর আবার চেষ্টা করুন।" });
     } catch {

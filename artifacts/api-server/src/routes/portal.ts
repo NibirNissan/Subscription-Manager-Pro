@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
-import { google } from "googleapis";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
 import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
+import { getCodeSettings, HouseholdCodeLog } from "../models/HouseholdCode";
+import { findNetflixCode, mailboxConfigured } from "../lib/codeMailbox";
 
 const router: IRouter = Router();
 
@@ -163,385 +164,126 @@ router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
 });
 
 // ---------------------------------------------------------------------------
-// In-memory rate limiter: 3 OTP requests per hour per (phone::product) key
+// POST /api/portal/:sellerUsername/otp   Body: { phone, product }
+// Public. Returns the Netflix code from the forwarded-mail inbox.
+// Only for the main business (super admin) portal. Rules come from the
+// HouseholdCodeSettings document edited in the admin panel.
 // ---------------------------------------------------------------------------
-interface RateBucket { count: number; resetAt: number }
-const rateLimiter = new Map<string, RateBucket>();
-const MAX_REQUESTS = 3;
-const WINDOW_MS = 60 * 60 * 1000;
-
-function checkRateLimit(key: string): { allowed: boolean; remaining: number; resetInMs: number } {
-  const now = Date.now();
-  let bucket = rateLimiter.get(key);
-  if (!bucket || now >= bucket.resetAt) {
-    bucket = { count: 0, resetAt: now + WINDOW_MS };
-    rateLimiter.set(key, bucket);
-  }
-  if (bucket.count >= MAX_REQUESTS) {
-    return { allowed: false, remaining: 0, resetInMs: bucket.resetAt - now };
-  }
-  bucket.count += 1;
-  return { allowed: true, remaining: MAX_REQUESTS - bucket.count, resetInMs: bucket.resetAt - now };
-}
-
-// ---------------------------------------------------------------------------
-// Gmail API helpers
-// ---------------------------------------------------------------------------
-function getGmailClient() {
-  const oauth2 = new google.auth.OAuth2(
-    process.env.GMAIL_CLIENT_ID,
-    process.env.GMAIL_CLIENT_SECRET,
-  );
-  oauth2.setCredentials({ refresh_token: process.env.GMAIL_REFRESH_TOKEN });
-  return google.gmail({ version: "v1", auth: oauth2 });
-}
-
-function decodeBase64url(data: string): string {
-  return Buffer.from(data.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf-8");
-}
-
-// Returns the raw HTML of the email (prefers text/html part, falls back to text/plain)
-function extractRawHtmlFromPayload(payload: any): string {
-  if (!payload) return "";
-  const mimeType: string = payload.mimeType || "";
-
-  if (mimeType === "text/html" && payload.body?.data) {
-    return decodeBase64url(payload.body.data);
-  }
-  if (mimeType === "text/plain" && payload.body?.data) {
-    return decodeBase64url(payload.body.data);
-  }
-  if (payload.parts && Array.isArray(payload.parts)) {
-    // Prefer HTML part for link extraction
-    const htmlPart = payload.parts.find((p: any) => p.mimeType === "text/html");
-    if (htmlPart) return extractRawHtmlFromPayload(htmlPart);
-    // Recurse into nested multipart
-    for (const part of payload.parts) {
-      const result = extractRawHtmlFromPayload(part);
-      if (result) return result;
-    }
-  }
-  return "";
-}
-
-// Convert HTML to plain readable text
-function htmlToText(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, "")
-    .replace(/<style[\s\S]*?<\/style>/gi, "")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-// Extract OTP code from plain text — tries specific patterns first, then generic
-function extractOtpCode(text: string): string | null {
-  if (!text) return null;
-  const patterns = [
-    /temporary access code[^\d]*(\d{4,8})/i,
-    /temporary code[^\d]*(\d{4,8})/i,
-    /access code[:\s]+(\d{4,8})/i,
-    /your code[:\s]+(\d{4,8})/i,
-    /verification code[:\s]+(\d{4,8})/i,
-    /code[:\s]+(\d{4,8})/i,
-    // NOTE: no "any 4/6 digit number" fallback. It used to pick up years
-    // (e.g. "2026") or footer numbers and show customers a wrong code.
-  ];
-  for (const p of patterns) {
-    const m = text.match(p);
-    if (m) return m[1];
-  }
-  return null;
-}
-
-// Find the "Get Code" / "Verify" link URL from the raw email HTML
-// Netflix now sends a button link instead of putting the code in the body
-function extractGetCodeUrl(html: string): string | null {
-  // Strategy 1: anchor tag whose visible text matches "get code", "verify", "access code", etc.
-  const anchorRe = /<a(?:\s[^>]*)?\shref=['"]([^'"]+)['"][^>]*>([\s\S]*?)<\/a>/gi;
-  let match: RegExpExecArray | null;
-  while ((match = anchorRe.exec(html)) !== null) {
-    const href = match[1].trim();
-    const label = match[2].replace(/<[^>]+>/g, "").toLowerCase().trim();
-    if (/get\s*code|access\s*code/i.test(label)) {
-      return href;
-    }
-  }
-
-  // Strategy 2: Netflix travel/verify/code URLs inside href attributes
-  const netflixHrefRe = /href=['"]?(https?:\/\/(?:www\.|mailer\.)?netflix\.com\/[^'">\s]*(?:travel|verify|code|access|member)[^'">\s]*)/gi;
-  while ((match = netflixHrefRe.exec(html)) !== null) {
-    return match[1];
-  }
-
-  // Strategy 3: click-tracking mailer.netflix.com links (redirect to the verify page)
-  const mailerRe = /href=['"]?(https?:\/\/mailer\.netflix\.com[^'">\s]+)/gi;
-  match = mailerRe.exec(html);
-  if (match) return match[1];
-
-  // Strategy 4: any Netflix.com link (last resort)
-  const anyNetflixRe = /href=['"]?(https?:\/\/(?:www\.)?netflix\.com\/[^'">\s]+)/gi;
-  match = anyNetflixRe.exec(html);
-  if (match) return match[1];
-
-  return null;
-}
-
-// Follow a Netflix "Get Code" link and extract the numeric code from the landing page
-async function fetchCodeFromNetflixPage(url: string): Promise<string | null> {
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 12000);
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-        "Accept-Language": "en-US,en;q=0.9",
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) return null;
-    const html = await res.text();
-    return extractOtpCode(htmlToText(html));
-  } catch {
-    return null;
-  }
-}
-
-// Main function: get Netflix OTP from master Gmail inbox
-// Tries the "Get Code" link approach first, falls back to direct body extraction
-async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<{ code: string | null; debugInfo: string }> {
-  const gmail = getGmailClient();
-  const afterTimestamp = Math.floor((Date.now() - 10 * 60 * 1000) / 1000);
-
-  // Broad search — we verify the recipient ourselves below
-  const query = `from:info@account.netflix.com after:${afterTimestamp}`;
-
-  const listRes = await gmail.users.messages.list({ userId: "me", q: query, maxResults: 10 });
-  const messages = listRes.data.messages;
-  if (!messages || messages.length === 0) {
-    return { code: null, debugInfo: "no_emails_found" };
-  }
-
-  for (const msg of messages) {
-    const fullMsg = await gmail.users.messages.get({ userId: "me", id: msg.id!, format: "full" });
-    const payload = fullMsg.data.payload;
-    if (!payload) continue;
-
-    const headers: Array<{ name: string; value: string }> = payload.headers || [];
-
-    // Verify the original recipient matches the customer's Netflix account email
-    const toHeader = headers.find(h => h.name.toLowerCase() === "to")?.value || "";
-    const deliveredTo = headers.find(h => h.name.toLowerCase() === "delivered-to")?.value || "";
-    const xFwdTo = headers.find(h => h.name.toLowerCase() === "x-forwarded-to")?.value || "";
-    const recipientText = [toHeader, deliveredTo, xFwdTo].join(" ").toLowerCase();
-    const targetEmail = netflixAccountEmail.toLowerCase();
-
-    // Skip if headers are present but none contain the customer's email
-    if (recipientText.trim().length > 0 && !recipientText.includes(targetEmail)) {
-      continue;
-    }
-
-    const subject = headers.find(h => h.name.toLowerCase() === "subject")?.value || "";
-    const rawHtml = extractRawHtmlFromPayload(payload);
-
-    // ── Approach 1: find and follow the "Get Code" button link ──
-    const codeUrl = extractGetCodeUrl(rawHtml);
-    if (codeUrl) {
-      const codeFromPage = await fetchCodeFromNetflixPage(codeUrl);
-      if (codeFromPage) return { code: codeFromPage, debugInfo: "link_followed" };
-    }
-
-    // ── Approach 2: extract code directly from email body / subject ──
-    let code = extractOtpCode(subject);
-    if (!code) code = extractOtpCode(htmlToText(rawHtml));
-    if (code) return { code, debugInfo: "direct_extraction" };
-  }
-
-  return { code: null, debugInfo: "emails_found_no_code" };
-}
-
-// ---------------------------------------------------------------------------
-// POST /api/portal/:sellerUsername/otp
-// Body: { phone, product }
-// Public endpoint — no auth required (customer portal)
-// ---------------------------------------------------------------------------
-const otpIpLimiter = createLimiter(10, 60 * 60 * 1000);
+const otpIpLimiter = createLimiter(15, 60 * 60 * 1000);
 
 router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
-  // The code service stays off until the mailbox reader is set up and the
-  // admin turns it on with HOUSEHOLD_CODE_ENABLED=true. The portal shows a
-  // friendly "contact us on WhatsApp" message for this error code.
-  if (process.env.HOUSEHOLD_CODE_ENABLED !== "true") {
+  const sellerUsername = String(req.params.sellerUsername);
+  const ip = clientIp(req);
+  const { phone: rawPhone, product } = req.body as { phone?: string; product?: string };
+
+  const settings = await getCodeSettings();
+  const seller = await getSellerBySlug(sellerUsername);
+  if (!seller || !(seller as any).isSuperAdmin || !settings.enabled || !mailboxConfigured()) {
     res.status(503).json({ error: "CODE_SERVICE_NOT_READY" });
     return;
   }
 
-  const ipHit = otpIpLimiter(`otp::${clientIp(req)}`);
-  if (!ipHit.allowed) {
-    res.status(429).json({ error: "Too many code requests from this device. Please try again later." });
+  if (!otpIpLimiter(`otp::${ip}`).allowed) {
+    res.status(429).json({ error: "এই ডিভাইস থেকে অনেকবার চেষ্টা করা হয়েছে। কিছুক্ষণ পর আবার চেষ্টা করুন।" });
     return;
   }
 
-  if (
-    !process.env.GMAIL_CLIENT_ID ||
-    !process.env.GMAIL_CLIENT_SECRET ||
-    !process.env.GMAIL_REFRESH_TOKEN
-  ) {
-    res.status(503).json({ error: "OTP service is not configured. Contact admin." });
+  const phone = corePhoneDigits(rawPhone || "");
+  if (phone.length < 10 || !product) {
+    res.status(400).json({ error: "Phone number and product are required." });
     return;
   }
 
-  const { sellerUsername } = req.params;
-  const { phone: rawPhone, product } = req.body as { phone?: string; product?: string };
+  const log = (result: string, extra: Record<string, unknown> = {}) =>
+    HouseholdCodeLog.create({ phone, product, ip, result, ...extra }).catch(() => {});
 
-  if (!rawPhone || !product) {
-    res.status(400).json({ error: "phone and product are required" });
+  if (settings.blockedPhones.includes(phone)) {
+    await log("blocked");
+    res.status(403).json({ error: "আপনার জন্য অটো কোড বন্ধ আছে। WhatsApp এ যোগাযোগ করুন।" });
     return;
   }
 
-  const phone = corePhoneDigits(rawPhone);
-  if (phone.length < 10) {
-    res.status(400).json({ error: "Please enter your full phone number." });
-    return;
-  }
-  const rlKey = `${sellerUsername}::${phone}::${product.toLowerCase()}`;
-
-  const rl = checkRateLimit(rlKey);
-  if (!rl.allowed) {
-    const minutesLeft = Math.ceil(rl.resetInMs / 60000);
-    res.status(429).json({
-      error: `Too many requests. You can request an OTP ${MAX_REQUESTS} times per hour. Try again in ~${minutesLeft} minute(s).`,
-    });
-    return;
-  }
-
-  // Find seller + tenant DB
-  const sellerResult = await getSellerDb(sellerUsername);
-  if (!sellerResult) {
-    res.status(404).json({ error: "Seller not found." });
-    return;
-  }
-
-  // Find subscription in tenant DB
-  const Sub = getSubscriptionModel(sellerResult.db);
-  const sub = await Sub.findOne({
+  const db = await getTenantConnection((seller as any).tenantMongoUri);
+  const Sub = getSubscriptionModel(db);
+  const escapedProduct = product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const subs = await Sub.find({
     whatsappNumber: { $regex: phoneEndRegex(phone) },
-    isCancelled: { $ne: true },
-    product: { $regex: new RegExp(`^${product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
+    product: { $regex: new RegExp(`^${escapedProduct}$`, "i") },
     isDeleted: { $ne: true },
-  }).lean() as any;
+    isCancelled: { $ne: true },
+  }).lean() as any[];
 
+  // Prefer an active one if the customer has several of the same product.
+  const active = subs.filter(s => s.isOneTime || new Date(s.expiryDate).getTime() > Date.now());
+  const sub = active[0] || subs[0];
   if (!sub) {
-    res.status(404).json({ error: "Subscription not found for this phone number and product." });
+    await log("not_found");
+    res.status(404).json({ error: "এই নাম্বারে এই সাবস্ক্রিপশন পাওয়া যায়নি।" });
     return;
   }
 
-  // Must be active
-  const daysLeft = Math.ceil((new Date(sub.expiryDate).getTime() - Date.now()) / 86400000);
-  if (daysLeft <= 0) {
-    res.status(403).json({ error: "Your subscription has expired. Please renew to use this feature." });
+  const base = {
+    customerName: sub.customerName || "",
+    profileName: sub.profileName || "",
+    accountEmail: (sub.gmail || "").trim().toLowerCase(),
+  };
+
+  if (!active.length) {
+    await log("expired", base);
+    res.status(403).json({ error: "আপনার সাবস্ক্রিপশনের মেয়াদ শেষ। রিনিউ করলে কোড পাবেন।" });
     return;
   }
 
-  // TV devices excluded
-  const deviceName = (sub.deviceName || "").toLowerCase();
-  if (deviceName.includes("tv") || sub.deviceType === "TV") {
+  const isTv = /tv/i.test(sub.deviceName || "") || sub.deviceType === "TV";
+  if (isTv && !settings.allowTv) {
+    await log("tv", base);
     res.status(403).json({ error: "TV_DEVICE" });
     return;
   }
 
-  const netflixEmail = (sub.gmail || "").trim().toLowerCase();
-  if (!netflixEmail) {
-    res.status(400).json({ error: "No Netflix account email is linked to this subscription. Contact admin." });
+  if (!base.accountEmail) {
+    await log("error", { ...base, detail: "no account email on subscription" });
+    res.status(400).json({ error: "এই সাবস্ক্রিপশনে কোনো Netflix একাউন্ট যুক্ত নেই। WhatsApp এ যোগাযোগ করুন।" });
+    return;
+  }
+
+  // Per-customer limits, counted from the log so they survive restarts.
+  const counted = { phone, result: { $in: ["success", "no_mail", "no_code", "link_only"] } };
+  const [lastHour, lastDay] = await Promise.all([
+    HouseholdCodeLog.countDocuments({ ...counted, createdAt: { $gte: new Date(Date.now() - 3600_000) } }),
+    HouseholdCodeLog.countDocuments({ ...counted, createdAt: { $gte: new Date(Date.now() - 86400_000) } }),
+  ]);
+  if (lastHour >= settings.maxPerHour || lastDay >= settings.maxPerDay) {
+    await log("limit", base);
+    res.status(429).json({
+      error: lastHour >= settings.maxPerHour
+        ? `ঘণ্টায় সর্বোচ্চ ${settings.maxPerHour} বার কোড নেওয়া যায়। একটু পর আবার চেষ্টা করুন।`
+        : `দিনে সর্বোচ্চ ${settings.maxPerDay} বার কোড নেওয়া যায়। আগামীকাল আবার চেষ্টা করুন বা WhatsApp এ যোগাযোগ করুন।`,
+    });
     return;
   }
 
   try {
-    const { code, debugInfo } = await fetchNetflixOtpFromGmail(netflixEmail);
-
-    if (!code) {
-      const msg = debugInfo === "no_emails_found"
-        ? "No Netflix email found in the last 10 minutes. Please click 'Send Email' on Netflix, wait 30 seconds, then try again."
-        : "No code found. Please click 'Send Email' on Netflix, wait 30 seconds, then try again.";
-      res.status(404).json({ error: msg, remaining: rl.remaining });
+    const r = await findNetflixCode(base.accountEmail, settings.lookbackMinutes);
+    if (r.kind === "code") {
+      await log("success", { ...base, code: r.code, detail: r.subject });
+      res.json({ code: r.code, receivedAt: r.receivedAt.toISOString() });
       return;
     }
-
-    res.json({ code, remaining: rl.remaining });
-  } catch (err: any) {
-    // Log the real error server-side so we can diagnose it
-    console.error("[OTP] Gmail API error:", err?.message || err);
-    const msg = (err?.message || "").toLowerCase();
-    if (msg.includes("insufficient") || msg.includes("scope") || msg.includes("forbidden")) {
-      res.status(403).json({ error: "Gmail API permission error: the token does not have email read access. Contact admin to re-authorise." });
-    } else if (msg.includes("invalid_grant") || msg.includes("token expired") || err?.response?.status === 401) {
-      res.status(401).json({ error: "Gmail API authentication failed. The refresh token may have expired — contact admin." });
-    } else if (msg.includes("quota") || msg.includes("rate limit") || err?.response?.status === 429) {
-      res.status(429).json({ error: "Gmail API quota exceeded. Please try again in a few minutes." });
-    } else {
-      res.status(500).json({ error: `Email service error: ${err?.message || "Unknown error"}. Please try again.` });
+    if (r.kind === "link_only") {
+      await log("link_only", { ...base, detail: r.subject });
+      res.status(404).json({ error: "LINK_ONLY" });
+      return;
     }
+    await log(r.kind, { ...base, detail: r.kind === "no_code" ? r.subject : "" });
+    res.status(404).json({
+      error: `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো কোড আসেনি। Netflix এ "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`,
+    });
+  } catch (err: any) {
+    console.error("[code] mailbox error:", err?.message || err);
+    await log("error", { ...base, detail: String(err?.message || err).slice(0, 300) });
+    res.status(502).json({ error: "এই মুহূর্তে কোড আনা যাচ্ছে না। একটু পর চেষ্টা করুন বা WhatsApp এ যোগাযোগ করুন।" });
   }
 });
-
-// ---------------------------------------------------------------------------
-// Startup Gmail connectivity probe — runs once when the module is loaded
-// ---------------------------------------------------------------------------
-(async () => {
-  if (
-    !process.env.GMAIL_CLIENT_ID ||
-    !process.env.GMAIL_CLIENT_SECRET ||
-    !process.env.GMAIL_REFRESH_TOKEN
-  ) {
-    console.warn("[OTP] ⚠️  Gmail secrets not set — OTP feature disabled.");
-    return;
-  }
-  const token = process.env.GMAIL_REFRESH_TOKEN || "";
-  console.log(`[OTP] Token loaded — length: ${token.length}, starts with: "${token.slice(0, 8)}..."`);
-  try {
-    // Exchange refresh token for access token and inspect its scopes
-    const oauth2 = new google.auth.OAuth2(
-      process.env.GMAIL_CLIENT_ID,
-      process.env.GMAIL_CLIENT_SECRET,
-    );
-    oauth2.setCredentials({ refresh_token: token });
-    const { credentials } = await oauth2.refreshAccessToken();
-    const accessToken = credentials.access_token;
-    if (accessToken) {
-      const infoRes = await fetch(`https://www.googleapis.com/oauth2/v1/tokeninfo?access_token=${accessToken}`);
-      const info: any = await infoRes.json();
-      if (info.error) {
-        console.error("[OTP] Token info error:", info.error, info.error_description);
-      } else {
-        console.log("[OTP] Token scopes:", info.scope || "(none)");
-        const hasGmail = (info.scope || "").includes("gmail.readonly") || (info.scope || "").includes("mail.google");
-        if (hasGmail) {
-          console.log("[OTP] ✅ gmail.readonly scope confirmed — ready.");
-        } else {
-          console.error("[OTP] ❌ gmail.readonly scope missing. Token only has:", info.scope);
-          // Print the exact URL the user should visit to get the correct token
-          const authUrl = `https://accounts.google.com/o/oauth2/auth?client_id=${encodeURIComponent(process.env.GMAIL_CLIENT_ID!)}&redirect_uri=${encodeURIComponent("https://developers.google.com/oauthplayground")}&response_type=code&scope=${encodeURIComponent("https://www.googleapis.com/auth/gmail.readonly")}&access_type=offline&prompt=consent`;
-          console.log("[OTP] 👉 Visit this URL to authorise with the correct scope:");
-          console.log("[OTP] " + authUrl);
-          console.log("[OTP] After approving, paste the auth code into OAuth Playground Step 2 to get a refresh token.");
-        }
-      }
-    }
-    // Try the real Gmail API call
-    const gmail = getGmailClient();
-    await gmail.users.labels.list({ userId: "me" });
-    console.log("[OTP] ✅ Gmail API connected and token is valid.");
-  } catch (err: any) {
-    console.error("[OTP] ❌ Gmail API startup check FAILED:", err?.message || err);
-  }
-})();
 
 export default router;
