@@ -11,6 +11,10 @@ const __dirname = path.dirname(__filename);
 
 const app: Express = express();
 
+// Render sits behind one proxy; trust it so req.ip is the real client IP
+// (used by the customer portal rate limits).
+app.set("trust proxy", 1);
+
 app.use(
   (pinoHttp as any)({
     logger,

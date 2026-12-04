@@ -330,7 +330,7 @@ export default function Login() {
           {/* Customer Portal CTA */}
           <div className="flex justify-center mt-6">
             <a
-              href="https://portal.thesubspot.com/portal/subspot"
+              href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/customer`}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl text-sm font-semibold transition-all group w-full max-w-xs justify-center"

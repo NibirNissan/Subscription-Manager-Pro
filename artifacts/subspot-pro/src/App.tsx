@@ -13,11 +13,11 @@ import Finance from "@/pages/finance";
 import Customers from "@/pages/customers";
 import CheckStatus from "@/pages/check-status";
 import ManagePricing from "@/pages/manage-pricing";
-import CustomerPortal from "@/pages/customer-portal";
 import ShopManager from "@/pages/shop-manager";
 import ManageEmployees from "@/pages/manage-employees";
 import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
+import CustomerHome from "@/pages/customer-home";
 import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
 import CategoryManager from "@/pages/category-manager";
@@ -36,6 +36,15 @@ setAuthTokenGetter(() => getAuthToken());
 
 const queryClient = new QueryClient();
 
+const DEFAULT_PORTAL_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
+
+// The main business gets the new portal; other sellers keep their current one.
+function PortalBySlug({ params }: { params: { brandSlug: string } }) {
+  return params.brandSlug.toLowerCase() === DEFAULT_PORTAL_SLUG.toLowerCase()
+    ? <CustomerHome />
+    : <DynamicPortal />;
+}
+
 function Router() {
   return (
     <Switch>
@@ -46,9 +55,12 @@ function Router() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/check-status" component={CheckStatus} />
       <Route path="/status" component={CheckStatus} />
-      <Route path="/customer-portal" component={CustomerPortal} />
-      <Route path="/portal" component={DynamicPortal} />
-      <Route path="/portal/:brandSlug" component={DynamicPortal} />
+      {/* Customer portal: short links for the main business */}
+      <Route path="/customer" component={CustomerHome} />
+      <Route path="/customer/" component={CustomerHome} />
+      <Route path="/customer-portal" component={CustomerHome} />
+      <Route path="/portal" component={CustomerHome} />
+      <Route path="/portal/:brandSlug" component={PortalBySlug} />
       <Route path="/" component={Dashboard} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />

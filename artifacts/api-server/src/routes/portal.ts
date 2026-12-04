@@ -2,6 +2,7 @@ import { Router, type IRouter } from "express";
 import { google } from "googleapis";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
+import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
 
 const router: IRouter = Router();
 
@@ -24,8 +25,8 @@ function calcDaysLeft(expiryDate: Date): number {
   return Math.ceil((expiryDate.getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<void> => {
-  const { sellerUsername } = req.params;
+router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req, res): Promise<void> => {
+  const sellerUsername = String(req.params.sellerUsername);
   const phone = ((req.query.phone as string) || "").replace(/\s+/g, "");
 
   if (!phone || phone.length < 6) {
@@ -41,17 +42,16 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
 
   const Sub = getSubscriptionModel(result.db);
 
-  let digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("880")) digits = digits.slice(3);
-  if (digits.startsWith("0")) digits = digits.slice(1);
+  const digits = corePhoneDigits(phone);
 
-  if (digits.length < 6) {
+  // Require a full local number (10 core digits for BD) so partial
+  // numbers cannot be used to sweep other customers' accounts.
+  if (digits.length < 10) {
     res.json({ found: false, subscriptions: [] });
     return;
   }
 
-  const phonePattern = digits.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$";
-  const regex = new RegExp(phonePattern);
+  const regex = phoneEndRegex(digits);
 
   const subs = await Sub.find({
     whatsappNumber: { $regex: regex },
@@ -249,8 +249,8 @@ function extractOtpCode(text: string): string | null {
     /your code[:\s]+(\d{4,8})/i,
     /verification code[:\s]+(\d{4,8})/i,
     /code[:\s]+(\d{4,8})/i,
-    /\b(\d{6})\b/,
-    /\b(\d{4})\b/,
+    // NOTE: no "any 4/6 digit number" fallback. It used to pick up years
+    // (e.g. "2026") or footer numbers and show customers a wrong code.
   ];
   for (const p of patterns) {
     const m = text.match(p);
@@ -268,7 +268,7 @@ function extractGetCodeUrl(html: string): string | null {
   while ((match = anchorRe.exec(html)) !== null) {
     const href = match[1].trim();
     const label = match[2].replace(/<[^>]+>/g, "").toLowerCase().trim();
-    if (/get\s*code|access\s*code|verify|get\s*access|watch\s*temp|traveling/i.test(label)) {
+    if (/get\s*code|access\s*code/i.test(label)) {
       return href;
     }
   }
@@ -373,7 +373,23 @@ async function fetchNetflixOtpFromGmail(netflixAccountEmail: string): Promise<{ 
 // Body: { phone, product }
 // Public endpoint — no auth required (customer portal)
 // ---------------------------------------------------------------------------
+const otpIpLimiter = createLimiter(10, 60 * 60 * 1000);
+
 router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
+  // The code service stays off until the mailbox reader is set up and the
+  // admin turns it on with HOUSEHOLD_CODE_ENABLED=true. The portal shows a
+  // friendly "contact us on WhatsApp" message for this error code.
+  if (process.env.HOUSEHOLD_CODE_ENABLED !== "true") {
+    res.status(503).json({ error: "CODE_SERVICE_NOT_READY" });
+    return;
+  }
+
+  const ipHit = otpIpLimiter(`otp::${clientIp(req)}`);
+  if (!ipHit.allowed) {
+    res.status(429).json({ error: "Too many code requests from this device. Please try again later." });
+    return;
+  }
+
   if (
     !process.env.GMAIL_CLIENT_ID ||
     !process.env.GMAIL_CLIENT_SECRET ||
@@ -391,7 +407,11 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     return;
   }
 
-  const phone = rawPhone.replace(/\s+/g, "");
+  const phone = corePhoneDigits(rawPhone);
+  if (phone.length < 10) {
+    res.status(400).json({ error: "Please enter your full phone number." });
+    return;
+  }
   const rlKey = `${sellerUsername}::${phone}::${product.toLowerCase()}`;
 
   const rl = checkRateLimit(rlKey);
@@ -413,7 +433,8 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   // Find subscription in tenant DB
   const Sub = getSubscriptionModel(sellerResult.db);
   const sub = await Sub.findOne({
-    whatsappNumber: { $regex: phone.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") },
+    whatsappNumber: { $regex: phoneEndRegex(phone) },
+    isCancelled: { $ne: true },
     product: { $regex: new RegExp(`^${product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") },
     isDeleted: { $ne: true },
   }).lean() as any;
