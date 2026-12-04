@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getAccountInventoryModel, getSubscriptionModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
 
@@ -144,7 +144,7 @@ router.get("/inventory/suggest", requireAuth, async (req, res): Promise<void> =>
   res.json(available);
 });
 
-router.post("/inventory", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/inventory", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
   const Sub = getSubscriptionModel(db);
@@ -173,7 +173,7 @@ router.post("/inventory", requireAuth, requireAdmin, async (req, res): Promise<v
   res.status(201).json(enriched[0]);
 });
 
-router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.put("/inventory/:id", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
   const Sub = getSubscriptionModel(db);
@@ -212,7 +212,7 @@ router.put("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promis
   res.json(enriched[0]);
 });
 
-router.patch("/inventory/:id/toggle-dead", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.patch("/inventory/:id/toggle-dead", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
   const Sub = getSubscriptionModel(db);
@@ -229,7 +229,7 @@ router.patch("/inventory/:id/toggle-dead", requireAuth, requireAdmin, async (req
   res.json(enriched[0]);
 });
 
-router.delete("/inventory/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/inventory/:id", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
 
@@ -240,7 +240,7 @@ router.delete("/inventory/:id", requireAuth, requireAdmin, async (req, res): Pro
   res.json({ message: "Deleted" });
 });
 
-router.post("/inventory/recalculate", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/inventory/recalculate", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
   const Sub = getSubscriptionModel(db);
@@ -289,7 +289,7 @@ router.post("/inventory/recalculate", requireAuth, requireAdmin, async (req, res
   });
 });
 
-router.post("/inventory/sync", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/inventory/sync", requireAuth, requirePermission("shop"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Inv = getAccountInventoryModel(db);
   const Sub = getSubscriptionModel(db);

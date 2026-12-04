@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireSuperAdmin, requireSuperPermission } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
 import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
@@ -8,7 +8,7 @@ import { getSubscriptionModel, getAccountInventoryModel } from "../lib/tenantDb"
 
 // Admin controls for the customer-portal Netflix code feature (super admin only).
 const router: IRouter = Router();
-router.use("/admin/household-code", requireAuth, requireSuperAdmin);
+router.use("/admin/household-code", requireAuth, requireSuperPermission("netflix_code"));
 
 function clampInt(v: unknown, min: number, max: number, fallback: number): number {
   const n = Math.round(Number(v));
@@ -50,7 +50,7 @@ router.post("/admin/household-code/test", async (_req, res): Promise<void> => {
 
 // Set / change the master mailbox from the admin page. The login is tested
 // first; nothing is saved if Gmail refuses it. Stored encrypted.
-router.put("/admin/household-code/mailbox", async (req, res): Promise<void> => {
+router.put("/admin/household-code/mailbox", requireSuperAdmin, async (req, res): Promise<void> => {
   const user = String(req.body?.user || "").trim().toLowerCase();
   const pass = String(req.body?.appPassword || "").replace(/\s+/g, "");
   if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(user)) {
@@ -76,7 +76,7 @@ router.put("/admin/household-code/mailbox", async (req, res): Promise<void> => {
 });
 
 // Remove the portal-saved mailbox (falls back to Render env if that is set).
-router.delete("/admin/household-code/mailbox", async (_req, res): Promise<void> => {
+router.delete("/admin/household-code/mailbox", requireSuperAdmin, async (_req, res): Promise<void> => {
   await HouseholdCodeSettings.updateOne({ key: "default" }, { $set: { mailboxUser: "", mailboxPassEnc: "" } });
   clearMailboxCache();
   res.json(await mailboxFields());

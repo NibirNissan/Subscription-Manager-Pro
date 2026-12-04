@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import bcrypt from "bcryptjs";
 import { Seller } from "../models/Seller";
 import { Employee } from "../models/Employee";
-import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireSuperAdmin, requireSuperPermission, hasAccess } from "../middlewares/requireAuth";
 import { encrypt, decrypt, maskKey } from "../lib/crypto";
 import { createToken } from "../lib/tokens";
 import { Session } from "../models/Session";
@@ -11,7 +11,7 @@ const router: IRouter = Router();
 
 router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
-  if (currentUser.role !== "admin") {
+  if (!hasAccess(req, "settings")) {
     res.status(403).json({ error: "Only admin accounts can update branding" });
     return;
   }
@@ -29,7 +29,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
       res.status(400).json({ error: "Please enter a valid email address" });
       return;
     }
-    const taken = await Seller.findOne({ email: normalizedEmail, _id: { $ne: currentUser.id } });
+    const taken = await Seller.findOne({ email: normalizedEmail, _id: { $ne: currentUser.sellerId } });
     if (taken) {
       res.status(400).json({ error: "This email is already used by another account" });
       return;
@@ -54,7 +54,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
       res.status(400).json({ error: "Secondary currency must be a 3-letter code (e.g. USD, EUR)" });
       return;
     }
-    const existingSeller = await Seller.findById(currentUser.id).lean() as any;
+    const existingSeller = await Seller.findById(currentUser.sellerId).lean() as any;
     const effectivePc = pc || existingSeller?.primaryCurrency || "BDT";
     const effectiveSc = sc || existingSeller?.secondaryCurrency || "USD";
     if (effectivePc === effectiveSc) {
@@ -77,7 +77,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     const trimmedBrandName = (publicBrandName || "").trim();
     const generatedSlug = trimmedBrandName.toLowerCase().replace(/[^a-z0-9]/g, "");
     if (trimmedBrandName && generatedSlug) {
-      const slugTaken = await Seller.findOne({ brandSlug: generatedSlug, _id: { $ne: currentUser.id } });
+      const slugTaken = await Seller.findOne({ brandSlug: generatedSlug, _id: { $ne: currentUser.sellerId } });
       if (slugTaken) {
         res.status(409).json({ error: `This brand name is already taken. Please choose a different public brand name.` });
         return;
@@ -91,7 +91,7 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
   }
 
   const seller = await Seller.findByIdAndUpdate(
-    currentUser.id,
+    currentUser.sellerId,
     updateData,
     { new: true }
   );
@@ -236,7 +236,7 @@ router.get("/sellers/portal-theme", requireAuth, async (req, res): Promise<void>
 // used on public pages (front page, login).
 router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
-  if (currentUser.role !== "admin") {
+  if (!hasAccess(req, "settings")) {
     res.status(403).json({ error: "Only admin accounts can change the theme" });
     return;
   }
@@ -245,7 +245,7 @@ router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void
     res.status(400).json({ error: "Unknown theme" });
     return;
   }
-  await Seller.updateOne({ _id: currentUser.id }, { $set: { adminTheme: theme } });
+  await Seller.updateOne({ _id: currentUser.sellerId }, { $set: { adminTheme: theme } });
   res.json({ adminTheme: theme });
 });
 
@@ -262,7 +262,7 @@ router.get("/public/theme", async (_req, res): Promise<void> => {
 // Customer portal colour theme (admin only).
 router.patch("/sellers/portal-theme", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
-  if (currentUser.role !== "admin") {
+  if (!hasAccess(req, "settings")) {
     res.status(403).json({ error: "Only admin accounts can change the portal theme" });
     return;
   }
@@ -271,7 +271,7 @@ router.patch("/sellers/portal-theme", requireAuth, async (req, res): Promise<voi
     res.status(400).json({ error: "Unknown theme" });
     return;
   }
-  await Seller.updateOne({ _id: currentUser.id }, { $set: { portalTheme: theme } });
+  await Seller.updateOne({ _id: currentUser.sellerId }, { $set: { portalTheme: theme } });
   res.json({ portalTheme: theme });
 });
 
@@ -351,7 +351,7 @@ router.get("/sellers/categories", requireAuth, async (req, res): Promise<void> =
 
 router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> => {
   const currentUser = (req as any).currentUser;
-  if (currentUser.role !== "admin") {
+  if (!hasAccess(req, "categories")) {
     res.status(403).json({ error: "Only admin accounts can manage categories" });
     return;
   }
@@ -445,7 +445,7 @@ function serializeSeller(s: any, employeeCount: number) {
   };
 }
 
-router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/sellers", requireAuth, requireSuperPermission("saas"), async (_req, res): Promise<void> => {
   const sellers = await Seller.find().sort({ createdAt: -1 });
   const result = await Promise.all(
     sellers.map(async (s: any) => {
@@ -456,7 +456,7 @@ router.get("/saas/sellers", requireAuth, requireSuperAdmin, async (_req, res): P
   res.json(result);
 });
 
-router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.post("/saas/sellers", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { username, password, businessName, displayName, email, phone, dbType, customMongoUri, planType, customExpiry } = req.body;
 
   if (!username?.trim() || !password?.trim() || !businessName?.trim()) {
@@ -534,7 +534,7 @@ router.post("/saas/sellers", requireAuth, requireSuperAdmin, async (req, res): P
   res.status(201).json(serializeSeller(seller as any, 0));
 });
 
-router.patch("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/sellers/:id", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { id } = req.params;
   const { businessName, displayName, email, phone } = req.body;
 
@@ -556,7 +556,7 @@ router.patch("/saas/sellers/:id", requireAuth, requireSuperAdmin, async (req, re
   res.json(serializeSeller(seller as any, employeeCount));
 });
 
-router.patch("/saas/sellers/:id/suspend", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/sellers/:id/suspend", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { id } = req.params;
   const seller = await Seller.findById(id);
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
@@ -580,7 +580,7 @@ router.post("/saas/sellers/:id/impersonate", requireAuth, requireSuperAdmin, asy
   res.json({ token, sellerName: (seller as any).businessName || (seller as any).displayName });
 });
 
-router.patch("/saas/sellers/:id/plan", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/sellers/:id/plan", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { id } = req.params;
   const { planType, durationMonths } = req.body;
 

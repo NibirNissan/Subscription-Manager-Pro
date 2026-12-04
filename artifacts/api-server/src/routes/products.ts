@@ -1,7 +1,7 @@
 import { Router, type IRouter, Request, Response } from "express";
 import mongoose from "mongoose";
 import { Product } from "../models/Product";
-import { requireAuth, requireAdmin, optionalAuth } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission, optionalAuth } from "../middlewares/requireAuth";
 import { getProductModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
@@ -35,7 +35,7 @@ router.get("/products", optionalAuth, async (req, res): Promise<void> => {
   );
 });
 
-router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/products", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { productName, description, price, category } = req.body;
   if (!productName || price === undefined || price === null) {
     res.status(400).json({ error: "productName and price are required" });
@@ -64,7 +64,7 @@ router.post("/products", requireAuth, requireAdmin, async (req, res): Promise<vo
   });
 });
 
-router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.put("/products/:id", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
@@ -100,7 +100,7 @@ router.put("/products/:id", requireAuth, requireAdmin, async (req, res): Promise
   });
 });
 
-router.delete("/products/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/products/:id", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
@@ -114,7 +114,7 @@ router.delete("/products/:id", requireAuth, requireAdmin, async (req, res): Prom
   res.json({ message: "Deleted successfully" });
 });
 
-router.post("/products/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/products/bulk-action", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { action, ids } = req.body;
 
   if (!Array.isArray(ids) || ids.length === 0) {

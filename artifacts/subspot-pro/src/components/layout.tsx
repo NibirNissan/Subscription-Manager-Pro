@@ -90,6 +90,8 @@ export function Layout({ children }: LayoutProps) {
   // Hooks must run before any early return (otherwise React error #310
   // when the user finishes loading after the first render).
   const isSuperAdmin = Boolean((user as any)?.isSuperAdmin);
+  // Main account, or one of its employees: owner-only pages can be shown.
+  const ownerIsSuper = isSuperAdmin || (user?.role === "employee" && Boolean((user as any)?.sellerIsSuperAdmin));
   const { data: frUnread } = useQuery<{ count: number }>({
     queryKey: ["fr-unread-count"],
     queryFn: fetchUnreadFR,
@@ -108,7 +110,7 @@ export function Layout({ children }: LayoutProps) {
 
   const planStatus = (user as any).planStatus || "trial";
   const planType = (user as any).planType || "trial";
-  const isPro = planStatus === "active" || isSuperAdmin;
+  const isPro = planStatus === "active" || ownerIsSuper;
   const frUnreadCount = frUnread?.count ?? 0;
   const businessName = user.businessName || "Subspot Pro";
   const logoUrl = user.logoUrl || "";
@@ -130,19 +132,19 @@ export function Layout({ children }: LayoutProps) {
     { href: "/", label: "Dashboard", icon: LayoutDashboard, roles: ["admin", "employee"], pro: false, permission: null },
     { href: "/finance", label: "Finance", icon: CircleDollarSign, roles: ["admin"], pro: false, permission: "finance" },
     { href: "/customers", label: "Customers", icon: Users, roles: ["admin"], pro: false, permission: "customers" },
-    ...(isSuperAdmin ? [{ href: "/admin/customer-payments", label: "Payments", icon: Wallet, roles: ["admin"], pro: false, permission: null }] : []),
-    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false, permission: "pricing" },
+    ...(ownerIsSuper ? [{ href: "/admin/customer-payments", label: "Payments", icon: Wallet, roles: ["admin"], pro: false, permission: "payments" }] : []),
+    { href: "/admin/categories", label: "Categories", icon: LayoutGrid, roles: ["admin"], pro: false, permission: "categories" },
     { href: "/manage-pricing", label: "Manage Pricing", icon: Tag, roles: ["admin"], pro: false, permission: "pricing" },
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true, permission: null },
-    ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: null }] : []),
-    { href: "/admin/whatsapp-bot", label: "WhatsApp Bot", icon: Bot, roles: ["admin"], pro: false, permission: null },
-    ...(isSuperAdmin ? [{ href: "/admin/netflix-code", label: "Netflix Code", icon: KeyRound, roles: ["admin"], pro: false, permission: null }] : []),
+    ...(ownerIsSuper ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: "saas" }] : []),
+    { href: "/admin/whatsapp-bot", label: "WhatsApp Bot", icon: Bot, roles: ["admin"], pro: false, permission: "whatsapp_bot" },
+    ...(ownerIsSuper ? [{ href: "/admin/netflix-code", label: "Netflix Code", icon: KeyRound, roles: ["admin"], pro: false, permission: "netflix_code" }] : []),
     { href: "/branding-settings", label: "Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
     // AI Support (/admin/knowledge-base) hidden from the menu for now; page and data are kept.
-    { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true, permission: null },
-    { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false, permission: null },
-    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false, permission: null },
+    { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true, permission: "feature_requests" },
+    { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false, permission: "billing" },
+    { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false, permission: "trash" },
   ];
 
   function handleNavClick(item: typeof navItems[0], e: React.MouseEvent) {
@@ -201,7 +203,7 @@ export function Layout({ children }: LayoutProps) {
 
         <div className="flex-1 px-3 py-4 flex flex-col gap-0.5 overflow-y-auto">
           {navItems
-            .filter((item) => item.roles.includes(user.role) || (user.role === "employee" && (isViewOnly || (item.permission && empPerms.includes(item.permission)))))
+            .filter((item) => item.roles.includes(user.role) || (user.role === "employee" && (item.permission && (isViewOnly || empPerms.includes(item.permission)))))
             .map((item) => {
               const isActive = location === item.href;
               const Icon = item.icon;
@@ -245,7 +247,7 @@ export function Layout({ children }: LayoutProps) {
             })}
         </div>
 
-        {planStatus === "trial" && !isSuperAdmin && (
+        {planStatus === "trial" && !isSuperAdmin && user.role !== "employee" && (
           <div className="mx-3 mb-2 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-1.5">
@@ -268,7 +270,7 @@ export function Layout({ children }: LayoutProps) {
           </div>
         )}
 
-        {planStatus === "active" && !isSuperAdmin && (
+        {planStatus === "active" && !isSuperAdmin && user.role !== "employee" && (
           <div className={`mx-3 mb-2 rounded-xl border p-3 ${planNearExpiry ? "border-red-500/30 bg-red-500/5" : "border-indigo-500/20 bg-indigo-500/5"}`}>
             <div className="flex items-center justify-between gap-2 mb-1.5">
               <div className="flex items-center gap-1.5">
@@ -370,7 +372,7 @@ export function Layout({ children }: LayoutProps) {
           </div>
         )}
 
-        {planStatus === "trial" && !isSuperAdmin && (
+        {planStatus === "trial" && !isSuperAdmin && user.role !== "employee" && (
           <div className="bg-gradient-to-r from-indigo-600/10 to-violet-600/10 border-b border-indigo-500/20 px-4 py-2 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-3 min-w-0">
               <div className="flex items-center gap-1.5 shrink-0">

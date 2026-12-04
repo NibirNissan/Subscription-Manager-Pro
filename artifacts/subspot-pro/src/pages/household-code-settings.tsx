@@ -4,6 +4,7 @@ import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, A
 import { formatDistanceToNow } from "date-fns";
 import { Layout } from "@/components/layout";
 import { useAuth, getAuthToken } from "@/lib/auth";
+import { canView } from "@/lib/permissions";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -183,7 +184,8 @@ export default function HouseholdCodeSettings() {
     }
   }
 
-  if (!user?.isSuperAdmin) {
+  const staffAllowed = user?.role === "employee" && Boolean((user as any)?.sellerIsSuperAdmin) && canView(user, "netflix_code");
+  if (!user?.isSuperAdmin && !staffAllowed) {
     return (
       <Layout>
         <div className="p-8 text-muted-foreground">Only the main admin can open this page.</div>

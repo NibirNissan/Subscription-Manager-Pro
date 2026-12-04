@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
+import { canView } from "@/lib/permissions";
 import { getAuthToken } from "@/lib/auth";
 import { Layout } from "@/components/layout";
 import { useCurrency } from "@/contexts/currency-context";
@@ -82,7 +83,7 @@ export default function Trash() {
   const finSelection = useBulkSelection(deletedFinance.map((f) => f.id));
 
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
+    if (!isAuthLoading && user && !canView(user, "trash")) setLocation("/");
   }, [user, isAuthLoading, setLocation]);
 
   async function loadTrash() {

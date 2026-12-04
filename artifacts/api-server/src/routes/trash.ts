@@ -1,11 +1,11 @@
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getSubscriptionModel, getFinanceRecordModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
 
-router.get("/trash/subscriptions", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/trash/subscriptions", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const subs = await Sub.find({ isDeleted: true }).sort({ deletedAt: -1 });
   const result = subs.map((s: any) => ({
@@ -23,7 +23,7 @@ router.get("/trash/subscriptions", requireAuth, requireAdmin, async (req, res): 
   res.json(result);
 });
 
-router.get("/trash/finance", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/trash/finance", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const FinanceRecord = getFinanceRecordModel((req as any).tenantDb);
   const records = await FinanceRecord.find({ isDeleted: true }).sort({ deletedAt: -1 });
   const result = records.map((r: any) => ({
@@ -40,7 +40,7 @@ router.get("/trash/finance", requireAuth, requireAdmin, async (req, res): Promis
   res.json(result);
 });
 
-router.post("/trash/subscriptions/restore", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/trash/subscriptions/restore", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
@@ -50,7 +50,7 @@ router.post("/trash/subscriptions/restore", requireAuth, requireAdmin, async (re
   res.json({ restored: validIds.length });
 });
 
-router.delete("/trash/subscriptions", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/trash/subscriptions", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
@@ -60,7 +60,7 @@ router.delete("/trash/subscriptions", requireAuth, requireAdmin, async (req, res
   res.json({ deleted: validIds.length });
 });
 
-router.post("/trash/finance/restore", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/trash/finance/restore", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const FinanceRecord = getFinanceRecordModel((req as any).tenantDb);
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
@@ -70,7 +70,7 @@ router.post("/trash/finance/restore", requireAuth, requireAdmin, async (req, res
   res.json({ restored: validIds.length });
 });
 
-router.delete("/trash/finance", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/trash/finance", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const FinanceRecord = getFinanceRecordModel((req as any).tenantDb);
   const { ids } = req.body;
   if (!Array.isArray(ids) || ids.length === 0) { res.status(400).json({ error: "ids required" }); return; }
@@ -80,7 +80,7 @@ router.delete("/trash/finance", requireAuth, requireAdmin, async (req, res): Pro
   res.json({ deleted: validIds.length });
 });
 
-router.delete("/trash/empty", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/trash/empty", requireAuth, requirePermission("trash"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const FinanceRecord = getFinanceRecordModel((req as any).tenantDb);
   const [subsResult, finResult] = await Promise.all([

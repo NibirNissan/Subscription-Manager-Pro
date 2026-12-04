@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireSuperAdmin, requireSuperPermission, requirePermission } from "../middlewares/requireAuth";
 import { FeatureRequest } from "../models/FeatureRequest";
 import { Seller } from "../models/Seller";
 
@@ -24,7 +24,7 @@ async function requireEnterprisePlan(req: any, res: any, next: any): Promise<voi
   next();
 }
 
-router.post("/feature-requests", requireAuth, requireEnterprisePlan, async (req, res): Promise<void> => {
+router.post("/feature-requests", requireAuth, requirePermission("feature_requests"), requireEnterprisePlan, async (req, res): Promise<void> => {
   const user = (req as any).currentUser;
   const { title, description, priority } = req.body;
 
@@ -52,7 +52,7 @@ router.post("/feature-requests", requireAuth, requireEnterprisePlan, async (req,
   res.status(201).json(serializeFR(fr));
 });
 
-router.get("/feature-requests", requireAuth, requireEnterprisePlan, async (req, res): Promise<void> => {
+router.get("/feature-requests", requireAuth, requirePermission("feature_requests"), requireEnterprisePlan, async (req, res): Promise<void> => {
   const user = (req as any).currentUser;
   const sellerId = user.sellerId || user.id;
 
@@ -62,12 +62,12 @@ router.get("/feature-requests", requireAuth, requireEnterprisePlan, async (req, 
   res.json(requests.map(serializeFR));
 });
 
-router.get("/saas/feature-requests/unread-count", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/feature-requests/unread-count", requireAuth, requireSuperPermission("feature_requests"), async (_req, res): Promise<void> => {
   const count = await FeatureRequest.countDocuments({ isReadByAdmin: false });
   res.json({ count });
 });
 
-router.get("/saas/feature-requests", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.get("/saas/feature-requests", requireAuth, requireSuperPermission("feature_requests"), async (req, res): Promise<void> => {
   const requests = await FeatureRequest.find()
     .sort({ createdAt: -1 });
 
@@ -76,7 +76,7 @@ router.get("/saas/feature-requests", requireAuth, requireSuperAdmin, async (req,
   res.json(requests.map(serializeFR));
 });
 
-router.patch("/saas/feature-requests/:id", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/feature-requests/:id", requireAuth, requireSuperPermission("feature_requests"), async (req, res): Promise<void> => {
   const { id } = req.params;
   const { status, adminNote } = req.body;
 

@@ -2,7 +2,7 @@ import { createBotJob } from "./bot";
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { phoneLookupLimit, corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel, getAccountInventoryModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
@@ -223,7 +223,7 @@ router.get("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   });
 });
 
-router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
+router.post("/subscriptions", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const sellerId = (req as any).currentUser.sellerId;
   const categories = await getSellerCategories(sellerId);
@@ -341,7 +341,7 @@ router.post("/subscriptions", requireAuth, async (req, res): Promise<void> => {
   res.status(201).json(formatSubscription(sub));
 });
 
-router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.put("/subscriptions/update-account", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const { product, oldGmail, newGmail, newAccountPassword } = req.body;
@@ -372,7 +372,7 @@ router.put("/subscriptions/update-account", requireAuth, requireAdmin, async (re
   res.json({ updated: result.modifiedCount, gmail: newGmail || oldGmail, accountPassword: newAccountPassword });
 });
 
-router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
+router.put("/subscriptions/:id", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const Cust = getCustomerModel(db);
@@ -453,7 +453,7 @@ router.put("/subscriptions/:id", requireAuth, async (req, res): Promise<void> =>
   res.json(formatSubscription(sub));
 });
 
-router.delete("/subscriptions/:id", requireAuth, async (req, res): Promise<void> => {
+router.delete("/subscriptions/:id", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
 
@@ -505,7 +505,7 @@ router.patch("/subscriptions/:id/reminder-note", requireAuth, async (req, res): 
   res.json(formatSubscription(sub));
 });
 
-router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
+router.post("/subscriptions/:id/renew", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const id = String(req.params.id);
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
@@ -518,7 +518,7 @@ router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<v
   res.json(formatSubscription(result.after));
 });
 
-router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/:id/add-days", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
@@ -539,7 +539,7 @@ router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req
   res.json(formatSubscription(sub));
 });
 
-router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/:id/shift", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   try {
     const db = (req as any).tenantDb;
     const Sub = getSubscriptionModel(db);
@@ -623,7 +623,7 @@ router.post("/subscriptions/:id/shift", requireAuth, requireAdmin, async (req, r
   }
 });
 
-router.post("/subscriptions/:id/change-category", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/:id/change-category", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   try {
     const db = (req as any).tenantDb;
     const Sub = getSubscriptionModel(db);
@@ -689,7 +689,7 @@ router.post("/subscriptions/:id/change-category", requireAuth, requireAdmin, asy
   }
 });
 
-router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/bulk-import", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const Finance = getFinanceRecordModel(db);
@@ -792,7 +792,7 @@ router.post("/subscriptions/bulk-import", requireAuth, requireAdmin, async (req,
   });
 });
 
-router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/bulk-action", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const { action, ids, durationMonths } = req.body;
@@ -864,7 +864,7 @@ router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req,
 // Backfill endpoint: stamps deviceType="TV" on all active subscriptions
 // where deviceName contains "tv" (case-insensitive) and deviceType is not already "TV".
 // Safe to call multiple times — only updates records that need it.
-router.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/backfill-device-types", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
 
@@ -884,7 +884,7 @@ router.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, a
   });
 });
 
-router.post("/subscriptions/fix-phone-numbers", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/subscriptions/fix-phone-numbers", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Sub = getSubscriptionModel(db);
   const Cust = getCustomerModel(db);

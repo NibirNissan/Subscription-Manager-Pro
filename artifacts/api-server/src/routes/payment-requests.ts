@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireSuperAdmin, requireSuperPermission, requirePermission } from "../middlewares/requireAuth";
 import { PaymentRequest } from "../models/PaymentRequest";
 import { Seller } from "../models/Seller";
 
@@ -120,7 +120,7 @@ router.get("/payment/status", requireAuth, async (req, res): Promise<void> => {
 
 // Seller: full billing history (all statuses, newest first)
 // Super admins see ALL transactions across all sellers
-router.get("/billing/history", requireAuth, async (req, res): Promise<void> => {
+router.get("/billing/history", requireAuth, requirePermission("billing"), async (req, res): Promise<void> => {
   const user = (req as any).currentUser;
 
   const filter: any = user.isSuperAdmin
@@ -137,7 +137,7 @@ router.get("/billing/history", requireAuth, async (req, res): Promise<void> => {
 });
 
 // Super admin: all transactions across all sellers
-router.get("/saas/transactions", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.get("/saas/transactions", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { status, page = "1", limit = "50" } = req.query as Record<string, string>;
 
   const filter: any = {};
@@ -163,7 +163,7 @@ router.get("/saas/transactions", requireAuth, requireSuperAdmin, async (req, res
 });
 
 // Super admin: profit overview
-router.get("/saas/profit-overview", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/profit-overview", requireAuth, requireSuperPermission("saas"), async (_req, res): Promise<void> => {
   const now = new Date();
 
   const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -209,17 +209,17 @@ router.get("/saas/profit-overview", requireAuth, requireSuperAdmin, async (_req,
   });
 });
 
-router.get("/saas/payment-requests", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/payment-requests", requireAuth, requireSuperPermission("saas"), async (_req, res): Promise<void> => {
   const requests = await PaymentRequest.find({ status: "pending" }).sort({ submittedAt: 1 });
   res.json(requests.map(serializePR));
 });
 
-router.get("/saas/payment-requests/count", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/payment-requests/count", requireAuth, requireSuperPermission("saas"), async (_req, res): Promise<void> => {
   const count = await PaymentRequest.countDocuments({ status: "pending" });
   res.json({ count });
 });
 
-router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { id } = req.params;
 
   const pr = await PaymentRequest.findById(id);
@@ -266,7 +266,7 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperAdmi
   });
 });
 
-router.patch("/saas/payment-requests/:id/deny", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/payment-requests/:id/deny", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { id } = req.params;
   const { reason } = req.body;
 
