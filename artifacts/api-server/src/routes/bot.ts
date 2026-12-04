@@ -1,7 +1,7 @@
 import { Router, type IRouter, type Request, type Response, type NextFunction } from "express";
 import crypto from "crypto";
 import mongoose from "mongoose";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { BotAgent } from "../models/BotAgent";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getBotJobModel, getBotEventModel, getSubscriptionModel } from "../lib/tenantDb";
@@ -82,7 +82,7 @@ export async function createBotJob(db: mongoose.Connection, kind: string, create
 
 // ---------- Admin ----------
 router.use("/bot", (req, res, next) => (req.path.startsWith("/agent/") ? next() : requireAuth(req, res, next)));
-router.use("/bot", (req, res, next) => (req.path.startsWith("/agent/") ? next() : requireAdmin(req, res, next)));
+router.use("/bot", (req, res, next) => (req.path.startsWith("/agent/") ? next() : requirePermission("whatsapp_bot")(req, res, next)));
 
 router.get("/bot/overview", async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
@@ -174,7 +174,7 @@ router.post("/bot/settings", async (req, res): Promise<void> => {
 });
 
 // A new token replaces the old one, so a lost or leaked token can be cut off here.
-router.post("/bot/token", async (req, res): Promise<void> => {
+router.post("/bot/token", requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.sellerId;
   const token = "sbot_" + crypto.randomBytes(24).toString("base64url");
   await BotAgent.updateOne(

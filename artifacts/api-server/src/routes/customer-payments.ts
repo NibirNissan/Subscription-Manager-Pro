@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Seller } from "../models/Seller";
 import { ActivityLog } from "../models/ActivityLog";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getTenantConnection, getSubscriptionModel, getCustomerPaymentModel, getPaymentSettingsModel, getPortalPinModel } from "../lib/tenantDb";
 import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex, phoneContainsRegex, looseNameRegex } from "../lib/rateLimit";
 import { checkPortalPin, readPin, getPin, setPin, randomPin } from "../lib/portalPin";
@@ -185,7 +185,7 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
-router.use("/customer-payments", requireAuth, requireAdmin);
+router.use("/customer-payments", requireAuth, requirePermission("payments"));
 
 router.get("/customer-payments/settings", async (req, res): Promise<void> => {
   res.json(await getPaymentSettings((req as any).tenantDb));

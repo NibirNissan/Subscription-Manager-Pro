@@ -287,13 +287,17 @@ router.get("/auth/me", async (req, res): Promise<void> => {
   } else {
     const employee = await Employee.findById(session.userId);
     if (!employee) { res.status(404).json({ error: "User not found" }); return; }
+    const owner: any = await Seller.findById((employee as any).sellerId).select("isSuperAdmin businessName logoUrl brandSlug username").lean();
     res.json({
       id: employee._id,
       username: (employee as any).username,
       role: "employee",
       displayName: (employee as any).displayName,
-      businessName: "",
-      logoUrl: "",
+      businessName: owner?.businessName || "",
+      logoUrl: owner?.logoUrl || "",
+      brandSlug: owner?.brandSlug || owner?.username || "",
+      // The owner's staff can be given owner-only pages (Netflix Code, SaaS Network, Payments).
+      sellerIsSuperAdmin: owner?.isSuperAdmin || false,
       phone: "",
       isSuperAdmin: false,
       permissions: Array.isArray((employee as any).permissions) ? (employee as any).permissions : [],

@@ -1,7 +1,7 @@
 import { Router, type IRouter, Request, Response } from "express";
 import mongoose from "mongoose";
 import { PriceList } from "../models/PriceList";
-import { requireAuth, requireAdmin, optionalAuth } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, requirePermission, optionalAuth } from "../middlewares/requireAuth";
 import { getPriceListModel } from "../lib/tenantDb";
 
 const router: IRouter = Router();
@@ -24,7 +24,7 @@ router.get("/pricelist", optionalAuth, async (req, res): Promise<void> => {
   );
 });
 
-router.post("/pricelist", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/pricelist", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { productName, price, details } = req.body;
   if (!productName || price === undefined || price === null) {
     res.status(400).json({ error: "productName and price are required" });
@@ -40,7 +40,7 @@ router.post("/pricelist", requireAuth, requireAdmin, async (req, res): Promise<v
   });
 });
 
-router.put("/pricelist/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.put("/pricelist/:id", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });
@@ -65,7 +65,7 @@ router.put("/pricelist/:id", requireAuth, requireAdmin, async (req, res): Promis
   });
 });
 
-router.delete("/pricelist/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/pricelist/:id", requireAuth, requirePermission("pricing"), async (req, res): Promise<void> => {
   const { id } = req.params;
   if (!mongoose.Types.ObjectId.isValid(id)) {
     res.status(400).json({ error: "Invalid id" });

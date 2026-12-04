@@ -34,6 +34,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { getAuthToken } from "@/lib/auth";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
 import { BulkActionBar } from "@/components/bulk-action-bar";
+import { canEdit, canView } from "@/lib/permissions";
 
 interface EditAccountState {
   product: string;
@@ -71,7 +72,6 @@ function IconAction({ label, className, onClick, children }: { label: string; cl
 export default function Dashboard() {
   const { symbol, formatPrice } = useCurrency();
   const { user } = useAuth();
-  const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
   const isTrial = (user as any)?.planStatus === "trial" && !(user as any)?.isSuperAdmin;
   const [, setLocation] = useLocation();
   const queryClient = useQueryClient();
@@ -713,7 +713,7 @@ export default function Dashboard() {
     const label = "text-[9px] uppercase tracking-wider text-muted-foreground font-semibold mb-0.5 whitespace-nowrap";
     // Mobile: two-column grid. sm and up: fixed-width columns that wrap as a whole.
     const col = (w: string) => `min-w-0 sm:shrink-0 ${w}`;
-    const isAdmin = user.role === "admin";
+    const isAdmin = canEdit(user, "subscriptions");
     const canShift = sharedCategoryNames.includes(sub.product);
     return (
       <div key={sub.id} className={`px-3 sm:px-5 py-2.5 transition-colors hover:bg-muted/10 ${rowBg} ${isDead ? '' : statusRowClass}`}>
@@ -869,7 +869,7 @@ export default function Dashboard() {
                 {portalLinkCopied ? "Copied!" : "Copy Portal Link"}
               </Button>
             )}
-            {user.role === "admin" && (
+            {canEdit(user, "subscriptions") && (
               <Button
                 variant="outline"
                 className="gap-2 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:border-emerald-400/60 w-full sm:w-auto"
@@ -878,7 +878,7 @@ export default function Dashboard() {
                 <Upload size={16} /> Import CSV
               </Button>
             )}
-            {!isViewOnly && (
+            {canEdit(user, "subscriptions") && (
               <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
                 <DialogTrigger asChild>
                   <Button className="gap-2 shadow-md w-full sm:w-auto">
@@ -929,7 +929,7 @@ export default function Dashboard() {
               <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-amber-400">{summary?.expiringIn3Days ?? 0}</h3>
             </CardContent>
           </Card>
-          {user.role === "admin" ? (
+          {canView(user, "finance") ? (
             <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-600/10 to-green-600/5 shadow-lg shadow-emerald-500/10">
               <CardContent className="p-4 sm:p-6">
                 <p className="text-xs sm:text-sm font-medium text-emerald-300/80">Collected Revenue</p>
@@ -1195,7 +1195,7 @@ export default function Dashboard() {
                                 <MessageCircle size={14} /> Send Reminder
                               </Button>
                             )}
-                            {user.role === "admin" && (
+                            {canEdit(user, "subscriptions") && (
                               <Button variant="outline" size="sm" className="gap-1" onClick={() => { setRenewDialogSub(sub); setRenewPrice(""); setRenewMonths("1"); }}>
                                 <RefreshCw size={14} /> Renew
                               </Button>
@@ -1339,7 +1339,7 @@ export default function Dashboard() {
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 ml-1 shrink-0">
-                          {user.role === "admin" && (
+                          {canEdit(user, "subscriptions") && (
                             <Button variant="ghost" size="icon" className="h-6 w-6 text-muted-foreground hover:text-primary hover:bg-primary/10" onClick={() => setEditingAccount({ product: account.product, gmail: account.gmail, accountPassword: account.profiles?.[0]?.accountPassword })} title="Edit Account Credentials">
                               <Pencil size={12} />
                             </Button>

@@ -1,10 +1,10 @@
 import { Router, type IRouter } from "express";
 import { Employee } from "../models/Employee";
-import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireAdmin, EMPLOYEE_PERMISSIONS } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
 
-const VALID_PERMISSIONS = ["finance", "customers", "pricing", "shop", "settings"];
+const VALID_PERMISSIONS: readonly string[] = EMPLOYEE_PERMISSIONS;
 
 router.get("/employees", requireAuth, requireAdmin, async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.id;

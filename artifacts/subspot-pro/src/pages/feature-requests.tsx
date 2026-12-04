@@ -1,5 +1,6 @@
 import { Layout } from "@/components/layout";
 import { useAuth, getAuthToken } from "@/lib/auth";
+import { canView } from "@/lib/permissions";
 import { useLocation } from "wouter";
 import { useEffect, useState } from "react";
 import { useToast } from "@/hooks/use-toast";
@@ -71,7 +72,7 @@ export default function FeatureRequests() {
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
-    if (!isAuthLoading && user && user.role !== "admin") setLocation("/");
+    if (!isAuthLoading && user && !canView(user, "feature_requests")) setLocation("/");
   }, [user, isAuthLoading, setLocation]);
 
   const planType = (user as any)?.planType ?? "trial";

@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
+import { requireAuth, requireSuperAdmin, requireSuperPermission, requirePermission } from "../middlewares/requireAuth";
 import { GlobalSettings } from "../models/GlobalSettings";
 
 const router: IRouter = Router();
@@ -12,7 +12,7 @@ router.get("/settings/payment-numbers", async (_req, res): Promise<void> => {
   });
 });
 
-router.patch("/saas/settings/payment-numbers", requireAuth, requireSuperAdmin, async (req, res): Promise<void> => {
+router.patch("/saas/settings/payment-numbers", requireAuth, requireSuperPermission("saas"), async (req, res): Promise<void> => {
   const { bkashNumber, nagadNumber } = req.body;
   if (bkashNumber === undefined && nagadNumber === undefined) {
     res.status(400).json({ error: "At least one field required" });
@@ -26,7 +26,7 @@ router.patch("/saas/settings/payment-numbers", requireAuth, requireSuperAdmin, a
   res.json({ success: true });
 });
 
-router.get("/saas/settings/payment-numbers", requireAuth, requireSuperAdmin, async (_req, res): Promise<void> => {
+router.get("/saas/settings/payment-numbers", requireAuth, requireSuperPermission("saas"), async (_req, res): Promise<void> => {
   const settings = await GlobalSettings.findOne({}).lean() as any;
   res.json({
     bkashNumber: settings?.bkashNumber || "",

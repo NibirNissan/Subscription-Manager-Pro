@@ -219,7 +219,7 @@ router.get("/finance", requireAuth, requirePermission("finance"), async (req, re
 });
 
 // Bulk import historical finance records from CSV (parsed client-side → sent as JSON)
-router.post("/finance/import-history", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/import-history", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Customer = getCustomerModel(db);
@@ -324,7 +324,7 @@ router.post("/finance/import-history", requireAuth, requireAdmin, async (req, re
   res.status(201).json({ imported: toInsert.length, skipped: incoming.length - toInsert.length, errors });
 });
 
-router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance/integrity-check", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const Partner = getPartnerModel(db);
@@ -483,7 +483,7 @@ router.get("/finance/integrity-check", requireAuth, requireAdmin, async (req, re
   });
 });
 
-router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/expenses", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Expense = getExpenseModel(db);
   const { description, category, amount, date } = req.body;
@@ -500,7 +500,7 @@ router.post("/finance/expenses", requireAuth, requireAdmin, async (req, res): Pr
   });
 });
 
-router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/finance/records/:id", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const id = req.params.id;
@@ -510,7 +510,7 @@ router.delete("/finance/records/:id", requireAuth, requireAdmin, async (req, res
   res.json({ message: "Finance record moved to trash" });
 });
 
-router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/finance/expenses/:id", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Expense = getExpenseModel(db);
   const id = req.params.id;
@@ -520,7 +520,7 @@ router.delete("/finance/expenses/:id", requireAuth, requireAdmin, async (req, re
   res.json({ message: "Expense deleted successfully" });
 });
 
-router.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/records/bulk-action", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const { action, ids } = req.body;
@@ -547,7 +547,7 @@ router.post("/finance/records/bulk-action", requireAuth, requireAdmin, async (re
   }
 });
 
-router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance/partners/payouts-summary", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
@@ -688,7 +688,7 @@ router.get("/finance/partners/payouts-summary", requireAuth, requireAdmin, async
   });
 });
 
-router.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance/partners/:id/payments", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const PartnerPayment = getPartnerPaymentModel(db);
   const { id } = req.params;
@@ -704,7 +704,7 @@ router.get("/finance/partners/:id/payments", requireAuth, requireAdmin, async (r
   })));
 });
 
-router.post("/finance/partners/:id/payments", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/partners/:id/payments", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
@@ -734,7 +734,7 @@ router.post("/finance/partners/:id/payments", requireAuth, requireAdmin, async (
   });
 });
 
-router.get("/finance/partners", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance/partners", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const partners = await Partner.find().sort({ createdAt: 1 });
@@ -747,7 +747,7 @@ router.get("/finance/partners", requireAuth, requireAdmin, async (req, res): Pro
   })));
 });
 
-router.post("/finance/partners", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/partners", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const { name, contact, productShares } = req.body;
@@ -762,7 +762,7 @@ router.post("/finance/partners", requireAuth, requireAdmin, async (req, res): Pr
   });
 });
 
-router.put("/finance/partners/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.put("/finance/partners/:id", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const { id } = req.params;
@@ -779,7 +779,7 @@ router.put("/finance/partners/:id", requireAuth, requireAdmin, async (req, res):
   });
 });
 
-router.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/finance/partners/:id", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
@@ -796,7 +796,7 @@ router.delete("/finance/partners/:id", requireAuth, requireAdmin, async (req, re
 
 // Sync Balances: purge orphaned payout records (whose partner no longer exists)
 // and return updated balance stats so the UI can refresh immediately.
-router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/sync-balances", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const PartnerPayment = getPartnerPaymentModel(db);
@@ -860,7 +860,7 @@ router.post("/finance/sync-balances", requireAuth, requireAdmin, async (req, res
   });
 });
 
-router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.get("/finance/partners/:id/report", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const Partner = getPartnerModel(db);
   const FinanceRecord = getFinanceRecordModel(db);
@@ -916,7 +916,7 @@ router.get("/finance/partners/:id/report", requireAuth, requireAdmin, async (req
 // Retroactive fix: mark partner shares for historical records as settled.
 // Only settles records where the customer has actually paid (customerPaymentStatus = "Paid").
 // Supports dryRun mode to preview the impact before applying.
-router.post("/finance/mark-historical-settled", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/finance/mark-historical-settled", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
 
@@ -959,7 +959,7 @@ router.post("/finance/mark-historical-settled", requireAuth, requireAdmin, async
 });
 
 // Toggle customerPaymentStatus on a single finance record (Paid ↔ Unpaid)
-router.patch("/finance/records/:id/payment-status", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.patch("/finance/records/:id/payment-status", requireAuth, requirePermission("finance"), async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
   const FinanceRecord = getFinanceRecordModel(db);
   const { id } = req.params;

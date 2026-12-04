@@ -122,7 +122,7 @@ router.get("/customers", requireAuth, requirePermission("customers"), async (req
   res.json(result);
 });
 
-router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.delete("/customers/:id", requireAuth, requirePermission("customers"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const id = req.params.id;
   if (!mongoose.Types.ObjectId.isValid(id)) { res.status(400).json({ error: "Invalid customer id" }); return; }
@@ -131,7 +131,7 @@ router.delete("/customers/:id", requireAuth, requireAdmin, async (req, res): Pro
   res.json({ message: "Subscription cancelled" });
 });
 
-router.post("/customers/bulk-action", requireAuth, requireAdmin, async (req, res): Promise<void> => {
+router.post("/customers/bulk-action", requireAuth, requirePermission("customers"), async (req, res): Promise<void> => {
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const { action, ids } = req.body;
 

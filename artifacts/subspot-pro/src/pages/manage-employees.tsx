@@ -14,8 +14,11 @@ import {
   Users, UserPlus, Trash2, Loader2, ShieldCheck, Pencil, X,
   CircleDollarSign, UserCog, Tag, ShoppingBag, Settings, CheckCircle2,
   History, Search, RefreshCcw, Eye, Smartphone, Monitor, Wifi, CalendarDays, Clock,
+  LayoutDashboard, Wallet, LayoutGrid, Globe, Bot, KeyRound, MessageSquarePlus, Receipt,
 } from "lucide-react";
 import { getAuthToken } from "@/lib/auth";
+import { EMPLOYEE_PERMISSIONS, type PermissionKey } from "@/lib/permissions";
+import type { LucideIcon } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -55,13 +58,24 @@ interface ActivityLog {
   timestamp: string;
 }
 
-const PERMISSION_DEFS = [
-  { key: "finance", label: "Finance Access", desc: "Revenue, Expenses & Profit charts", icon: CircleDollarSign, color: "emerald" },
-  { key: "customers", label: "Customer Management", desc: "View, add, edit & delete customers", icon: Users, color: "blue" },
-  { key: "pricing", label: "Pricing & Categories", desc: "Change package prices & categories", icon: Tag, color: "amber" },
-  { key: "shop", label: "Shop Manager", desc: "Access credentials & shop settings", icon: ShoppingBag, color: "violet" },
-  { key: "settings", label: "Settings Access", desc: "Branding & employee management", icon: Settings, color: "rose" },
-] as const;
+const PERMISSION_STYLE: Record<PermissionKey, { icon: LucideIcon; color: string }> = {
+  subscriptions: { icon: LayoutDashboard, color: "blue" },
+  finance: { icon: CircleDollarSign, color: "emerald" },
+  customers: { icon: Users, color: "blue" },
+  payments: { icon: Wallet, color: "emerald" },
+  categories: { icon: LayoutGrid, color: "amber" },
+  pricing: { icon: Tag, color: "amber" },
+  shop: { icon: ShoppingBag, color: "violet" },
+  saas: { icon: Globe, color: "violet" },
+  whatsapp_bot: { icon: Bot, color: "emerald" },
+  netflix_code: { icon: KeyRound, color: "rose" },
+  settings: { icon: Settings, color: "rose" },
+  feature_requests: { icon: MessageSquarePlus, color: "blue" },
+  billing: { icon: Receipt, color: "amber" },
+  trash: { icon: Trash2, color: "rose" },
+};
+
+const PERMISSION_DEFS = EMPLOYEE_PERMISSIONS.map((p) => ({ ...p, ...PERMISSION_STYLE[p.key] }));
 
 const colorMap: Record<string, string> = {
   emerald: "bg-emerald-500/15 text-emerald-400 border-emerald-500/25",
@@ -80,13 +94,32 @@ function PermissionChecklist({
   onChange: (perms: string[]) => void;
   disabled?: boolean;
 }) {
+  const { user } = useAuth();
+  // Owner-only pages (Netflix Code, SaaS Network, Payments) exist only on the main account.
+  const defs = PERMISSION_DEFS.filter((p) => !p.superOnly || Boolean((user as any)?.isSuperAdmin));
+  const allKeys = defs.map((p) => p.key as string);
+  const allOn = allKeys.every((k) => selected.includes(k));
   function toggle(key: string) {
     if (disabled) return;
     onChange(selected.includes(key) ? selected.filter((p) => p !== key) : [...selected, key]);
   }
   return (
+    <div className="space-y-2">
+    <div className="flex items-center justify-between gap-2">
+      <p className="text-[11px] text-slate-500">{selected.filter((k) => allKeys.includes(k)).length} of {allKeys.length} pages selected</p>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        disabled={disabled}
+        className="h-7 text-xs text-indigo-300 hover:text-indigo-200"
+        onClick={() => onChange(allOn ? [] : allKeys)}
+      >
+        {allOn ? "Clear all" : "Select all"}
+      </Button>
+    </div>
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-      {PERMISSION_DEFS.map((p) => {
+      {defs.map((p) => {
         const Icon = p.icon;
         const active = selected.includes(p.key);
         return (
@@ -116,6 +149,7 @@ function PermissionChecklist({
           </button>
         );
       })}
+    </div>
     </div>
   );
 }
