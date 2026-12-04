@@ -222,7 +222,7 @@ export function extractActionLinks(html: string): MailLink[] {
 // would misclassify them.)
 function classifyText(t: string): NetflixMail["kind"] | null {
   if (/sign[- ]?in code|code to sign in|enter this code/.test(t)) return "sign_in_code";
-  if (/temporary access|travel/.test(t)) return "temporary_access";
+  if (/temporary access|travel|watch temporarily/.test(t)) return "temporary_access";
   if (/household/.test(t)) return "household";
   if (/reset.*password|password.*reset/.test(t)) return "password_reset";
   return null;
@@ -299,17 +299,97 @@ export function mailMatchesKind(m: NetflixMail, kind: CodeKind): boolean {
 }
 
 export type CodeLookup =
-  | { kind: "code"; code: string; receivedAt: string; subject: string }
-  | { kind: "links"; links: MailLink[]; code: string | null; receivedAt: string; subject: string }
+  | { kind: "code"; code: string; receivedAt: string; subject: string; mailKind: NetflixMail["kind"]; source: "mail" | "page" }
+  | { kind: "links"; links: MailLink[]; code: string | null; receivedAt: string; subject: string; mailKind: NetflixMail["kind"]; pageError?: string }
   | { kind: "no_mail" };
 
 export async function findLatest(accountEmail: string, lookbackMinutes: number, kind: CodeKind): Promise<CodeLookup> {
   const mails = await searchNetflixMails({ accounts: [accountEmail], minutes: lookbackMinutes, limit: 20 });
   const m = mails.find(x => mailMatchesKind(x, kind));
   if (!m) return { kind: "no_mail" };
-  if (kind === "sign_in" && m.code) return { kind: "code", code: m.code, receivedAt: m.receivedAt, subject: m.subject };
-  if (kind === "household") return { kind: "links", links: m.links, code: m.code, receivedAt: m.receivedAt, subject: m.subject };
+  const meta = { receivedAt: m.receivedAt, subject: m.subject, mailKind: m.kind };
+  if (kind === "sign_in" && m.code) return { kind: "code", code: m.code, source: "mail", ...meta };
+  if (kind === "household") {
+    // "Your temporary access code" (Watch temporarily / I'm travelling):
+    // the code is not in the mail, it is on the page behind "Get Code".
+    // Try to read it from that page; if Netflix does not show it to the
+    // server, hand back the link so the customer opens it.
+    if (m.kind === "temporary_access") {
+      if (m.code) return { kind: "code", code: m.code, source: "mail", ...meta };
+      const getCode = getCodeLink(m.links);
+      if (getCode) {
+        const r = await readGetCodePage(getCode.url);
+        if (r.code) return { kind: "code", code: r.code, source: "page", ...meta };
+        return { kind: "links", links: [getCode], code: null, pageError: r.error, ...meta };
+      }
+    }
+    return { kind: "links", links: m.links, code: m.code, ...meta };
+  }
   return { kind: "no_mail" };
+}
+
+// ---------------------------------------------------------------------------
+// "Get Code" page reader. The temporary access mail's red button opens a
+// netflix.com page that shows a 4-digit code (valid 15 minutes). We open the
+// link once with a plain HTTPS request and look for the code. Results are
+// cached for 15 minutes so the link is opened only once per mail.
+// ---------------------------------------------------------------------------
+export function getCodeLink(links: MailLink[]): MailLink | null {
+  return links.find(l => /get\s*code/i.test(l.label)) || null;
+}
+
+const pageCache = new Map<string, { at: number; code: string | null; error?: string }>();
+
+export function extractCodeFromPage(html: string): string | null {
+  // 1. Data embedded in the page (JSON state), e.g. "otpCode":"5123".
+  const json = html.match(/"(?:otp|otpCode|accessCode|travelCode|travelOtp|verificationCode|temporaryCode|temporaryAccessCode)"\s*:\s*\{?\s*(?:"value"\s*:\s*)?"(\d{4})"/i);
+  if (json) return json[1];
+  // 2. Visible text: a 4-digit number (maybe spaced "5 1 2 3") near
+  //    "Use this code" / "Enter this code" / "expires after 15 minutes".
+  const text = htmlToText(html).split(/\n+/).map(l => l.replace(/\s+/g, " ").trim()).filter(Boolean);
+  const year = String(new Date().getFullYear());
+  const hint = /use this code|enter this code|temporary access|expires after/i;
+  const nearHint = text.some(l => hint.test(l));
+  if (!nearHint) return null;
+  for (const l of text) {
+    const compact = l.replace(/\s/g, "");
+    if (/^\d{4}$/.test(compact) && compact !== year) return compact;
+  }
+  return null;
+}
+
+export async function readGetCodePage(url: string): Promise<{ code: string | null; error?: string; status?: number }> {
+  let host = "";
+  try { host = new URL(url).hostname; } catch { return { code: null, error: "bad link" }; }
+  if (!/(^|\.)netflix\.com$/i.test(host)) return { code: null, error: "not a Netflix link" };
+  const hit = pageCache.get(url);
+  if (hit && Date.now() - hit.at < 15 * 60_000) return { code: hit.code, error: hit.error };
+  let result: { code: string | null; error?: string; status?: number };
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 12_000);
+    const r = await fetch(url, {
+      redirect: "follow",
+      signal: ctrl.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
+    }).finally(() => clearTimeout(t));
+    const html = await r.text();
+    const code = r.ok ? extractCodeFromPage(html) : null;
+    const finalUrl = r.url || url;
+    result = code
+      ? { code, status: r.status }
+      : { code: null, status: r.status, error: !r.ok ? `Netflix answered ${r.status}` : /login|signin/i.test(finalUrl) ? "Netflix asked for a login" : "code not found on the page" };
+  } catch (err: any) {
+    result = { code: null, error: err?.name === "AbortError" ? "Netflix did not answer in time" : String(err?.message || err).slice(0, 120) };
+  }
+  pageCache.set(url, { at: Date.now(), code: result.code, error: result.error });
+  if (pageCache.size > 500) { const first = pageCache.keys().next().value; if (first) pageCache.delete(first); }
+  console.log(`[code] get-code page: ${result.code ? "code found" : `no code (${result.error})`}`);
+  return result;
 }
 
 // ---------------------------------------------------------------------------

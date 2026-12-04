@@ -259,12 +259,10 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     return;
   }
 
+  // TV customers get codes too (sign-in, Watch temporarily, I'm travelling).
+  // Only the "Update Household" mail (no code, just a button) stays with the
+  // admin, see below.
   const isTv = /tv/i.test(sub.deviceName || "") || sub.deviceType === "TV" || sub.deviceType === "TV+All";
-  if (isTv && !settings.allowTv) {
-    await log("tv", base);
-    res.status(403).json({ error: "TV_DEVICE" });
-    return;
-  }
 
   if (!base.accountEmail) {
     await log("error", { ...base, detail: "no account email on subscription" });
@@ -291,11 +289,25 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   try {
     const r = await findLatest(base.accountEmail, settings.lookbackMinutes, kind);
     if (r.kind === "code") {
-      await log("success", { ...base, code: r.code, detail: r.subject });
-      res.json({ type: "code", code: r.code, receivedAt: r.receivedAt });
+      await log("success", { ...base, code: r.code, detail: `${r.subject}${r.source === "page" ? " (read from Get Code page)" : ""}` });
+      res.json({ type: "code", code: r.code, receivedAt: r.receivedAt, mailKind: r.mailKind, source: r.source });
+      return;
+    }
+    if (r.kind === "links" && r.mailKind === "temporary_access" && r.links.length > 0) {
+      // Temporary access code: the server could not read the code from the
+      // Get Code page, so the customer opens the link and sees it there.
+      await log("link_shared", { ...base, detail: `${r.subject} (Get Code link; page: ${r.pageError || "?"})` });
+      res.json({ type: "get_code_link", links: r.links, receivedAt: r.receivedAt, mailKind: r.mailKind });
       return;
     }
     if (r.kind === "links") {
+      if (r.mailKind === "household" && isTv) {
+        // Update Household on a TV: not automatic (one TV per account),
+        // the admin decides. See the Update Household plan.
+        await log("link_only", { ...base, detail: `${r.subject} (TV update household)` });
+        res.status(404).json({ error: "TV_UPDATE_HOUSEHOLD" });
+        return;
+      }
       if (settings.shareHouseholdLinks && r.links.length > 0) {
         await log("link_shared", { ...base, code: r.code || "", detail: r.subject });
         res.json({ type: "links", links: r.links, code: r.code, receivedAt: r.receivedAt });
@@ -309,7 +321,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     res.status(404).json({
       error: kind === "sign_in"
         ? `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো সাইন ইন কোড আসেনি। Netflix এ "Send sign-in code" / "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`
-        : `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো হাউসহোল্ড মেইল আসেনি। TV/ডিভাইসে "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`,
+        : `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো হাউসহোল্ড / টেম্পোরারি কোডের মেইল আসেনি। TV/ডিভাইসে "Watch temporarily" বা "I'm travelling" চেপে "Send Email" দিন, ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`,
     });
   } catch (err: any) {
     console.error("[code] mailbox error:", err?.message || err);

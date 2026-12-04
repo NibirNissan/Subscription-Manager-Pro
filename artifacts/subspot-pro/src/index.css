@@ -422,3 +422,158 @@
     hsl(var(--background));
   background-attachment: fixed;
 }
+
+/* ---------------------------------------------------------------------------
+   Customer portal dark skin (/customer). The page markup uses light utility
+   classes; inside .portal-dark they are remapped to a warm dark palette that
+   matches the front page (60% charcoal, 30% brown-grey surfaces, 10% accent).
+   CSS only, no extra JS, so it stays fast on phones.
+   --------------------------------------------------------------------------- */
+.portal-dark {
+  --pd-base: #120b07;
+  --pd-surface: rgba(32, 22, 16, 0.78);
+  --pd-surface-solid: #1d140f;
+  --pd-surface-2: rgba(255, 237, 213, 0.05);
+  --pd-surface-3: rgba(255, 237, 213, 0.09);
+  --pd-border: rgba(251, 146, 60, 0.14);
+  --pd-border-soft: rgba(255, 237, 213, 0.08);
+  --pd-text: #f5ede6;
+  --pd-text-2: #d6c8bc;
+  --pd-muted: #a8988b;
+  --pd-faint: #7d6f64;
+  --pd-glow: rgba(249, 115, 22, 0.16);
+  background:
+    radial-gradient(50rem 28rem at 100% 30rem, rgba(249,115,22,0.08), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 100%, rgba(244,63,94,0.06), transparent 60%),
+    var(--pd-base) !important;
+  color: var(--pd-text);
+  color-scheme: dark;
+}
+.portal-dark[data-theme="indigo"] {
+  --pd-base: #0b0b16;
+  --pd-surface: rgba(22, 22, 40, 0.8);
+  --pd-surface-solid: #15152a;
+  --pd-surface-2: rgba(224, 231, 255, 0.05);
+  --pd-surface-3: rgba(224, 231, 255, 0.09);
+  --pd-border: rgba(129, 140, 248, 0.16);
+  --pd-border-soft: rgba(224, 231, 255, 0.08);
+  --pd-text: #eef0fb;
+  --pd-text-2: #c7cbe0;
+  --pd-muted: #9499b5;
+  --pd-faint: #6d7290;
+  --pd-glow: rgba(99, 102, 241, 0.18);
+  background:
+    radial-gradient(50rem 28rem at 100% 30rem, rgba(99,102,241,0.09), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 100%, rgba(229,9,20,0.05), transparent 60%),
+    var(--pd-base) !important;
+}
+
+/* Surfaces */
+.portal-dark .bg-white { background-color: var(--pd-surface); }
+.portal-dark .bg-white\/95 { background-color: color-mix(in srgb, var(--pd-surface-solid) 95%, transparent); }
+.portal-dark .bg-slate-50,
+.portal-dark .bg-slate-50\/60 { background-color: var(--pd-surface-2); }
+.portal-dark .bg-slate-100 { background-color: var(--pd-surface-3); }
+.portal-dark .bg-slate-200 { background-color: rgba(255,255,255,0.12); }
+.portal-dark .bg-slate-900 { background-color: var(--pd-text); color: var(--pd-base); }
+.portal-dark .hover\:bg-slate-50:hover { background-color: var(--pd-surface-2); }
+.portal-dark .hover\:bg-slate-100:hover,
+.portal-dark .hover\:bg-slate-200:hover { background-color: var(--pd-surface-3); }
+.portal-dark .hover\:bg-emerald-50:hover { background-color: rgba(16,185,129,0.15); }
+
+/* Cards: glassy, warm border, soft glow on hover */
+.portal-dark article.bg-white,
+.portal-dark section.bg-white,
+.portal-dark .rounded-3xl.bg-white,
+.portal-dark .rounded-2xl.bg-white {
+  border-color: var(--pd-border) !important;
+  box-shadow: 0 1px 0 rgba(255,255,255,0.04) inset, 0 10px 30px -12px rgba(0,0,0,0.6);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.portal-dark article.bg-white:hover,
+.portal-dark .hover\:shadow-lg:hover,
+.portal-dark .hover\:shadow-md:hover {
+  box-shadow: 0 0 0 1px var(--pd-border), 0 18px 40px -16px var(--pd-glow), 0 10px 30px -12px rgba(0,0,0,0.6);
+}
+/* Modal sheet stays opaque so text behind does not show through */
+.portal-dark .shadow-2xl.bg-white,
+.portal-dark .rounded-t-3xl.bg-white { background-color: var(--pd-surface-solid); }
+
+/* Borders and dividers */
+.portal-dark .border-slate-100,
+.portal-dark .border-slate-200 { border-color: var(--pd-border-soft); }
+.portal-dark .hover\:border-slate-300:hover,
+.portal-dark .hover\:border-slate-400:hover,
+.portal-dark .border-slate-900\/20 { border-color: var(--pd-border); }
+.portal-dark .divide-slate-100 > :not(:last-child) { border-color: var(--pd-border-soft); }
+.portal-dark .border-white { border-color: var(--pd-border-soft); }
+
+/* Text */
+.portal-dark .text-slate-900,
+.portal-dark .text-slate-800 { color: var(--pd-text); }
+.portal-dark .text-slate-700 { color: var(--pd-text-2); }
+.portal-dark .text-slate-600 { color: var(--pd-text-2); }
+.portal-dark .text-slate-500 { color: var(--pd-muted); }
+.portal-dark .text-slate-400,
+.portal-dark .text-slate-300 { color: var(--pd-faint); }
+.portal-dark .hover\:text-slate-800:hover,
+.portal-dark .hover\:text-slate-900:hover { color: var(--pd-text); }
+
+/* Soft status colours on dark */
+.portal-dark .bg-emerald-50 { background-color: rgba(16,185,129,0.14); }
+.portal-dark .text-emerald-700 { color: #6ee7b7; }
+.portal-dark .text-emerald-600 { color: #34d399; }
+.portal-dark .bg-amber-50 { background-color: rgba(245,158,11,0.14); }
+.portal-dark .text-amber-700,
+.portal-dark .text-amber-800 { color: #fcd34d; }
+.portal-dark .bg-red-50 { background-color: rgba(239,68,68,0.14); }
+.portal-dark .hover\:bg-red-50:hover,
+.portal-dark .hover\:bg-red-100:hover { background-color: rgba(239,68,68,0.22); }
+.portal-dark .text-red-700,
+.portal-dark .text-red-600 { color: #fca5a5; }
+.portal-dark .hover\:border-red-300:hover { border-color: rgba(248,113,113,0.5); }
+.portal-dark .bg-indigo-50,
+.portal-dark .bg-orange-50 { background-color: var(--pd-surface-3); }
+.portal-dark .text-indigo-700,
+.portal-dark .text-orange-700 { color: #fdba74; }
+.portal-dark[data-theme="indigo"] .text-indigo-700 { color: #a5b4fc; }
+.portal-dark .hover\:bg-indigo-100:hover,
+.portal-dark .hover\:bg-orange-100:hover { background-color: rgba(249,115,22,0.2); }
+.portal-dark .text-indigo-600,
+.portal-dark .text-orange-600 { color: #fb923c; }
+.portal-dark[data-theme="indigo"] .text-indigo-600 { color: #818cf8; }
+.portal-dark .focus-within\:ring-orange-100:focus-within,
+.portal-dark .focus-within\:ring-indigo-100:focus-within { --tw-ring-color: var(--pd-glow); }
+
+/* Inputs */
+.portal-dark input,
+.portal-dark textarea,
+.portal-dark select { color: var(--pd-text); background-color: transparent; }
+.portal-dark input::placeholder,
+.portal-dark textarea::placeholder { color: var(--pd-faint); }
+
+/* Hero: a slow drifting glow (transform only, cheap on phones) */
+.portal-hero-blob {
+  position: absolute;
+  width: 34rem; height: 34rem;
+  border-radius: 9999px;
+  filter: blur(60px);
+  opacity: 0.35;
+  pointer-events: none;
+  will-change: transform;
+  animation: portal-drift 18s ease-in-out infinite alternate;
+}
+@keyframes portal-drift {
+  0% { transform: translate3d(-10%, -20%, 0) scale(1); }
+  100% { transform: translate3d(25%, 10%, 0) scale(1.15); }
+}
+/* Cards fade up as the page loads */
+.portal-rise { animation: portal-rise 0.45s ease-out both; }
+@keyframes portal-rise {
+  from { opacity: 0; transform: translate3d(0, 12px, 0); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .portal-hero-blob, .portal-rise { animation: none; }
+}

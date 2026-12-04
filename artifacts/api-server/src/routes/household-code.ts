@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin, requireSuperPermission } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
-import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations } from "../lib/codeMailbox";
+import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations, readGetCodePage } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
 import { corePhoneDigits, phoneEndRegex, looseNameRegex } from "../lib/rateLimit";
 import { getSubscriptionModel, getAccountInventoryModel } from "../lib/tenantDb";
@@ -83,6 +83,14 @@ router.delete("/admin/household-code/mailbox", requireSuperAdmin, async (_req, r
 });
 
 // Google forwarding confirmation codes that arrived in the master mailbox.
+// Open a temporary access mail's "Get Code" link from the server and read
+// the 4-digit code on the page (test for the customer portal's direct code).
+router.post("/admin/household-code/read-get-code", async (req, res): Promise<void> => {
+  const url = String(req.body?.url || "");
+  const r = await readGetCodePage(url);
+  res.json(r);
+});
+
 router.get("/admin/household-code/forward-confirmations", async (req, res): Promise<void> => {
   if (!(await mailboxConfigured())) {
     res.status(503).json({ error: "Mailbox not set." });

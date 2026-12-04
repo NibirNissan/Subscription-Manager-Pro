@@ -185,6 +185,24 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
 // ---------------------------------------------------------------------------
 // Admin
 // ---------------------------------------------------------------------------
+// Dashboard helper: portal PINs for the numbers on screen, so the admin can
+// copy login details with the PIN in one go. Needs the subscriptions
+// permission (dashboard), not payments. create=1 makes a PIN for a number
+// that has none yet (used by "Copy login details").
+router.get("/portal-pins/lookup", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
+  const db = (req as any).tenantDb;
+  const phones = [...new Set(String(req.query.phones || "").split(",").map(p => corePhoneDigits(p)).filter(p => p.length >= 10))].slice(0, 40);
+  const create = req.query.create === "1" && !(req as any).currentUser?.isViewOnly;
+  const pins: Record<string, string | null> = {};
+  for (const phone of phones) {
+    let pin = await getPin(db, phone);
+    if (!pin && create) { pin = randomPin(); await setPin(db, phone, pin); }
+    pins[phone] = pin;
+  }
+  const settings = (await getPaymentSettingsModel(db).findOne({ key: "main" }).select("pinRequired").lean()) as any;
+  res.json({ pins, pinRequired: Boolean(settings?.pinRequired) });
+});
+
 router.use("/customer-payments", requireAuth, requirePermission("payments"));
 
 router.get("/customer-payments/settings", async (req, res): Promise<void> => {
