@@ -50,8 +50,12 @@ interface ShopProduct { id: string; productName: string; description: string; pr
 interface PriceItem { id: string; productName: string; price: number; details: string }
 interface KbEntry { id: string; topic: string; question: string; answer: string }
 
+type CodeKind = "sign_in" | "household";
+
 type CodeState =
+  | { stage: "choose" }
   | { stage: "steps" }
+  | { stage: "links"; links: { label: string; url: string }[]; code: string | null }
   | { stage: "loading" }
   | { stage: "code"; code: string; secondsLeft: number }
   | { stage: "not_ready" }
@@ -368,6 +372,7 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
 function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: string; phone: string; wa: string; shop: string }) {
   const [showPass, setShowPass] = useState(false);
   const [code, setCode] = useState<CodeState | null>(null);
+  const [kind, setKind] = useState<CodeKind>("sign_in");
   const color = brandColor(sub.product);
 
   // countdown for a shown code
@@ -393,7 +398,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
   ].filter(Boolean).join("\n");
 
   const codeHelpText = [
-    `Hello ${shop}, I need the Netflix household/sign-in code.`,
+    kind === "household" ? `Hello ${shop}, I need a Netflix household update.` : `Hello ${shop}, I need the Netflix sign-in code.`,
     sub.gmail && `Account: ${sub.gmail}`,
     sub.profileName && `Profile: ${sub.profileName}`,
   ].filter(Boolean).join("\n");
@@ -406,10 +411,12 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
       const res = await fetch(`${API}/api/portal/${slug}/otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, product: sub.product }),
+        body: JSON.stringify({ phone, product: sub.product, type: kind }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.ok && data.type === "links") { setCode({ stage: "links", links: data.links || [], code: data.code || null }); return; }
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60 }); return; }
+      if (data.error === "HOUSEHOLD_VIA_WHATSAPP") { setCode({ stage: "error", message: "হাউসহোল্ড আপডেটের মেইল পেয়েছি। আমরা আপনার জন্য আপডেট করে দিচ্ছি, WhatsApp এ একটা মেসেজ দিন।" }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
       if (data.error === "LINK_ONLY") { setCode({ stage: "error", message: "Netflix এই মেইলে কোডের বদলে একটা লিংক পাঠিয়েছে। কোডের জন্য WhatsApp এ মেসেজ দিন।" }); return; }
       if (data.error === "TV_DEVICE") { setCode({ stage: "error", message: "TV এর জন্য অটো কোড পাওয়া যায় না। WhatsApp এ মেসেজ দিন।" }); return; }
@@ -479,7 +486,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
           )}
           {canGetCode && (
             <button
-              onClick={() => setCode(c => (c ? null : { stage: "steps" }))}
+              onClick={() => setCode(c => (c ? null : { stage: "choose" }))}
               className="h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100"
             >
               <KeyRound size={15} /> কোড নিন
@@ -490,22 +497,68 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
         {/* Household / sign-in code panel */}
         {canGetCode && code && (
           <div className="mt-3 rounded-xl border border-slate-200 p-4">
+            {code.stage === "choose" && (
+              <>
+                <p className="font-semibold text-sm">আপনার কোন সমস্যা?</p>
+                <div className="mt-3 grid gap-2">
+                  <button onClick={() => { setKind("sign_in"); setCode({ stage: "steps" }); }}
+                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                    <p className="font-semibold text-sm">🔑 সাইন ইন কোড</p>
+                    <p className="text-xs text-slate-500 mt-0.5">লগইন করতে Netflix ৪ সংখ্যার কোড চাইছে</p>
+                  </button>
+                  <button onClick={() => { setKind("household"); setCode({ stage: "steps" }); }}
+                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                    <p className="font-semibold text-sm">🏠 হাউসহোল্ড সমস্যা</p>
+                    <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" / Travel কোড দেখাচ্ছে</p>
+                  </button>
+                </div>
+              </>
+            )}
             {code.stage === "steps" && (
               <>
-                <p className="font-semibold text-sm">Netflix কোড কিভাবে নেবেন</p>
+                <p className="font-semibold text-sm">{kind === "sign_in" ? "সাইন ইন কোড কিভাবে নেবেন" : "হাউসহোল্ড কিভাবে ঠিক করবেন"}</p>
                 <ol className="text-sm text-slate-600 mt-2 space-y-1.5 list-decimal pl-5">
-                  <li>Netflix এ যে স্ক্রিনে কোড চাইছে সেখানে <b>"Send Email"</b> চাপুন।</li>
+                  {kind === "sign_in"
+                    ? <li>Netflix লগইন স্ক্রিনে <b>"Use a sign-in code"</b> / <b>"Send code"</b> চাপুন (ইমেইলে পাঠাতে বলুন)।</li>
+                    : <li>Netflix এর হাউসহোল্ড স্ক্রিনে <b>"Send Email"</b> চাপুন।</li>}
                   <li>৩০ সেকেন্ড অপেক্ষা করুন।</li>
-                  <li>নিচের বাটনে চাপুন, কোড এখানে চলে আসবে।</li>
+                  <li>নিচের বাটনে চাপুন।</li>
                 </ol>
                 <button onClick={fetchCode} className="mt-4 w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
-                  কোড দেখান
+                  {kind === "sign_in" ? "কোড দেখান" : "চেক করুন"}
+                </button>
+                <button onClick={() => setCode({ stage: "choose" })} className="mt-2 w-full h-9 text-sm text-slate-500 hover:text-slate-800">
+                  ← ফিরে যান
                 </button>
               </>
             )}
+            {code.stage === "links" && (
+              <div className="py-1">
+                {code.code && (
+                  <div className="text-center mb-3">
+                    <p className="text-sm text-slate-500">আপনার কোড</p>
+                    <p className="text-4xl font-black tracking-[0.25em] font-mono mt-1">{code.code}</p>
+                    <CopyButton value={code.code} label="কোড কপি করুন" />
+                  </div>
+                )}
+                {code.links.length > 0 && (
+                  <>
+                    <p className="text-sm text-slate-700">নিচের বাটনে চাপুন, Netflix এর পেজে গিয়ে কনফার্ম করুন। তারপর TV/ডিভাইসে ফিরে যান।</p>
+                    <div className="mt-3 grid gap-2">
+                      {code.links.map((l, i) => (
+                        <a key={i} href={l.url} target="_blank" rel="noopener noreferrer"
+                           className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center justify-center">
+                          {l.label}
+                        </a>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
             {code.stage === "loading" && (
               <div className="flex items-center justify-center gap-2 py-4 text-slate-600 text-sm">
-                <Loader2 size={18} className="animate-spin" /> কোড খোঁজা হচ্ছে...
+                <Loader2 size={18} className="animate-spin" /> খোঁজা হচ্ছে...
               </div>
             )}
             {code.stage === "code" && (
@@ -530,7 +583,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
                 {wa && (
                   <a href={waLink(wa, codeHelpText)} target="_blank" rel="noopener noreferrer"
                      className="mt-3 w-full h-11 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center">
-                    WhatsApp এ কোড চান
+                    WhatsApp এ মেসেজ দিন
                   </a>
                 )}
                 {code.stage === "error" && (

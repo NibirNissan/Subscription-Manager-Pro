@@ -3,7 +3,7 @@ import { Seller } from "../models/Seller";
 import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
 import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
 import { getCodeSettings, HouseholdCodeLog } from "../models/HouseholdCode";
-import { findNetflixCode, mailboxConfigured } from "../lib/codeMailbox";
+import { findLatest, mailboxConfigured, type CodeKind } from "../lib/codeMailbox";
 
 const router: IRouter = Router();
 
@@ -174,7 +174,8 @@ const otpIpLimiter = createLimiter(15, 60 * 60 * 1000);
 router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   const sellerUsername = String(req.params.sellerUsername);
   const ip = clientIp(req);
-  const { phone: rawPhone, product } = req.body as { phone?: string; product?: string };
+  const { phone: rawPhone, product, type } = req.body as { phone?: string; product?: string; type?: string };
+  const kind: CodeKind = type === "household" ? "household" : "sign_in";
 
   const settings = await getCodeSettings();
   const seller = await getSellerBySlug(sellerUsername);
@@ -195,7 +196,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   const log = (result: string, extra: Record<string, unknown> = {}) =>
-    HouseholdCodeLog.create({ phone, product, ip, result, ...extra }).catch(() => {});
+    HouseholdCodeLog.create({ phone, product, ip, kind, result, ...extra }).catch(() => {});
 
   if (settings.blockedPhones.includes(phone)) {
     await log("blocked");
@@ -248,7 +249,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   // Per-customer limits, counted from the log so they survive restarts.
-  const counted = { phone, result: { $in: ["success", "no_mail", "no_code", "link_only"] } };
+  const counted = { phone, result: { $in: ["success", "link_shared", "no_mail", "no_code", "link_only"] } };
   const [lastHour, lastDay] = await Promise.all([
     HouseholdCodeLog.countDocuments({ ...counted, createdAt: { $gte: new Date(Date.now() - 3600_000) } }),
     HouseholdCodeLog.countDocuments({ ...counted, createdAt: { $gte: new Date(Date.now() - 86400_000) } }),
@@ -264,20 +265,27 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   try {
-    const r = await findNetflixCode(base.accountEmail, settings.lookbackMinutes);
+    const r = await findLatest(base.accountEmail, settings.lookbackMinutes, kind);
     if (r.kind === "code") {
       await log("success", { ...base, code: r.code, detail: r.subject });
-      res.json({ code: r.code, receivedAt: r.receivedAt.toISOString() });
+      res.json({ type: "code", code: r.code, receivedAt: r.receivedAt });
       return;
     }
-    if (r.kind === "link_only") {
-      await log("link_only", { ...base, detail: r.subject });
-      res.status(404).json({ error: "LINK_ONLY" });
+    if (r.kind === "links") {
+      if (settings.shareHouseholdLinks && r.links.length > 0) {
+        await log("link_shared", { ...base, code: r.code || "", detail: r.subject });
+        res.json({ type: "links", links: r.links, code: r.code, receivedAt: r.receivedAt });
+      } else {
+        await log("link_only", { ...base, detail: r.subject });
+        res.status(404).json({ error: "HOUSEHOLD_VIA_WHATSAPP" });
+      }
       return;
     }
-    await log(r.kind, { ...base, detail: r.kind === "no_code" ? r.subject : "" });
+    await log("no_mail", base);
     res.status(404).json({
-      error: `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো কোড আসেনি। Netflix এ "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`,
+      error: kind === "sign_in"
+        ? `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো সাইন ইন কোড আসেনি। Netflix এ "Send sign-in code" / "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`
+        : `গত ${settings.lookbackMinutes} মিনিটে আপনার একাউন্টে Netflix এর কোনো হাউসহোল্ড মেইল আসেনি। TV/ডিভাইসে "Send Email" চেপে ৩০ সেকেন্ড পর আবার চেষ্টা করুন।`,
     });
   } catch (err: any) {
     console.error("[code] mailbox error:", err?.message || err);

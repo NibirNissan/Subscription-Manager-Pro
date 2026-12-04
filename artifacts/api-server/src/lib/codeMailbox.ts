@@ -32,12 +32,6 @@ function client() {
   });
 }
 
-export type CodeLookup =
-  | { kind: "code"; code: string; receivedAt: Date; subject: string }
-  | { kind: "link_only"; receivedAt: Date; subject: string }
-  | { kind: "no_mail" }
-  | { kind: "no_code"; subject: string };
-
 function htmlToText(html: string): string {
   return html
     .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -70,53 +64,6 @@ function recipientMatches(headers: Array<{ key: string; value: string }>, accoun
   return headers.some(h =>
     ["to", "delivered-to", "x-forwarded-to", "x-original-to", "x-forwarded-for", "cc"].includes(h.key.toLowerCase()) &&
     h.value.toLowerCase().includes(want));
-}
-
-// Finds the newest Netflix mail sent to `accountEmail` within the window
-// and pulls the code out of it.
-export async function findNetflixCode(accountEmail: string, lookbackMinutes: number): Promise<CodeLookup> {
-  const imap = client();
-  await imap.connect();
-  try {
-    const lock = await imap.getMailboxLock("INBOX");
-    try {
-      const sinceMs = Date.now() - lookbackMinutes * 60_000;
-      // Gmail search: Netflix senders, last day; exact window checked below.
-      const uids = await imap.search({ gmraw: "from:netflix.com newer_than:1d" }, { uid: true });
-      if (!uids || uids.length === 0) return { kind: "no_mail" };
-
-      const newestFirst = [...uids].sort((a, b) => b - a).slice(0, 40);
-      let sawMailForAccount = false;
-      let lastSubject = "";
-      let linkOnly: CodeLookup | null = null;
-
-      for await (const msg of imap.fetch(newestFirst, { source: true, internalDate: true }, { uid: true })) {
-        const when = msg.internalDate ? new Date(msg.internalDate) : new Date(0);
-        if (when.getTime() < sinceMs || !msg.source) continue;
-
-        const parsed = await PostalMime.parse(msg.source);
-        if (!recipientMatches(parsed.headers as any, accountEmail)) continue;
-        sawMailForAccount = true;
-
-        const subject = parsed.subject || "";
-        lastSubject = lastSubject || subject;
-        const text = [parsed.text || "", parsed.html ? htmlToText(parsed.html) : ""].join("\n");
-        const code = extractNetflixCode(text);
-        if (code) return { kind: "code", code, receivedAt: when, subject };
-
-        if (!linkOnly && /get\s*code|yes,?\s*this\s*was\s*me|temporary access/i.test(text + " " + subject)) {
-          linkOnly = { kind: "link_only", receivedAt: when, subject };
-        }
-      }
-
-      if (linkOnly) return linkOnly;
-      return sawMailForAccount ? { kind: "no_code", subject: lastSubject } : { kind: "no_mail" };
-    } finally {
-      lock.release();
-    }
-  } finally {
-    await imap.logout().catch(() => {});
-  }
 }
 
 // Used by the admin "test connection" button.
@@ -200,9 +147,10 @@ function accountFromHeaders(headers: Array<{ key: string; value: string }>, want
   return em ? em[0].toLowerCase() : "";
 }
 
-export async function searchNetflixMails(opts: { accounts?: string[]; hours: number; limit?: number }): Promise<NetflixMail[]> {
+export async function searchNetflixMails(opts: { accounts?: string[]; hours?: number; minutes?: number; limit?: number }): Promise<NetflixMail[]> {
   const accounts = (opts.accounts || []).map(a => a.trim().toLowerCase()).filter(Boolean);
-  const hours = Math.max(1, Math.min(72, Math.round(opts.hours)));
+  const minutes = Math.max(1, Math.min(72 * 60, Math.round(opts.minutes ?? (opts.hours ?? 24) * 60)));
+  const hours = Math.ceil(minutes / 60);
   const limit = Math.max(1, Math.min(60, opts.limit ?? 30));
   const imap = client();
   await imap.connect();
@@ -212,7 +160,7 @@ export async function searchNetflixMails(opts: { accounts?: string[]; hours: num
       const toPart = accounts.length ? ` {${accounts.map(a => `to:${a}`).join(" ")}}` : "";
       const uids = await imap.search({ gmraw: `from:netflix.com newer_than:${Math.ceil(hours / 24)}d${toPart}` }, { uid: true });
       if (!uids || uids.length === 0) return [];
-      const sinceMs = Date.now() - hours * 3600_000;
+      const sinceMs = Date.now() - minutes * 60_000;
       const pick = [...uids].sort((a, b) => b - a).slice(0, limit * 2);
       const out: NetflixMail[] = [];
       for await (const msg of imap.fetch(pick, { source: true, internalDate: true }, { uid: true })) {
@@ -241,4 +189,30 @@ export async function searchNetflixMails(opts: { accounts?: string[]; hours: num
   } finally {
     await imap.logout().catch(() => {});
   }
+}
+
+// ---------------------------------------------------------------------------
+// Two kinds of request, picked by the customer or admin:
+//   sign_in   -> the 4-digit sign-in code written in the mail
+//   household -> the household / temporary-access mail; its button link
+// ---------------------------------------------------------------------------
+export type CodeKind = "sign_in" | "household";
+
+export function mailMatchesKind(m: NetflixMail, kind: CodeKind): boolean {
+  if (kind === "household") return m.kind === "household" || m.kind === "temporary_access";
+  return m.kind === "sign_in_code" || (m.kind === "other" && Boolean(m.code));
+}
+
+export type CodeLookup =
+  | { kind: "code"; code: string; receivedAt: string; subject: string }
+  | { kind: "links"; links: MailLink[]; code: string | null; receivedAt: string; subject: string }
+  | { kind: "no_mail" };
+
+export async function findLatest(accountEmail: string, lookbackMinutes: number, kind: CodeKind): Promise<CodeLookup> {
+  const mails = await searchNetflixMails({ accounts: [accountEmail], minutes: lookbackMinutes, limit: 20 });
+  const m = mails.find(x => mailMatchesKind(x, kind));
+  if (!m) return { kind: "no_mail" };
+  if (kind === "sign_in" && m.code) return { kind: "code", code: m.code, receivedAt: m.receivedAt, subject: m.subject };
+  if (kind === "household") return { kind: "links", links: m.links, code: m.code, receivedAt: m.receivedAt, subject: m.subject };
+  return { kind: "no_mail" };
 }
