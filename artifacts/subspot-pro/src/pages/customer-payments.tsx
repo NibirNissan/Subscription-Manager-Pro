@@ -14,6 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
+import { useWheelScrollX } from "@/hooks/use-wheel-scroll-x";
 
 // Admin page for payments customers submit from the portal (manual bKash /
 // Nagad send money). Approve renews the subscriptions automatically.
@@ -85,6 +86,7 @@ function CopyChip({ value, label }: { value: string; label?: string }) {
 }
 
 export default function CustomerPayments() {
+  const tabRowRef = useWheelScrollX<HTMLDivElement>();
   const [tab, setTabState] = useState<TabId>(() => {
     const h = (typeof window !== "undefined" ? window.location.hash.slice(1) : "") as TabId;
     return TABS.some(t => t.id === h) ? h : "payments";
@@ -107,7 +109,7 @@ export default function CustomerPayments() {
         </div>
 
         <div className="sticky top-0 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-background/85 backdrop-blur border-b border-slate-800 sm:border-0 sm:bg-transparent sm:backdrop-blur-0">
-          <div className="flex gap-1 overflow-x-auto rounded-xl sm:border sm:border-slate-800 sm:bg-slate-900/60 sm:p-1 no-scrollbar">
+          <div ref={tabRowRef} className="flex gap-1 overflow-x-auto sm:flex-wrap sm:overflow-visible rounded-xl sm:border sm:border-slate-800 sm:bg-slate-900/60 sm:p-1 no-scrollbar">
             {TABS.map(t => {
               const Icon = t.icon;
               const active = t.id === tab;
@@ -739,6 +741,7 @@ interface PinRow { phone: string; whatsappNumber: string; customerName: string; 
 interface PinList { total: number; withPin: number; missing: number; products?: string[]; shown?: number; rows: PinRow[] }
 
 function PinsTab() {
+  const chipRowRef = useWheelScrollX<HTMLDivElement>();
   const { toast } = useToast();
   const [settings, setSettings] = useState<PaySettings | null>(null);
   const [data, setData] = useState<PinList | null>(null);
@@ -836,7 +839,7 @@ function PinsTab() {
       </div>
 
       {data?.products && data.products.length > 1 && (
-        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+        <div ref={chipRowRef} className="flex gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible no-scrollbar">
           {["", ...data.products].map(p => (
             <button key={p || "all"} type="button" onClick={() => setProduct(p)}
               className={`shrink-0 px-3 py-1.5 rounded-full text-sm border transition-colors ${product === p ? "bg-indigo-600 border-indigo-500 text-white" : "border-slate-700 text-muted-foreground hover:text-foreground"}`}>

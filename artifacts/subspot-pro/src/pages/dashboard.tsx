@@ -1100,7 +1100,7 @@ export default function Dashboard() {
 
             {/* Category sub-tabs (only shown when multiple products exist) */}
             {reminderProducts.length > 1 && (
-              <div className="flex gap-1 overflow-x-auto pb-0.5">
+              <div className="flex flex-wrap gap-1 pb-0.5">
                 {["All", ...reminderProducts].map(prod => {
                   const count = prod === "All"
                     ? todayReminders.length
