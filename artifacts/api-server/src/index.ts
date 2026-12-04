@@ -39,16 +39,8 @@ async function seedDefaultUsers() {
     logger.info({ username: "admin" }, "Upgraded admin seller to superAdmin");
   }
 
-  const existingEmp = await Employee.findOne({ username: "emp" });
-  if (!existingEmp) {
-    await Employee.create({
-      username: "emp",
-      password: "emp",
-      displayName: "Employee",
-      sellerId: (adminSeller as any)._id,
-    });
-    logger.info({ username: "emp" }, "Seeded default employee");
-  }
+  // No default employee: a built-in "emp"/"emp" login was recreated on every
+  // start and could read the dashboard. Owners add staff on the Employees page.
 }
 
 async function start() {
