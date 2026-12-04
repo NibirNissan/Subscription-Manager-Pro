@@ -85,7 +85,14 @@ export default function Payment() {
   const qc = useQueryClient();
 
   const [searchParams] = useState(() => new URLSearchParams(window.location.search));
-  const planFromUrl = searchParams.get("plan") || "starter";
+  const offerFromUrl = searchParams.get("offer") || "";
+  const { data: offer, error: offerError } = useQuery<any>({
+    queryKey: ["offer", offerFromUrl],
+    queryFn: () => apiFetch(`/api/offers/${encodeURIComponent(offerFromUrl)}`),
+    enabled: !!offerFromUrl,
+    retry: false,
+  });
+  const planFromUrl = (offer?.planType as string) || searchParams.get("plan") || "starter";
 
   const [method, setMethod] = useState<"bkash" | "nagad" | null>(null);
   const [senderNumber, setSenderNumber] = useState("");
@@ -142,7 +149,7 @@ export default function Payment() {
   }, [paymentStatus, planStatus, qc, setLocation]);
 
   const submitMutation = useMutation({
-    mutationFn: (body: { planType: string; method: string; senderNumber: string; trxId: string }) =>
+    mutationFn: (body: { planType: string; method: string; senderNumber: string; trxId: string; offerId?: string }) =>
       apiFetch("/api/payment/submit", { method: "POST", body: JSON.stringify(body) }),
     onSuccess: (data) => {
       setLocalPending(true);
@@ -159,7 +166,8 @@ export default function Payment() {
     if (!method) { toast({ title: "Select a payment method", variant: "destructive" }); return; }
     if (!senderNumber.trim()) { toast({ title: "Enter your sender number", variant: "destructive" }); return; }
     if (!trxId.trim()) { toast({ title: "Enter the Transaction ID", variant: "destructive" }); return; }
-    submitMutation.mutate({ planType: planFromUrl, method, senderNumber: senderNumber.trim(), trxId: trxId.trim() });
+    if (offerFromUrl && !offer) { toast({ title: "This offer is not available", description: (offerError as any)?.message, variant: "destructive" }); return; }
+    submitMutation.mutate({ planType: planFromUrl, method, senderNumber: senderNumber.trim(), trxId: trxId.trim(), ...(offer ? { offerId: offer.id } : {}) });
   }
 
   function handleLogout() {
@@ -185,14 +193,20 @@ export default function Payment() {
   if (!user) { setLocation("/login"); return null; }
   if (isSuperAdmin) { setLocation("/saas-network"); return null; }
 
-  const planKey = localPlan || planFromUrl;
-  const planInfo = PLAN_INFO[planKey] || PLAN_INFO.starter;
+  const planKey = (offer?.planType as string) || localPlan || planFromUrl;
+  const basePlanInfo = PLAN_INFO[planKey] || PLAN_INFO.starter;
+  // Paying for an offer: show its name, price and length instead of the list plan.
+  const planInfo = offer
+    ? { ...basePlanInfo, name: offer.title, priceBdt: offer.price, monthlyBdt: undefined, period: `${offer.durationDays} days` }
+    : basePlanInfo;
   const PlanIcon = planInfo.icon;
   const paymentNumber = method === "bkash" ? bkashNumber : nagadNumber;
 
   const submittedAtForCountdown = localSubmittedAt || paymentData?.submittedAt || null;
   const displayedPlanType = paymentData?.planType || planKey;
-  const displayedPlanInfo = PLAN_INFO[displayedPlanType] || planInfo;
+  const displayedPlanInfo = paymentData?.offerTitle
+    ? { ...(PLAN_INFO[displayedPlanType] || basePlanInfo), name: paymentData.offerTitle, priceBdt: paymentData.amount, monthlyBdt: undefined, period: `${paymentData.durationDays} days` }
+    : (PLAN_INFO[displayedPlanType] || planInfo);
 
   // ── WAITING SCREEN ────────────────────────────────────────────────────────
   if (isPendingState) {
@@ -326,6 +340,13 @@ export default function Payment() {
             </div>
           )}
         </div>
+
+        {offerFromUrl && offerError && (
+          <div className="rounded-xl p-3 text-sm text-red-300 border border-red-500/30 bg-red-500/10">
+            {(offerError as any)?.message || "This offer is not available."}{" "}
+            <button className="underline" onClick={() => setLocation("/pricing")}>See plans</button>
+          </div>
+        )}
 
         {/* Plan info card */}
         <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "color-mix(in oklab, var(--color-slate-950) 85%, transparent)", border: `1px solid ${planInfo.color}30` }}>

@@ -1,7 +1,10 @@
+import mongoose from "mongoose";
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin, requireSuperPermission, requirePermission } from "../middlewares/requireAuth";
 import { PaymentRequest } from "../models/PaymentRequest";
 import { Seller } from "../models/Seller";
+import { SaasOffer } from "../models/SaasOffer";
+import { offerProblem } from "./offers";
 
 const router: IRouter = Router();
 
@@ -29,6 +32,9 @@ function serializePR(pr: any) {
     businessName: pr.businessName,
     planType: pr.planType,
     amount: pr.amount ?? PLAN_PRICES[pr.planType] ?? 0,
+    offerId: pr.offerId ? pr.offerId.toString() : null,
+    offerTitle: pr.offerTitle || "",
+    durationDays: pr.durationDays ?? PLAN_DAYS[pr.planType] ?? null,
     method: pr.method,
     senderNumber: pr.senderNumber,
     trxId: pr.trxId,
@@ -41,7 +47,17 @@ function serializePR(pr: any) {
 
 router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
   const user = (req as any).currentUser;
-  const { planType, method, senderNumber, trxId } = req.body;
+  const { method, senderNumber, trxId, offerId } = req.body;
+  let { planType } = req.body;
+
+  // Paying for an offer: price, plan and length come from the offer, not the request.
+  let offer: any = null;
+  if (offerId) {
+    offer = mongoose.isValidObjectId(String(offerId)) ? await SaasOffer.findById(String(offerId)).lean() : null;
+    const problem = await offerProblem(offer, user.sellerId || user.id);
+    if (problem) { res.status(400).json({ error: problem }); return; }
+    planType = offer.planType;
+  }
 
   if (!planType || !VALID_PLANS.includes(planType)) {
     res.status(400).json({ error: "Invalid plan type" });
@@ -81,13 +97,16 @@ router.post("/payment/submit", requireAuth, async (req, res): Promise<void> => {
     return;
   }
 
-  const amount = PLAN_PRICES[planType] ?? 0;
+  const amount = offer ? offer.price : (PLAN_PRICES[planType] ?? 0);
 
   const pr = await PaymentRequest.create({
     sellerId: seller._id,
     businessName: (seller as any).businessName,
     planType,
     amount,
+    offerId: offer ? offer._id : null,
+    offerTitle: offer ? offer.title : "",
+    durationDays: offer ? offer.durationDays : null,
     method,
     senderNumber: senderNumber.trim(),
     trxId: trxId.trim(),
@@ -233,7 +252,7 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperPerm
   if (!seller) { res.status(404).json({ error: "Seller not found" }); return; }
 
   const planType = (pr as any).planType as string;
-  const days = PLAN_DAYS[planType] ?? 30;
+  const days = (pr as any).durationDays || PLAN_DAYS[planType] || 30;
 
   // Smart expiry: if seller has an active plan not yet expired, extend from their
   // existing expiry date. For trial users or expired plans, start fresh from today.
@@ -250,6 +269,7 @@ router.patch("/saas/payment-requests/:id/approve", requireAuth, requireSuperPerm
   const wasExtended = isCurrentlyActive;
 
   await PaymentRequest.findByIdAndUpdate(id, { status: "approved", approvedAt: now });
+  if ((pr as any).offerId) await SaasOffer.updateOne({ _id: (pr as any).offerId }, { $inc: { usedCount: 1 } });
   await Seller.findByIdAndUpdate((pr as any).sellerId, {
     planStatus: "active",
     planType,

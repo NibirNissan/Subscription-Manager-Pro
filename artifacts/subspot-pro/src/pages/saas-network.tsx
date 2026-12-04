@@ -15,8 +15,9 @@ import {
   ShieldAlert, Lock, Unlock, ServerIcon, Zap, Star, Calendar, Clock,
   MessageSquarePlus, ChevronDown, Sparkles, Search, AlertCircle, RotateCcw,
   CreditCard, Check, X, Smartphone, TrendingUp, Receipt, XCircle, ArrowUpRight,
-  Filter,
+  Filter, Gift,
 } from "lucide-react";
+import { SaasOffersPanel } from "@/components/saas-offers";
 import { getAuthToken, setAuthToken } from "@/lib/auth";
 import { useState } from "react";
 import { useLocation } from "wouter";
@@ -200,7 +201,7 @@ export default function SaasNetwork() {
   const [deleteConfirmName, setDeleteConfirmName] = useState("");
 
   const [impersonating, setImpersonating] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"sellers" | "feature-requests" | "payments" | "transactions" | "settings">("sellers");
+  const [activeTab, setActiveTab] = useState<"sellers" | "offers" | "feature-requests" | "payments" | "transactions" | "settings">("sellers");
   const [txStatusFilter, setTxStatusFilter] = useState<"" | "pending" | "approved" | "denied">("");
   const [frNotes, setFrNotes] = useState<Record<string, string>>({});
   const [frSaving, setFrSaving] = useState<Record<string, boolean>>({});
@@ -521,6 +522,15 @@ export default function SaasNetwork() {
             <Building2 size={14} /> Registered Sellers
           </button>
           <button
+            onClick={() => setActiveTab("offers")}
+            className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all"
+            style={activeTab === "offers"
+              ? { background: "linear-gradient(135deg, #d97706, #b45309)", color: "#fff", boxShadow: "0 0 20px -4px rgba(245,158,11,0.5)" }
+              : { color: "rgba(148,163,184,0.8)" }}
+          >
+            <Gift size={14} /> Offers
+          </button>
+          <button
             onClick={() => { setActiveTab("feature-requests"); qc.invalidateQueries({ queryKey: ["fr-unread-count"] }); }}
             className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-all relative"
             style={activeTab === "feature-requests"
@@ -571,6 +581,8 @@ export default function SaasNetwork() {
             <ServerIcon size={14} /> Settings
           </button>
         </div>
+
+        {activeTab === "offers" && <SaasOffersPanel />}
 
         {activeTab === "sellers" && (
         <Card className="bg-slate-900/60 border-slate-800">
@@ -888,7 +900,7 @@ export default function SaasNetwork() {
                           <Smartphone size={9} className="mr-1" />{pr.method}
                         </Badge>
                         <Badge className="text-[10px] capitalize bg-indigo-500/10 text-indigo-300 border border-indigo-500/25">
-                          {pr.planType} plan
+                          {pr.offerTitle ? `${pr.offerTitle} (offer, ${pr.durationDays} days)` : `${pr.planType} plan`}
                         </Badge>
                       </div>
                       <div className="flex flex-wrap gap-4 text-xs text-slate-400">
