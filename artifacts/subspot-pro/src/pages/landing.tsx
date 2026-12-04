@@ -26,9 +26,9 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Public front page for The Subspot Pro.
-// Two colour themes are built in and follow the portal theme picked in Settings
-// (Seller.portalTheme: "orange" -> orange, anything else -> blue). Preview any
-// theme with ?theme=orange / ?theme=blue in the URL.
+// Two colour themes are built in and follow the whole-system theme picked in
+// Settings (<html data-theme="orange"> plus the "system-theme" event, set by
+// lib/theme.ts). Preview any theme with ?theme=orange / ?theme=blue in the URL.
 // ─────────────────────────────────────────────────────────────────────────────
 type ThemeName = "blue" | "orange";
 const LANDING_THEME: ThemeName = "blue";
@@ -68,7 +68,16 @@ function urlTheme(): ThemeName | null {
   return null;
 }
 
-// Products and theme come from the main seller's public portal endpoints.
+function systemTheme(): ThemeName {
+  try {
+    if (document.documentElement.dataset.theme === "orange") return "orange";
+  } catch {
+    /* ignore */
+  }
+  return LANDING_THEME;
+}
+
+// Products come from the main seller's public portal endpoints.
 const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
 
 interface ShopProduct {
@@ -214,7 +223,16 @@ const SERVICES = [
 
 export default function Landing() {
   const [, setLocation] = useLocation();
-  const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? LANDING_THEME);
+  const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? systemTheme());
+
+  // Follow the system theme when it is applied or changed.
+  useEffect(() => {
+    if (urlTheme()) return;
+    const sync = () => setTheme(systemTheme());
+    sync();
+    window.addEventListener("system-theme", sync);
+    return () => window.removeEventListener("system-theme", sync);
+  }, []);
   const [products, setProducts] = useState<ShopProduct[] | null>(null);
   const [wa, setWa] = useState("");
   const [category, setCategory] = useState("all");
@@ -227,7 +245,6 @@ export default function Landing() {
       if (!alive) return;
       if (info) {
         setWa(normalizeWa(info.phone || ""));
-        if (!urlTheme()) setTheme(info.portalTheme === "orange" ? "orange" : "blue");
       }
       setProducts(Array.isArray(prods) ? prods : []);
     });
