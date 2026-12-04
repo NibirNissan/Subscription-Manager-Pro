@@ -143,6 +143,7 @@ router.get("/portal/:sellerUsername/products", async (req, res): Promise<void> =
       description: item.description,
       price: item.price,
       category: item.category,
+      imageUrl: item.imageUrl || "",
       createdAt: item.createdAt.toISOString(),
     }))
   );

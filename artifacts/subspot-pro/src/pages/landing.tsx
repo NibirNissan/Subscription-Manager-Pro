@@ -5,7 +5,7 @@ import {
   ArrowRight,
   BarChart3,
   Bell,
-  CheckCircle2,
+  Check,
   Clapperboard,
   KeyRound,
   LayoutGrid,
@@ -14,14 +14,15 @@ import {
   Music2,
   Phone,
   PlayCircle,
+  RotateCcw,
+  Search,
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  Trash2,
   Tv,
   Users,
-  Wallet,
   X,
-  Zap,
 } from "lucide-react";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -37,24 +38,34 @@ const THEMES: Record<ThemeName, Record<string, string>> = {
   blue: {
     "--bg": "#060814",
     "--bg2": "#0b0d24",
-    "--c1": "#6366f1", // indigo
-    "--c2": "#8b5cf6", // violet
-    "--c3": "#06b6d4", // cyan
+    "--c1": "#6366f1",
+    "--c2": "#8b5cf6",
+    "--c3": "#06b6d4",
     "--c1-rgb": "99,102,241",
     "--c2-rgb": "139,92,246",
     "--c3-rgb": "6,182,212",
     "--soft": "#a5b4fc",
+    "--surface-a": "rgba(24,26,48,.97)",
+    "--surface-b": "rgba(12,13,28,.97)",
+    "--header": "rgba(8,8,20,.72)",
+    "--menu": "rgba(8,8,20,.96)",
   },
+  // 60/30/10: warm brown-black base (60), warm copper surfaces (30),
+  // orange → amber accent (10). No blue left anywhere.
   orange: {
-    "--bg": "#0d0704",
-    "--bg2": "#1a0c05",
-    "--c1": "#f97316", // orange
-    "--c2": "#f43f5e", // rose
-    "--c3": "#fbbf24", // amber
+    "--bg": "#130904",
+    "--bg2": "#211007",
+    "--c1": "#f97316",
+    "--c2": "#ea580c",
+    "--c3": "#fbbf24",
     "--c1-rgb": "249,115,22",
-    "--c2-rgb": "244,63,94",
+    "--c2-rgb": "234,88,12",
     "--c3-rgb": "251,191,36",
     "--soft": "#fdba74",
+    "--surface-a": "rgba(52,27,13,.97)",
+    "--surface-b": "rgba(27,13,6,.97)",
+    "--header": "rgba(22,11,5,.78)",
+    "--menu": "rgba(22,11,5,.97)",
   },
 };
 
@@ -79,6 +90,7 @@ function systemTheme(): ThemeName {
 
 // Products come from the main seller's public portal endpoints.
 const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
+const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 interface ShopProduct {
   id: string;
@@ -86,6 +98,7 @@ interface ShopProduct {
   description?: string;
   price: number;
   category?: string;
+  imageUrl?: string;
 }
 
 const BRAND_COLORS: Array<[string[], string]> = [
@@ -103,7 +116,7 @@ const BRAND_COLORS: Array<[string[], string]> = [
 function brandColor(name: string) {
   const n = name.toLowerCase();
   for (const [keys, c] of BRAND_COLORS) if (keys.some((k) => n.includes(k))) return c;
-  return "var(--c1)";
+  return "#8b5cf6";
 }
 
 function normalizeWa(phone: string): string {
@@ -114,47 +127,147 @@ function normalizeWa(phone: string): string {
 
 const taka = (n: number) => `৳${Number(n || 0).toLocaleString("en-US")}`;
 
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
+const reducedMotion = () => {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+};
+
+// Eased scroll used by the nav links, so jumps glide instead of snapping.
+function glideTo(targetY: number) {
+  const startY = window.scrollY;
+  const dist = targetY - startY;
+  if (reducedMotion() || Math.abs(dist) < 4) {
+    window.scrollTo(0, targetY);
+    return;
+  }
+  const dur = Math.min(1400, 550 + Math.abs(dist) * 0.22);
+  const ease = (t: number) => (t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - t0) / dur);
+    window.scrollTo(0, startY + dist * ease(t));
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+// Writes the element's scroll progress (0 → 1) into a CSS variable on it,
+// without re-rendering React. "through": while it crosses the viewport.
+// "leave": from its top at the viewport top until it has scrolled away.
+function useScrollVar<T extends HTMLElement>(name = "--p", mode: "through" | "leave" = "through") {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const vh = window.innerHeight;
+      const p = mode === "leave" ? -r.top / Math.max(1, r.height) : (vh - r.top) / (vh + r.height);
+      el.style.setProperty(name, Math.max(0, Math.min(1, p)).toFixed(4));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, [name, mode]);
+  return ref;
+}
 
 const CSS = `
-.lp { background: radial-gradient(1200px 700px at 80% -10%, rgba(var(--c2-rgb),.22), transparent 60%),
-                  radial-gradient(900px 600px at -10% 30%, rgba(var(--c3-rgb),.12), transparent 60%),
-                  linear-gradient(180deg, var(--bg) 0%, var(--bg2) 50%, var(--bg) 100%); color:#e2e8f0; }
-.lp-grid { background-image: linear-gradient(rgba(var(--c1-rgb),.06) 1px,transparent 1px),
-                             linear-gradient(90deg,rgba(var(--c1-rgb),.06) 1px,transparent 1px);
-           background-size:56px 56px; mask-image: radial-gradient(ellipse at 50% 20%, #000 30%, transparent 75%); }
-.lp-grad-text { background: linear-gradient(100deg, var(--c3) 0%, var(--c1) 40%, var(--c2) 100%);
+.lp { background: radial-gradient(1100px 650px at 78% -6%, rgba(var(--c1-rgb),.16), transparent 62%),
+                  linear-gradient(180deg, var(--bg) 0%, var(--bg2) 45%, var(--bg) 100%); color:#e2e8f0; }
+.lp[data-tone="orange"] { color:#f3e7dc; }
+.lp[data-tone="orange"] .text-slate-300 { color:#ead9c8; }
+.lp[data-tone="orange"] .text-slate-400 { color:#c4ab95; }
+.lp[data-tone="orange"] .text-slate-500 { color:#937a66; }
+.lp[data-tone="orange"] .lp-ghost { background: rgba(var(--c1-rgb),.06); border-color: rgba(var(--c1-rgb),.22); color:#f3e7dc; }
+.lp ::selection { background: rgba(var(--c1-rgb),.45); }
+.lp-grid { background-image: linear-gradient(rgba(var(--c1-rgb),.07) 1px,transparent 1px),
+                             linear-gradient(90deg,rgba(var(--c1-rgb),.07) 1px,transparent 1px);
+           background-size:64px 64px; mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 20%, transparent 75%); }
+.lp-grad-text { background: linear-gradient(100deg, var(--c3) 0%, var(--c1) 45%, var(--c2) 100%);
                 -webkit-background-clip:text; background-clip:text; color:transparent; }
 .lp-btn { background: linear-gradient(135deg, var(--c1), var(--c2)); color:#fff;
-          box-shadow: 0 10px 30px -8px rgba(var(--c1-rgb),.7), inset 0 1px 0 rgba(255,255,255,.25);
-          transition: transform .2s, box-shadow .2s; }
-.lp-btn:hover { transform: translateY(-2px); box-shadow: 0 16px 40px -8px rgba(var(--c2-rgb),.8), inset 0 1px 0 rgba(255,255,255,.3); }
-.lp-ghost { background: rgba(255,255,255,.04); border:1px solid rgba(var(--c1-rgb),.35); color: var(--soft);
-            backdrop-filter: blur(12px); transition: all .2s; }
-.lp-ghost:hover { background: rgba(var(--c1-rgb),.12); border-color: rgba(var(--c2-rgb),.6); color:#fff; transform: translateY(-2px); }
-.lp-glass { background: linear-gradient(145deg, rgba(255,255,255,.06), rgba(255,255,255,.015));
-            border:1px solid rgba(255,255,255,.08); backdrop-filter: blur(18px);
-            box-shadow: 0 30px 60px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06); }
-.lp-card { transition: transform .25s ease, box-shadow .25s ease, border-color .25s; transform-style: preserve-3d; }
-.lp-card:hover { border-color: rgba(var(--c1-rgb),.45);
-                 box-shadow: 0 30px 60px -25px rgba(var(--c1-rgb),.55), inset 0 1px 0 rgba(255,255,255,.08); }
-.lp-icon { background: linear-gradient(135deg, rgba(var(--c1-rgb),.25), rgba(var(--c2-rgb),.25));
-           border:1px solid rgba(var(--c1-rgb),.4); color: var(--soft);
-           box-shadow: 0 8px 24px -8px rgba(var(--c1-rgb),.6); transform: translateZ(30px); }
-.lp-orb { position:absolute; border-radius:9999px; filter: blur(60px); pointer-events:none; }
-@keyframes lp-float { 0%,100% { transform: translateY(0) rotate(var(--r,0deg)); } 50% { transform: translateY(-14px) rotate(var(--r,0deg)); } }
-@keyframes lp-spin { to { transform: rotate(360deg); } }
-@keyframes lp-pulse { 0%,100% { opacity:.55 } 50% { opacity:1 } }
-@keyframes lp-up { from { opacity:0; transform: translateY(24px) } to { opacity:1; transform:none } }
+          box-shadow: 0 10px 30px -10px rgba(var(--c1-rgb),.8), inset 0 1px 0 rgba(255,255,255,.25);
+          transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+.lp-btn:hover { transform: translateY(-2px); box-shadow: 0 18px 40px -10px rgba(var(--c2-rgb),.85), inset 0 1px 0 rgba(255,255,255,.3); }
+.lp-ghost { background: rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.1); color:#e2e8f0;
+            backdrop-filter: blur(12px); transition: background .25s, border-color .25s, transform .25s; }
+.lp-ghost:hover { background: rgba(var(--c1-rgb),.12); border-color: rgba(var(--c1-rgb),.55); }
+.lp-lift:hover { transform: translateY(-2px); }
+.lp-glass { background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
+            border:1px solid rgba(255,255,255,.09); backdrop-filter: blur(18px);
+            box-shadow: 0 30px 60px -30px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.07); }
+.lp-plate { background: linear-gradient(160deg, var(--surface-a), var(--surface-b)); border:1px solid rgba(255,255,255,.09);
+            box-shadow: 0 40px 80px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.07); }
+.lp-orb { position:absolute; border-radius:9999px; filter: blur(70px); pointer-events:none; }
+.lp-kicker { font-size:12px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; color: var(--c3); }
+
+.lp-progress { transform-origin: 0 50%; transform: scaleX(var(--sp,0)); background: linear-gradient(90deg, var(--c3), var(--c1), var(--c2)); }
+
+.lp-reveal { opacity:0; transform: translateY(36px) scale(.98); filter: blur(8px);
+             transition: opacity .9s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1), filter .9s; }
+.lp-reveal.in { opacity:1; transform:none; filter:none; }
+
+.lp-word { display:inline-grid; vertical-align: bottom; overflow:hidden; height:1.12em; }
+.lp-word > span { grid-area:1/1; white-space:nowrap; transition: transform .7s cubic-bezier(.7,0,.2,1), opacity .7s; }
+.lp-word > span.up { transform: translateY(-105%); opacity:0; }
+.lp-word > span.down { transform: translateY(105%); opacity:0; }
+
+.lp-hero-copy { transform: translateY(calc(var(--p,0) * 70px)); opacity: calc(1 - var(--p,0) * 1.3); }
+.lp-stage { perspective: 1800px; }
+.lp-stack { transform-style: preserve-3d;
+            transform: rotateX(calc(46deg - var(--p,0) * 30deg)) rotateZ(calc(-22deg + var(--p,0) * 16deg)) translateY(calc(var(--p,0) * -30px)); }
+.lp-layer { position:absolute; inset:0; border-radius: 22px; }
+.lp-l2 { transform: translate3d(calc(26px - var(--p,0) * 20px), calc(-34px + var(--p,0) * 26px), calc(110px - var(--p,0) * 70px)); }
+.lp-l3 { transform: translate3d(calc(52px - var(--p,0) * 40px), calc(-68px + var(--p,0) * 52px), calc(220px - var(--p,0) * 140px)); }
+
+@keyframes lp-marquee { to { transform: translateX(-50%); } }
+.lp-marquee { mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+.lp-marquee-track { animation: lp-marquee 34s linear infinite; width:max-content; }
+
+.lp-feat { transition: opacity .5s; }
+.lp-feat .lp-feat-bar { transform: scaleY(0); transform-origin: top; transition: transform .6s cubic-bezier(.2,.7,.2,1); }
+.lp-feat.on .lp-feat-bar { transform: scaleY(1); }
+.lp-shot { transition: opacity .55s, transform .7s cubic-bezier(.2,.7,.2,1), filter .55s; }
+.lp-shot.off { opacity:0; transform: translateY(30px) rotateX(12deg) scale(.95); filter: blur(6px); pointer-events:none; }
+
+.lp-line-fill { transform-origin: 0 50%; transform: scaleX(clamp(0, calc(var(--p,0) * 2.2 - .55), 1)); }
+@media (max-width: 767px) { .lp-line-fill { transform-origin: 50% 0; transform: scaleY(clamp(0, calc(var(--p,0) * 2.2 - .55), 1)); } }
+
+.lp-ticket { transition: transform .35s cubic-bezier(.2,.7,.2,1), box-shadow .35s, border-color .35s; }
+.lp-ticket:hover { transform: translateY(-6px); border-color: rgba(var(--c1-rgb),.45);
+                   box-shadow: 0 30px 60px -30px rgba(var(--c1-rgb),.6); }
+@keyframes lp-shimmer { to { background-position: -200% 0; } }
+.lp-shimmer { background: linear-gradient(90deg, rgba(255,255,255,.05) 25%, rgba(255,255,255,.13) 50%, rgba(255,255,255,.05) 75%);
+              background-size: 200% 100%; animation: lp-shimmer 2.2s linear infinite; }
+
+@keyframes lp-float { 0%,100% { transform: translateY(0) } 50% { transform: translateY(-10px) } }
 .lp-float { animation: lp-float 6s ease-in-out infinite; }
-.lp-reveal { opacity:0; }
-.lp-reveal.in { animation: lp-up .7s cubic-bezier(.2,.7,.2,1) forwards; }
-.lp-ring { background: conic-gradient(from 0deg, transparent, rgba(var(--c1-rgb),.7), transparent 40%);
-           animation: lp-spin 8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .lp-float, .lp-ring { animation:none } .lp-reveal { opacity:1 } .lp-reveal.in { animation:none } }
+@keyframes lp-blink { 0%,100% { opacity:.35 } 50% { opacity:1 } }
+.lp-blink { animation: lp-blink 1.8s ease-in-out infinite; }
+@keyframes lp-spin { to { transform: rotate(360deg); } }
+.lp-ring { background: conic-gradient(from 0deg, transparent, rgba(var(--c1-rgb),.75), transparent 40%); animation: lp-spin 9s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .lp-reveal { opacity:1; transform:none; filter:none; transition:none; }
+  .lp-marquee-track, .lp-float, .lp-blink, .lp-ring, .lp-shimmer { animation:none; }
+  .lp-hero-copy { transform:none; opacity:1; }
+}
 `;
 
-// Fade sections in as they scroll into view.
 function Reveal({ children, delay = 0, className = "" }: { children: ReactNode; delay?: number; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [inView, setInView] = useState(false);
@@ -171,47 +284,17 @@ function Reveal({ children, delay = 0, className = "" }: { children: ReactNode; 
           io.disconnect();
         }
       },
-      { threshold: 0.12 },
+      { threshold: 0.12, rootMargin: "0px 0px -6% 0px" },
     );
     io.observe(el);
     return () => io.disconnect();
   }, []);
   return (
-    <div ref={ref} className={`lp-reveal ${inView ? "in" : ""} ${className}`} style={{ animationDelay: `${delay}ms` }}>
+    <div ref={ref} className={`lp-reveal ${inView ? "in" : ""} ${className}`} style={{ transitionDelay: `${delay}ms` }}>
       {children}
     </div>
   );
 }
-
-// Card that tilts in 3D toward the mouse.
-function TiltCard({ children, className = "", style }: { children: ReactNode; className?: string; style?: CSSProperties }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const el = ref.current;
-    if (!el) return;
-    const r = el.getBoundingClientRect();
-    const x = (e.clientX - r.left) / r.width - 0.5;
-    const y = (e.clientY - r.top) / r.height - 0.5;
-    el.style.transform = `perspective(900px) rotateX(${(-y * 10).toFixed(2)}deg) rotateY(${(x * 12).toFixed(2)}deg) translateY(-6px)`;
-  };
-  const onLeave = () => {
-    if (ref.current) ref.current.style.transform = "";
-  };
-  return (
-    <div ref={ref} onMouseMove={onMove} onMouseLeave={onLeave} className={`lp-glass lp-card rounded-2xl ${className}`} style={style}>
-      {children}
-    </div>
-  );
-}
-
-const FEATURES = [
-  { icon: LayoutGrid, title: "Shared account manager", desc: "Fill Netflix and Prime Video profiles slot by slot. See which accounts have space at a glance." },
-  { icon: Bell, title: "Renewal tracking", desc: "Know who expires today, this week and who still needs a reminder. Never miss a renewal again." },
-  { icon: KeyRound, title: "Sign-in & household codes", desc: "Find the latest Netflix code or household link for any account in seconds, without opening every inbox." },
-  { icon: BarChart3, title: "Live finance dashboard", desc: "Income, cost and profit for every month, with clear charts and six months of history." },
-  { icon: Users, title: "Customer portal", desc: "Customers type their phone number to see their plan, expiry date and get their code themselves." },
-  { icon: ShieldCheck, title: "Safe by default", desc: "Every seller's data is kept separate, and deleted items can be restored from Trash." },
-];
 
 const SERVICES = [
   { icon: Tv, name: "Netflix", tint: "#e50914" },
@@ -221,9 +304,23 @@ const SERVICES = [
   { icon: ShieldCheck, name: "VPN", tint: "#22c55e" },
 ];
 
+const ROTATING = [
+  { w: "Netflix", c: "#ff4d57" },
+  { w: "Prime Video", c: "#38bdf8" },
+  { w: "Spotify", c: "#34d399" },
+  { w: "HBO Max", c: "#a78bfa" },
+];
+
 export default function Landing() {
   const [, setLocation] = useLocation();
   const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? systemTheme());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+  const [active, setActive] = useState("");
+  const [products, setProducts] = useState<ShopProduct[] | null>(null);
+  const [wa, setWa] = useState("");
+  const [category, setCategory] = useState("all");
+  const rootRef = useRef<HTMLDivElement>(null);
 
   // Follow the system theme when it is applied or changed.
   useEffect(() => {
@@ -231,11 +328,16 @@ export default function Landing() {
     const sync = () => setTheme(systemTheme());
     sync();
     window.addEventListener("system-theme", sync);
+    // Logged-out visitors: ask the server for the main admin's theme directly,
+    // so the page is right even before the global theme sync runs.
+    fetch(`${BASE}/api/public/theme`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.theme) setTheme(d.theme === "orange" ? "orange" : "blue");
+      })
+      .catch(() => {});
     return () => window.removeEventListener("system-theme", sync);
   }, []);
-  const [products, setProducts] = useState<ShopProduct[] | null>(null);
-  const [wa, setWa] = useState("");
-  const [category, setCategory] = useState("all");
 
   useEffect(() => {
     let alive = true;
@@ -243,9 +345,7 @@ export default function Landing() {
       fetch(`${BASE}/api/portal/${DEFAULT_SLUG}/${path}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
     Promise.all([get("info"), get("products")]).then(([info, prods]) => {
       if (!alive) return;
-      if (info) {
-        setWa(normalizeWa(info.phone || ""));
-      }
+      if (info) setWa(normalizeWa(info.phone || ""));
       setProducts(Array.isArray(prods) ? prods : []);
     });
     return () => {
@@ -253,55 +353,90 @@ export default function Landing() {
     };
   }, []);
 
-  const categories = [...new Set((products ?? []).map((p) => p.category).filter(Boolean))] as string[];
-  const shown = (products ?? []).filter((p) => category === "all" || p.category === category);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [scrolled, setScrolled] = useState(false);
-
+  // Header state + top progress bar.
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 12);
-    onScroll();
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      rootRef.current?.style.setProperty("--sp", String(max > 0 ? window.scrollY / max : 0));
+      setScrolled(window.scrollY > 12);
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  // Highlight the nav link of the section in view.
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => e.isIntersecting && setActive(e.target.id)),
+      { rootMargin: "-45% 0px -50% 0px" },
+    );
+    ["top", "features", "how", "shop"].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) io.observe(el);
+    });
+    return () => io.disconnect();
+  }, []);
+
+  const categories = [...new Set((products ?? []).map((p) => p.category).filter(Boolean))] as string[];
+  const shown = (products ?? []).filter((p) => category === "all" || p.category === category);
 
   const goSignIn = () => setLocation("/login");
   const customerHref = `${BASE}/customer`;
   const jump = (id: string) => {
     setMenuOpen(false);
-    document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    const el = document.getElementById(id);
+    if (el) glideTo(el.getBoundingClientRect().top + window.scrollY - 72);
   };
+  const NAV = [
+    { id: "features", label: "Features" },
+    { id: "how", label: "How it works" },
+    { id: "shop", label: "Products" },
+  ];
 
   return (
-    <div className="lp min-h-screen relative overflow-x-hidden" style={THEMES[theme] as CSSProperties}>
+    <div ref={rootRef} className="lp min-h-screen relative overflow-x-clip" data-tone={theme} style={THEMES[theme] as CSSProperties}>
       <style>{CSS}</style>
-      <div className="lp-grid absolute inset-x-0 top-0 h-[1100px] pointer-events-none" />
+      <div className="fixed top-0 inset-x-0 h-[2px] z-[60] lp-progress" />
 
       {/* ── Nav ── */}
       <header
-        className="fixed top-0 inset-x-0 z-50 transition-all"
+        className="fixed top-0 inset-x-0 z-50 transition-all duration-300"
         style={{
-          background: scrolled ? "rgba(8,8,20,.72)" : "transparent",
-          backdropFilter: scrolled ? "blur(16px)" : "none",
+          background: scrolled ? "var(--header)" : "transparent",
+          backdropFilter: scrolled ? "blur(16px) saturate(140%)" : "none",
           borderBottom: scrolled ? "1px solid rgba(255,255,255,.06)" : "1px solid transparent",
         }}
       >
         <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="flex items-center gap-2.5 min-w-0">
+          <button onClick={() => glideTo(0)} className="flex items-center gap-2.5 min-w-0">
             <img src={logoImg} alt="" className="w-9 h-9 rounded-xl object-contain shrink-0" style={{ boxShadow: "0 0 24px rgba(var(--c1-rgb),.5)" }} />
             <span className="font-extrabold tracking-tight text-white truncate">
               The Subspot <span className="lp-grad-text">Pro</span>
             </span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm text-slate-400">
-            <button onClick={() => jump("features")} className="hover:text-white transition-colors">Features</button>
-            <button onClick={() => jump("how")} className="hover:text-white transition-colors">How it works</button>
-            <button onClick={() => jump("shop")} className="hover:text-white transition-colors">Products</button>
+          <nav className="hidden md:flex items-center gap-1 text-sm rounded-full p-1 lp-ghost">
+            {NAV.map((n) => (
+              <button
+                key={n.id}
+                onClick={() => jump(n.id)}
+                className="px-4 py-1.5 rounded-full transition-colors duration-300"
+                style={{ color: active === n.id ? "#fff" : "rgb(148,163,184)", background: active === n.id ? "rgba(var(--c1-rgb),.25)" : "transparent" }}
+              >
+                {n.label}
+              </button>
+            ))}
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
-            <a href={customerHref} className="lp-ghost rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-2">
+            <a href={customerHref} className="lp-ghost lp-lift rounded-xl px-4 py-2 text-sm font-semibold flex items-center gap-2">
               <Phone size={14} /> Are you a customer?
             </a>
             <button onClick={goSignIn} className="lp-btn rounded-xl px-5 py-2 text-sm font-bold flex items-center gap-2">
@@ -315,10 +450,10 @@ export default function Landing() {
         </div>
 
         {menuOpen && (
-          <div className="md:hidden px-4 pb-4 pt-1 space-y-2" style={{ background: "rgba(8,8,20,.95)" }}>
-            <button onClick={() => jump("features")} className="block w-full text-left py-2 text-slate-300">Features</button>
-            <button onClick={() => jump("how")} className="block w-full text-left py-2 text-slate-300">How it works</button>
-            <button onClick={() => jump("shop")} className="block w-full text-left py-2 text-slate-300">Products</button>
+          <div className="md:hidden px-4 pb-4 pt-1 space-y-2" style={{ background: "var(--menu)" }}>
+            {NAV.map((n) => (
+              <button key={n.id} onClick={() => jump(n.id)} className="block w-full text-left py-2 text-slate-300">{n.label}</button>
+            ))}
             <a href={customerHref} className="lp-ghost rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2">
               <Phone size={14} /> Are you a customer?
             </a>
@@ -329,119 +464,28 @@ export default function Landing() {
         )}
       </header>
 
-      {/* ── Hero ── */}
-      <section className="relative pt-32 sm:pt-36 pb-20 px-4 sm:px-6">
-        <div className="lp-orb w-[420px] h-[420px] -top-20 right-[-120px]" style={{ background: "rgba(var(--c2-rgb),.35)" }} />
-        <div className="lp-orb w-[360px] h-[360px] top-[380px] left-[-160px]" style={{ background: "rgba(var(--c3-rgb),.22)" }} />
+      <Hero onSignIn={goSignIn} customerHref={customerHref} />
 
-        <div className="max-w-6xl mx-auto grid lg:grid-cols-2 gap-14 items-center relative">
-          <div>
-            <Reveal>
-              <span className="inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-bold tracking-wide lp-ghost">
-                <Sparkles size={12} /> Subscription business, on autopilot
-              </span>
-            </Reveal>
-            <Reveal delay={80}>
-              <h1 className="mt-5 text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.05] text-white">
-                Run every <span className="lp-grad-text">shared subscription</span> from one place.
-              </h1>
-            </Reveal>
-            <Reveal delay={160}>
-              <p className="mt-5 text-base sm:text-lg text-slate-400 max-w-xl leading-relaxed">
-                Track customers, fill account slots, catch renewals and pull Netflix codes in seconds.
-                Built for subscription sellers in Bangladesh.
-              </p>
-            </Reveal>
-            <Reveal delay={240}>
-              <div className="mt-8 flex flex-col sm:flex-row gap-3">
-                <button onClick={goSignIn} className="lp-btn rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
-                  Sign In <ArrowRight size={17} />
-                </button>
-                <a href={customerHref} className="lp-ghost rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
-                  <Phone size={16} /> I'm a customer
-                </a>
+      {/* ── Services marquee ── */}
+      <section className="py-10 border-y border-white/5" style={{ background: "rgba(255,255,255,.015)" }}>
+        <p className="text-center text-xs text-slate-500 font-semibold tracking-widest uppercase mb-6">Services we manage every day</p>
+        <div className="lp-marquee overflow-hidden">
+          <div className="lp-marquee-track flex gap-14 pr-14">
+            {[...SERVICES, ...SERVICES, ...SERVICES, ...SERVICES].map((s, i) => (
+              <div key={i} className="flex items-center gap-3 text-slate-300 font-semibold whitespace-nowrap">
+                <span className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ background: `${s.tint}1f`, color: s.tint, border: `1px solid ${s.tint}44` }}>
+                  <s.icon size={17} />
+                </span>
+                {s.name}
               </div>
-            </Reveal>
-            <Reveal delay={320}>
-              <div className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm text-slate-400">
-                {["Netflix & Prime slots", "Renewal reminders", "Customer self-service"].map((t) => (
-                  <span key={t} className="flex items-center gap-1.5">
-                    <CheckCircle2 size={15} style={{ color: "var(--c3)" }} /> {t}
-                  </span>
-                ))}
-              </div>
-            </Reveal>
-          </div>
-
-          {/* 3D dashboard mock with floating icons */}
-          <Reveal delay={200} className="relative">
-            <HeroVisual />
-          </Reveal>
-        </div>
-      </section>
-
-      {/* ── Services strip ── */}
-      <section className="px-4 sm:px-6 pb-8">
-        <div className="max-w-5xl mx-auto lp-glass rounded-2xl px-6 py-5 flex flex-wrap justify-center gap-x-10 gap-y-4">
-          {SERVICES.map((s) => (
-            <div key={s.name} className="flex items-center gap-2.5 text-slate-300 font-semibold text-sm">
-              <span className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: `${s.tint}22`, color: s.tint, border: `1px solid ${s.tint}55` }}>
-                <s.icon size={16} />
-              </span>
-              {s.name}
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* ── Features ── */}
-      <section id="features" className="px-4 sm:px-6 py-24 scroll-mt-16">
-        <div className="max-w-6xl mx-auto">
-          <Reveal>
-            <SectionHead kicker="Features" title={<>Everything a seller needs, <span className="lp-grad-text">nothing extra</span></>}
-              sub="The tools you use every day to keep customers happy and accounts organised." />
-          </Reveal>
-          <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {FEATURES.map((f, i) => (
-              <Reveal key={f.title} delay={i * 70}>
-                <TiltCard className="p-6 h-full">
-                  <div className="lp-icon w-12 h-12 rounded-xl flex items-center justify-center">
-                    <f.icon size={22} />
-                  </div>
-                  <h3 className="mt-5 text-lg font-bold text-white">{f.title}</h3>
-                  <p className="mt-2 text-sm text-slate-400 leading-relaxed">{f.desc}</p>
-                </TiltCard>
-              </Reveal>
             ))}
           </div>
         </div>
       </section>
 
-      {/* ── How it works ── */}
-      <section id="how" className="px-4 sm:px-6 py-24 scroll-mt-16 relative">
-        <div className="lp-orb w-[380px] h-[380px] top-10 right-[-140px]" style={{ background: "rgba(var(--c1-rgb),.2)" }} />
-        <div className="max-w-6xl mx-auto relative">
-          <Reveal>
-            <SectionHead kicker="How it works" title={<>From sale to renewal in <span className="lp-grad-text">three steps</span></>} />
-          </Reveal>
-          <div className="mt-14 grid md:grid-cols-3 gap-5">
-            {[
-              { n: "01", icon: Users, t: "Add the customer", d: "Pick the service and account, and the next free slot is filled for you." },
-              { n: "02", icon: Bell, t: "Get renewal alerts", d: "The dashboard lists who is due, so you can message them before they expire." },
-              { n: "03", icon: Zap, t: "Solve codes fast", d: "Search by email or phone and get the sign-in code or household link at once." },
-            ].map((s, i) => (
-              <Reveal key={s.n} delay={i * 90}>
-                <TiltCard className="p-7 h-full relative overflow-hidden">
-                  <span className="absolute -top-3 right-4 text-7xl font-black lp-grad-text opacity-20 select-none">{s.n}</span>
-                  <div className="lp-icon w-11 h-11 rounded-xl flex items-center justify-center"><s.icon size={20} /></div>
-                  <h3 className="mt-5 text-lg font-bold text-white">{s.t}</h3>
-                  <p className="mt-2 text-sm text-slate-400 leading-relaxed">{s.d}</p>
-                </TiltCard>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
+      <Features />
+
+      <HowItWorks />
 
       {/* ── Customer CTA ── */}
       <section className="px-4 sm:px-6 py-16">
@@ -450,7 +494,7 @@ export default function Landing() {
             <div className="lp-ring absolute -inset-[60%]" />
             <div className="relative rounded-3xl px-6 sm:px-12 py-12 grid md:grid-cols-[1.3fr_1fr] gap-8 items-center" style={{ background: "linear-gradient(135deg, var(--bg2), var(--bg))" }}>
               <div>
-                <span className="text-xs font-bold tracking-widest uppercase" style={{ color: "var(--c3)" }}>For customers</span>
+                <span className="lp-kicker">For customers</span>
                 <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Already subscribed with us?</h2>
                 <p className="mt-3 text-slate-400 leading-relaxed">
                   Open the customer portal, type the phone number you bought with, and see your plan, expiry date and sign-in code.
@@ -459,7 +503,7 @@ export default function Landing() {
                   <Phone size={16} /> Go to customer portal <ArrowRight size={16} />
                 </a>
               </div>
-              <div className="lp-glass rounded-2xl p-5 lp-float" style={{ ["--r" as string]: "-2deg" }}>
+              <div className="lp-glass rounded-2xl p-5 lp-float">
                 <p className="text-xs text-slate-500 font-semibold">Phone number</p>
                 <div className="mt-2 rounded-xl px-4 py-3 text-slate-300 font-mono text-sm" style={{ background: "rgba(0,0,0,.35)", border: "1px solid rgba(var(--c1-rgb),.3)" }}>
                   01XXXXXXXXX
@@ -481,90 +525,44 @@ export default function Landing() {
       </section>
 
       {/* ── Products (live from Shop Manager) ── */}
-      <section id="shop" className="px-4 sm:px-6 py-24 scroll-mt-16">
+      <section id="shop" className="px-4 sm:px-6 py-24">
         <div className="max-w-6xl mx-auto">
           <Reveal>
-            <SectionHead kicker="Products" title={<>Pick your <span className="lp-grad-text">plan</span></>}
-              sub="Choose a package and order on WhatsApp. Already a customer? Check your subscription in the customer portal." />
-          </Reveal>
-
-          {products && products.length > 0 ? (
-            <>
+            <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-6">
+              <div className="max-w-xl">
+                <span className="lp-kicker">Products</span>
+                <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.05]">
+                  Pick a plan. <span className="lp-grad-text">Start today.</span>
+                </h2>
+                <p className="mt-4 text-slate-400">Choose a package and order on WhatsApp. Already a customer? Check your subscription in the customer portal.</p>
+              </div>
               {categories.length > 1 && (
-                <div className="mt-10 flex gap-2 overflow-x-auto pb-1 justify-start sm:justify-center">
+                <div className="flex gap-1 p-1 rounded-full lp-ghost overflow-x-auto max-w-full self-start md:self-auto">
                   {["all", ...categories].map((c) => (
                     <button
                       key={c}
                       onClick={() => setCategory(c)}
-                      className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold ${category === c ? "lp-btn" : "lp-ghost"}`}
+                      className="shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold transition-colors"
+                      style={{ background: category === c ? "linear-gradient(135deg, var(--c1), var(--c2))" : "transparent", color: category === c ? "#fff" : "rgb(148,163,184)" }}
                     >
                       {c === "all" ? "All" : c}
                     </button>
                   ))}
                 </div>
               )}
-              <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                {shown.map((p, i) => {
-                  const c = brandColor(p.productName);
-                  return (
-                    <Reveal key={p.id} delay={Math.min(i, 6) * 60}>
-                      <TiltCard className="p-6 h-full flex flex-col">
-                        <div className="flex items-start gap-3">
-                          <div
-                            className="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center text-white font-black text-lg"
-                            style={{ background: c, boxShadow: `0 12px 28px -10px ${c}`, transform: "translateZ(30px)" }}
-                          >
-                            {p.productName.charAt(0).toUpperCase()}
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="font-bold text-white leading-snug">{p.productName}</h3>
-                            {p.category && <p className="text-xs text-slate-500 mt-0.5">{p.category}</p>}
-                          </div>
-                        </div>
-                        {p.description && (
-                          <p className="mt-4 text-sm text-slate-400 leading-relaxed whitespace-pre-line line-clamp-4">{p.description}</p>
-                        )}
-                        <div className="mt-auto pt-5 flex items-center justify-between gap-3">
-                          <span className="text-2xl font-extrabold lp-grad-text">{taka(p.price)}</span>
-                          {wa ? (
-                            <a
-                              href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hello, I want to order ${p.productName} (${taka(p.price)}).`)}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="lp-btn rounded-xl px-4 py-2 text-sm font-bold flex items-center gap-1.5"
-                            >
-                              <ShoppingBag size={14} /> Order
-                            </a>
-                          ) : (
-                            <a href={customerHref} className="lp-ghost rounded-xl px-4 py-2 text-sm font-bold">Details</a>
-                          )}
-                        </div>
-                      </TiltCard>
-                    </Reveal>
-                  );
-                })}
-              </div>
-            </>
+            </div>
+          </Reveal>
+
+          {products && products.length > 0 ? (
+            <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+              {shown.map((p, i) => (
+                <Reveal key={p.id} delay={Math.min(i, 5) * 70}>
+                  <ProductCard p={p} wa={wa} customerHref={customerHref} />
+                </Reveal>
+              ))}
+            </div>
           ) : (
-          <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            {SERVICES.slice(0, 4).map((s, i) => (
-              <Reveal key={s.name} delay={i * 70}>
-                <TiltCard className="p-6 h-full">
-                  <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: `${s.tint}22`, color: s.tint, border: `1px solid ${s.tint}55`, transform: "translateZ(30px)" }}>
-                    <s.icon size={22} />
-                  </div>
-                  <h3 className="mt-5 font-bold text-white">{s.name}</h3>
-                  <div className="mt-3 space-y-2">
-                    <div className="h-2.5 rounded-full bg-white/10 w-3/4" />
-                    <div className="h-2.5 rounded-full bg-white/5 w-1/2" />
-                  </div>
-                  <div className="mt-5 flex items-center gap-2 text-xs font-semibold" style={{ color: "var(--soft)" }}>
-                    <ShoppingBag size={13} /> {products === null ? "Loading…" : "Coming soon"}
-                  </div>
-                </TiltCard>
-              </Reveal>
-            ))}
-          </div>
+            <ComingSoon loading={products === null} wa={wa} />
           )}
         </div>
       </section>
@@ -580,7 +578,7 @@ export default function Landing() {
               <button onClick={goSignIn} className="lp-btn rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
                 <LogIn size={16} /> Sign In
               </button>
-              <button onClick={() => setLocation("/register")} className="lp-ghost rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
+              <button onClick={() => setLocation("/register")} className="lp-ghost lp-lift rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
                 Create a new account <ArrowRight size={16} />
               </button>
             </div>
@@ -601,115 +599,558 @@ export default function Landing() {
   );
 }
 
-function SectionHead({ kicker, title, sub }: { kicker: string; title: ReactNode; sub?: string }) {
-  return (
-    <div className="text-center max-w-2xl mx-auto">
-      <span className="text-xs font-bold tracking-widest uppercase" style={{ color: "var(--c3)" }}>{kicker}</span>
-      <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight">{title}</h2>
-      {sub && <p className="mt-4 text-slate-400">{sub}</p>}
-    </div>
-  );
-}
+// ─── Hero ────────────────────────────────────────────────────────────────────
+function Hero({ onSignIn, customerHref }: { onSignIn: () => void; customerHref: string }) {
+  const [idx, setIdx] = useState(0);
+  useEffect(() => {
+    if (reducedMotion()) return;
+    const t = setInterval(() => setIdx((i) => (i + 1) % ROTATING.length), 2400);
+    return () => clearInterval(t);
+  }, []);
 
-function HeroVisual() {
-  const ref = useRef<HTMLDivElement>(null);
+  const sectionRef = useScrollVar<HTMLElement>("--p", "leave");
+  const tiltRef = useRef<HTMLDivElement>(null);
   const onMove = (e: MouseEvent<HTMLDivElement>) => {
-    const el = ref.current;
+    const el = tiltRef.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width - 0.5;
     const y = (e.clientY - r.top) / r.height - 0.5;
-    el.style.transform = `rotateX(${(10 - y * 8).toFixed(2)}deg) rotateY(${(-14 + x * 10).toFixed(2)}deg)`;
+    el.style.transform = `rotateY(${(x * 12).toFixed(2)}deg) rotateX(${(-y * 10).toFixed(2)}deg)`;
   };
   const onLeave = () => {
-    if (ref.current) ref.current.style.transform = "";
+    if (tiltRef.current) tiltRef.current.style.transform = "";
   };
 
-  const bars = [38, 52, 46, 64, 58, 82];
-  const floaters: { icon: typeof Tv; color: string; style: CSSProperties; delay: string }[] = [
-    { icon: Tv, color: "#e50914", style: { top: "-6%", left: "-4%" }, delay: "0s" },
-    { icon: PlayCircle, color: "#00a8e1", style: { top: "12%", right: "-6%" }, delay: "1.2s" },
-    { icon: Music2, color: "#1db954", style: { bottom: "4%", left: "-8%" }, delay: "2.1s" },
-    { icon: KeyRound, color: "var(--c3)", style: { bottom: "-8%", right: "10%" }, delay: "0.6s" },
-    { icon: Wallet, color: "var(--c2)", style: { top: "44%", left: "-12%" }, delay: "1.6s" },
-  ];
+  return (
+    <section id="top" ref={sectionRef} className="relative pt-28 sm:pt-32 pb-12 lg:pb-20 px-4 sm:px-6 overflow-hidden">
+      <div className="lp-grid absolute inset-0 pointer-events-none" />
+      <div className="lp-orb w-[520px] h-[520px] -top-40 right-[-160px]" style={{ background: "rgba(var(--c2-rgb),.32)", transform: "translateY(calc(var(--p,0) * 140px))" }} />
+      <div className="lp-orb w-[420px] h-[420px] top-[360px] left-[-200px]" style={{ background: "rgba(var(--c3-rgb),.2)", transform: "translateY(calc(var(--p,0) * -90px))" }} />
+
+      <div className="max-w-6xl mx-auto grid lg:grid-cols-[1.05fr_1fr] gap-6 items-center relative">
+        <div className="lp-hero-copy">
+          <Reveal>
+            <span className="inline-flex items-center gap-2 rounded-full pl-1 pr-3 py-1 text-xs font-semibold lp-ghost">
+              <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "linear-gradient(135deg, var(--c1), var(--c2))" }}>NEW</span>
+              <Sparkles size={12} style={{ color: "var(--c3)" }} /> Netflix codes without opening every inbox
+            </span>
+          </Reveal>
+          <Reveal delay={80}>
+            <h1 className="mt-6 text-[2.5rem] leading-[1.06] sm:text-6xl lg:text-[3.6rem] xl:text-[3.9rem] font-extrabold tracking-[-0.035em] text-white">
+              Sell{" "}
+              <span className="lp-word">
+                {ROTATING.map((r, i) => (
+                  <span key={r.w} aria-hidden={i !== idx} className={i === idx ? "" : i === (idx - 1 + ROTATING.length) % ROTATING.length ? "up" : "down"} style={{ color: r.c }}>
+                    {r.w}
+                  </span>
+                ))}
+              </span>
+              <br />
+              without the <span className="lp-grad-text">spreadsheet chaos.</span>
+            </h1>
+          </Reveal>
+          <Reveal delay={160}>
+            <p className="mt-6 text-base sm:text-lg text-slate-400 max-w-lg leading-relaxed">
+              One panel for shared accounts, renewals, payments and sign-in codes. Built for subscription sellers in Bangladesh.
+            </p>
+          </Reveal>
+          <Reveal delay={240}>
+            <div className="mt-8 flex flex-col sm:flex-row gap-3">
+              <button onClick={onSignIn} className="lp-btn rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
+                Sign In <ArrowRight size={17} />
+              </button>
+              <a href={customerHref} className="lp-ghost lp-lift rounded-2xl px-7 py-3.5 font-bold flex items-center justify-center gap-2">
+                <Phone size={16} /> I'm a customer
+              </a>
+            </div>
+          </Reveal>
+          <Reveal delay={320}>
+            <dl className="mt-10 grid grid-cols-3 max-w-md divide-x divide-white/10 border-y border-white/10">
+              {[
+                { v: "5/5", l: "slots tracked" },
+                { v: "24h", l: "renewal follow-up" },
+                { v: "1 tap", l: "code lookup" },
+              ].map((s) => (
+                <div key={s.l} className="py-3 px-3 first:pl-0">
+                  <dt className="text-xl font-extrabold text-white">{s.v}</dt>
+                  <dd className="text-[11px] text-slate-500 mt-0.5">{s.l}</dd>
+                </div>
+              ))}
+            </dl>
+          </Reveal>
+        </div>
+
+        {/* Exploded 3D stack: tilts with the mouse, folds together as you scroll */}
+        <Reveal delay={150}>
+          <div className="lp-stage relative mt-10 lg:mt-0 h-[380px] sm:h-[480px] lg:h-[540px]" onMouseMove={onMove} onMouseLeave={onLeave}>
+            <div ref={tiltRef} className="absolute inset-0 transition-transform duration-300 ease-out" style={{ transformStyle: "preserve-3d" }}>
+              <div className="lp-stack absolute left-1/2 top-1/2 w-[250px] h-[300px] sm:w-[320px] sm:h-[370px] -ml-[125px] -mt-[150px] sm:-ml-[160px] sm:-mt-[185px]">
+                {/* bottom: customers */}
+                <div className="lp-layer lp-plate p-4 sm:p-5">
+                  <p className="text-[10px] sm:text-[11px] text-slate-500 font-bold uppercase tracking-widest">Customers</p>
+                  <div className="mt-3 space-y-2">
+                    {[
+                      ["Rahim", "Netflix · P3", "#f59e0b", "2 days"],
+                      ["Nusrat", "Prime · S1", "#4ade80", "Paid"],
+                      ["Tanvir", "Netflix · P1", "#4ade80", "Paid"],
+                      ["Sadia", "Spotify", "#f87171", "Today"],
+                      ["Arif", "HBO Max", "#4ade80", "Paid"],
+                    ].map(([n, s, c, b]) => (
+                      <div key={n} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2" style={{ background: "rgba(255,255,255,.04)" }}>
+                        <span className="w-6 h-6 rounded-full text-[10px] font-bold flex items-center justify-center text-white" style={{ background: "rgba(var(--c1-rgb),.4)" }}>{n[0]}</span>
+                        <span className="text-[11px] text-slate-300 font-semibold flex-1">{n}<span className="text-slate-500 font-normal"> · {s}</span></span>
+                        <span className="text-[10px] font-bold" style={{ color: c }}>{b}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                {/* middle: revenue */}
+                <div className="lp-layer lp-l2 lp-plate p-4 sm:p-5" style={{ boxShadow: "0 40px 80px -30px rgba(var(--c1-rgb),.6), inset 0 1px 0 rgba(255,255,255,.08)" }}>
+                  <div className="flex items-baseline justify-between">
+                    <p className="text-[10px] sm:text-[11px] text-slate-500 font-bold uppercase tracking-widest">Revenue</p>
+                    <span className="text-[10px] font-bold text-emerald-400">+18%</span>
+                  </div>
+                  <p className="mt-1 text-2xl sm:text-3xl font-extrabold text-white">৳48,250</p>
+                  <div className="mt-4 flex items-end gap-1.5 h-24 sm:h-32">
+                    {[34, 48, 42, 60, 55, 80, 72].map((h, i) => (
+                      <div key={i} className="flex-1 rounded-md" style={{ height: `${h}%`, background: "linear-gradient(180deg, var(--c2), var(--c1))", opacity: 0.45 + i * 0.08 }} />
+                    ))}
+                  </div>
+                  <div className="mt-4 grid grid-cols-2 gap-2">
+                    <div className="rounded-lg p-2.5" style={{ background: "rgba(0,0,0,.3)" }}>
+                      <p className="text-[9px] text-slate-500">Active</p>
+                      <p className="text-lg font-extrabold" style={{ color: "var(--c3)" }}>99</p>
+                    </div>
+                    <div className="rounded-lg p-2.5" style={{ background: "rgba(0,0,0,.3)" }}>
+                      <p className="text-[9px] text-slate-500">Due this week</p>
+                      <p className="text-lg font-extrabold" style={{ color: "var(--c2)" }}>12</p>
+                    </div>
+                  </div>
+                </div>
+                {/* top: code */}
+                <div className="lp-layer lp-l3" style={{ inset: "auto", left: "30%", right: "-14%", top: "64%" }}>
+                  <div className="rounded-2xl p-4 border border-white/20" style={{ background: "linear-gradient(160deg, var(--c1), var(--c2))", boxShadow: "0 30px 60px -20px rgba(var(--c2-rgb),.9), inset 0 1px 0 rgba(255,255,255,.3)" }}>
+                    <p className="text-[10px] text-white/80 font-semibold flex items-center gap-1"><KeyRound size={11} /> Netflix sign-in code</p>
+                    <p className="text-3xl font-black tracking-[0.3em] text-white mt-1">4827</p>
+                    <p className="text-[10px] text-white/70 mt-1">netflix07@gmail.com · just now</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+// ─── Features: sticky preview + scrolling list ──────────────────────────────
+const FEATURES = [
+  { icon: LayoutGrid, title: "Shared account manager", desc: "Fill Netflix and Prime Video profiles slot by slot. See which accounts still have room before you sell." },
+  { icon: Bell, title: "Renewal tracking", desc: "Know who expires today, this week, and who still needs a reminder. No more missed renewals." },
+  { icon: KeyRound, title: "Sign-in & household codes", desc: "Search by email or phone and get the latest Netflix code or household link in seconds." },
+  { icon: BarChart3, title: "Live finance", desc: "Income, cost and profit for every month, with six months of history in one view." },
+  { icon: Users, title: "Customer portal", desc: "Customers type their phone number to see their plan, expiry date and code themselves." },
+  { icon: ShieldCheck, title: "Safe by default", desc: "Every seller's data is kept separate, and anything deleted can be restored from Trash." },
+];
+
+function Features() {
+  const [on, setOn] = useState(0);
+  const rows = useRef<(HTMLDivElement | null)[]>([]);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting) setOn(Number((e.target as HTMLElement).dataset.i));
+        }),
+      { rootMargin: "-42% 0px -48% 0px" },
+    );
+    rows.current.forEach((r) => r && io.observe(r));
+    return () => io.disconnect();
+  }, []);
 
   return (
-    <div className="relative mx-auto max-w-[520px]" style={{ perspective: "1400px" }} onMouseMove={onMove} onMouseLeave={onLeave}>
-      <div
-        ref={ref}
-        className="relative transition-transform duration-300 ease-out"
-        style={{ transformStyle: "preserve-3d", transform: "rotateX(10deg) rotateY(-14deg)" }}
-      >
-        {/* Main dashboard card */}
-        <div className="lp-glass rounded-3xl p-5 sm:p-6" style={{ boxShadow: "0 60px 100px -40px rgba(var(--c1-rgb),.6), 0 0 0 1px rgba(var(--c1-rgb),.25), inset 0 1px 0 rgba(255,255,255,.08)" }}>
-          <div className="flex items-center justify-between">
-            <div className="flex gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-red-400/70" />
-              <span className="w-2.5 h-2.5 rounded-full bg-yellow-400/70" />
-              <span className="w-2.5 h-2.5 rounded-full bg-green-400/70" />
-            </div>
-            <span className="text-[11px] text-slate-500 font-semibold">Dashboard</span>
+    <section id="features" className="px-4 sm:px-6 py-24 relative">
+      <div className="max-w-6xl mx-auto">
+        <Reveal>
+          <div className="max-w-2xl">
+            <span className="lp-kicker">Features</span>
+            <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.05]">
+              The daily work of a seller, <span className="lp-grad-text">handled.</span>
+            </h2>
           </div>
+        </Reveal>
 
-          <div className="mt-5 grid grid-cols-3 gap-3" style={{ transform: "translateZ(40px)" }}>
-            {[
-              { l: "Active", v: "99", c: "var(--c3)" },
-              { l: "Due soon", v: "12", c: "var(--c2)" },
-              { l: "Revenue", v: "৳48k", c: "var(--c1)" },
-            ].map((s) => (
-              <div key={s.l} className="rounded-xl p-3" style={{ background: "rgba(0,0,0,.3)", border: "1px solid rgba(255,255,255,.06)" }}>
-                <p className="text-[10px] text-slate-500 font-semibold">{s.l}</p>
-                <p className="text-xl font-extrabold mt-0.5" style={{ color: s.c }}>{s.v}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="mt-4 rounded-xl p-4" style={{ background: "rgba(0,0,0,.3)", border: "1px solid rgba(255,255,255,.06)", transform: "translateZ(25px)" }}>
-            <div className="flex items-center gap-2">
-              <p className="text-[11px] text-slate-400 font-semibold">Last 6 months</p>
-              <span className="text-[10px] font-bold" style={{ color: "#4ade80" }}>+18%</span>
-            </div>
-            <div className="mt-3 flex items-end gap-2 h-24">
-              {bars.map((h, i) => (
-                <div key={i} className="flex-1 rounded-t-md" style={{ height: `${h}%`, background: "linear-gradient(180deg, var(--c2), var(--c1))", opacity: 0.55 + i * 0.08 }} />
+        <div className="mt-12 lg:grid lg:grid-cols-[1fr_1.05fr] lg:gap-16">
+          <div className="hidden lg:block">
+            <div className="sticky top-28 h-[460px]" style={{ perspective: "1400px" }}>
+              <div className="absolute inset-0 rounded-[28px]" style={{ background: "radial-gradient(70% 60% at 50% 45%, rgba(var(--c1-rgb),.25), transparent 70%)" }} />
+              {FEATURES.map((_, i) => (
+                <div key={i} className={`lp-shot absolute inset-4 ${on === i ? "" : "off"}`}>
+                  <FeatureVisual i={i} />
+                </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-4 space-y-2" style={{ transform: "translateZ(15px)" }}>
-            {[
-              { n: "Netflix · Profile 3", s: "Expires in 2 days", c: "#f59e0b" },
-              { n: "Prime Video · Slot 1", s: "Renewed", c: "#4ade80" },
-            ].map((r) => (
-              <div key={r.n} className="flex items-center justify-between rounded-lg px-3 py-2.5" style={{ background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.05)" }}>
-                <span className="text-xs text-slate-300 font-semibold">{r.n}</span>
-                <span className="text-[10px] font-bold" style={{ color: r.c }}>{r.s}</span>
+          <div>
+            {FEATURES.map((f, i) => (
+              <div
+                key={f.title}
+                ref={(el) => {
+                  rows.current[i] = el;
+                }}
+                data-i={i}
+                className={`lp-feat relative border-t border-white/10 py-8 lg:py-16 pl-6 ${on === i ? "on" : "lg:opacity-35"}`}
+              >
+                <span className="lp-feat-bar absolute left-0 top-8 bottom-8 lg:top-16 lg:bottom-16 w-[3px] rounded-full" style={{ background: "linear-gradient(180deg, var(--c3), var(--c2))" }} />
+                <div className="flex items-center gap-3 text-sm font-mono" style={{ color: "var(--soft)" }}>
+                  <span>{String(i + 1).padStart(2, "0")}</span>
+                  <span className="h-px w-8 bg-white/15" />
+                  <f.icon size={16} />
+                </div>
+                <h3 className="mt-3 text-2xl sm:text-3xl font-bold text-white tracking-tight">{f.title}</h3>
+                <p className="mt-3 text-slate-400 leading-relaxed max-w-md">{f.desc}</p>
+                <div className="lg:hidden mt-6 h-[320px] relative">
+                  <FeatureVisual i={i} />
+                </div>
               </div>
             ))}
           </div>
         </div>
+      </div>
+    </section>
+  );
+}
 
-        {/* Floating code card */}
-        <div
-          className="absolute -right-4 sm:-right-10 top-[38%] lp-glass rounded-2xl px-4 py-3 lp-float"
-          style={{ transform: "translateZ(90px)", ["--r" as string]: "4deg", animationDelay: ".8s", boxShadow: "0 25px 50px -20px rgba(var(--c2-rgb),.7)" } as CSSProperties}
-        >
-          <p className="text-[10px] text-slate-500 font-semibold flex items-center gap-1"><KeyRound size={10} /> Sign-in code</p>
-          <p className="text-xl font-black tracking-[0.25em] lp-grad-text">4827</p>
+function Panel({ children, title }: { children: ReactNode; title: string }) {
+  return (
+    <div className="lp-plate rounded-3xl p-5 sm:p-6 h-full flex flex-col">
+      <div className="flex items-center gap-1.5">
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+        <span className="w-2.5 h-2.5 rounded-full bg-white/15" />
+        <span className="ml-3 text-[11px] text-slate-500 font-semibold">{title}</span>
+      </div>
+      <div className="mt-5 flex-1 flex flex-col">{children}</div>
+    </div>
+  );
+}
+
+const gradBtn: CSSProperties = { background: "linear-gradient(135deg, var(--c1), var(--c2))" };
+const row: CSSProperties = { background: "rgba(255,255,255,.03)", border: "1px solid rgba(255,255,255,.05)" };
+
+function FeatureVisual({ i }: { i: number }) {
+  if (i === 0)
+    return (
+      <Panel title="Accounts">
+        {["netflix07@gmail.com", "netflix12@gmail.com"].map((acc, a) => (
+          <div key={acc} className="mb-5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-slate-300 font-semibold flex items-center gap-2 min-w-0 truncate"><Tv size={14} style={{ color: "#e50914" }} /> {acc}</span>
+              <span className="text-slate-500">{a ? "3/5" : "4/5"}</span>
+            </div>
+            <div className="mt-3 grid grid-cols-5 gap-2">
+              {Array.from({ length: 5 }).map((_, s) => {
+                const free = a ? s > 2 : s === 4;
+                return (
+                  <div key={s} className={`rounded-xl h-16 sm:h-20 flex flex-col items-center justify-center text-[10px] font-semibold ${free ? "lp-blink" : ""}`}
+                    style={free ? { border: "1px dashed rgba(var(--c3-rgb),.6)", color: "var(--c3)" } : { background: "rgba(var(--c1-rgb),.22)", color: "#e2e8f0" }}>
+                    <span className="text-base">{free ? "+" : ["R", "N", "T", "S"][s]}</span>
+                    {free ? "Free" : `P${s + 1}`}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </Panel>
+    );
+  if (i === 1)
+    return (
+      <Panel title="Needs renewal">
+        <div className="space-y-2.5">
+          {[
+            ["Sadia", "Spotify", "Today", "#f87171"],
+            ["Rahim", "Netflix · P3", "2 days", "#f59e0b"],
+            ["Imran", "Prime · S2", "5 days", "#facc15"],
+            ["Mitu", "Netflix · P2", "6 days", "#facc15"],
+          ].map(([n, s, d, c]) => (
+            <div key={n} className="flex items-center gap-3 rounded-xl px-3 py-3" style={row}>
+              <span className="w-8 h-8 shrink-0 rounded-full text-xs font-bold flex items-center justify-center text-white" style={{ background: "rgba(var(--c1-rgb),.4)" }}>{n[0]}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm text-white font-semibold">{n}</p>
+                <p className="text-[11px] text-slate-500 truncate">{s}</p>
+              </div>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ color: c, background: `${c}1f` }}>{d}</span>
+              <span className="text-[11px] font-bold rounded-lg px-2.5 py-1.5 text-white shrink-0" style={gradBtn}>Remind</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    );
+  if (i === 2)
+    return (
+      <Panel title="Netflix codes">
+        <div className="flex items-center gap-2 rounded-xl px-3 py-3 text-sm" style={{ background: "rgba(0,0,0,.35)", border: "1px solid rgba(var(--c1-rgb),.35)" }}>
+          <Search size={15} className="text-slate-500" />
+          <span className="text-slate-300 truncate">netflix07@gmail.com</span>
+          <span className="ml-auto w-px h-4 bg-white/60 lp-blink" />
+        </div>
+        <div className="mt-5 rounded-2xl p-5 text-center" style={{ background: "linear-gradient(160deg, rgba(var(--c1-rgb),.3), rgba(var(--c2-rgb),.18))", border: "1px solid rgba(var(--c1-rgb),.4)" }}>
+          <p className="text-[11px] text-white/70 font-semibold">Sign-in code · 1 min ago</p>
+          <p className="mt-2 text-5xl font-black tracking-[0.3em] text-white">4827</p>
+        </div>
+        <div className="mt-4 flex items-center justify-between rounded-xl px-4 py-3 text-xs" style={row}>
+          <span className="text-slate-300 font-semibold">Household update link</span>
+          <span className="font-bold flex items-center gap-1" style={{ color: "var(--c3)" }}>Open <ArrowRight size={12} /></span>
+        </div>
+      </Panel>
+    );
+  if (i === 3)
+    return (
+      <Panel title="Finance · this month">
+        <div className="grid grid-cols-3 gap-2">
+          {[
+            ["Income", "৳48,250", "var(--c3)"],
+            ["Cost", "৳21,400", "#f87171"],
+            ["Profit", "৳26,850", "#4ade80"],
+          ].map(([l, v, c]) => (
+            <div key={l} className="rounded-xl p-3" style={{ background: "rgba(0,0,0,.3)" }}>
+              <p className="text-[10px] text-slate-500">{l}</p>
+              <p className="text-sm sm:text-base font-extrabold mt-0.5" style={{ color: c }}>{v}</p>
+            </div>
+          ))}
+        </div>
+        <div className="mt-5 flex-1 flex items-end gap-3 min-h-[120px]">
+          {([["Jul", 40], ["Aug", 52], ["Sep", 47], ["Oct", 66], ["Nov", 61], ["Dec", 84]] as const).map(([m, h]) => (
+            <div key={m} className="flex-1 h-full flex flex-col justify-end items-center gap-2">
+              <div className="w-full rounded-lg" style={{ height: `${h}%`, background: "linear-gradient(180deg, var(--c2), var(--c1))" }} />
+              <span className="text-[10px] text-slate-500">{m}</span>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    );
+  if (i === 4)
+    return (
+      <div className="h-full flex items-center justify-center">
+        <div className="w-[220px] h-[360px] max-h-full rounded-[34px] p-2.5 lp-plate">
+          <div className="w-full h-full rounded-[26px] p-4 flex flex-col" style={{ background: "linear-gradient(180deg, rgba(var(--c1-rgb),.28), rgba(0,0,0,.2) 45%)" }}>
+            <div className="mx-auto w-16 h-1.5 rounded-full bg-white/20" />
+            <p className="mt-5 text-sm font-bold text-white">My subscriptions</p>
+            <div className="mt-3 rounded-xl px-3 py-2.5 text-xs font-mono text-slate-300" style={{ background: "rgba(0,0,0,.35)" }}>01XXXXXXXXX</div>
+            <div className="mt-3 rounded-xl p-3" style={{ background: "rgba(255,255,255,.06)" }}>
+              <p className="text-xs font-bold text-white flex items-center gap-1.5"><Tv size={12} style={{ color: "#e50914" }} /> Netflix · P3</p>
+              <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full w-3/4 rounded-full" style={{ background: "linear-gradient(90deg, var(--c3), var(--c1))" }} /></div>
+              <p className="mt-1.5 text-[10px] text-slate-400">22 days left</p>
+            </div>
+            <div className="mt-auto rounded-xl py-2.5 text-center text-xs font-bold text-white" style={gradBtn}>Get my code</div>
+          </div>
         </div>
       </div>
-
-      {/* Floating service icons */}
-      {floaters.map((f, i) => (
-        <div
-          key={i}
-          className="absolute lp-float w-12 h-12 sm:w-14 sm:h-14 rounded-2xl flex items-center justify-center lp-glass"
-          style={{ ...f.style, animationDelay: f.delay, color: f.color, boxShadow: `0 18px 40px -14px ${f.color}`, ["--r" as string]: `${(i % 2 ? 1 : -1) * 8}deg` } as CSSProperties}
-        >
-          <f.icon size={22} />
+    );
+  return (
+    <Panel title="Trash">
+      <div className="space-y-2.5">
+        {[
+          ["Rahim · Netflix P3", "Deleted 2 min ago"],
+          ["Old Prime account", "Deleted yesterday"],
+        ].map(([n, d], k) => (
+          <div key={n} className="flex items-center gap-3 rounded-xl px-3 py-3" style={row}>
+            <Trash2 size={15} className="text-slate-500 shrink-0" />
+            <div className="flex-1 min-w-0">
+              <p className="text-sm text-white font-semibold truncate">{n}</p>
+              <p className="text-[11px] text-slate-500">{d}</p>
+            </div>
+            <span className={`text-[11px] font-bold rounded-lg px-2.5 py-1.5 flex items-center gap-1 shrink-0 ${k ? "text-slate-300 bg-white/5" : "text-white"}`} style={k ? undefined : gradBtn}>
+              <RotateCcw size={11} /> Restore
+            </span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-auto pt-6">
+        <div className="flex items-center gap-3 rounded-xl px-4 py-3" style={{ background: "rgba(34,197,94,.08)", border: "1px solid rgba(34,197,94,.25)" }}>
+          <ShieldCheck size={18} className="text-emerald-400 shrink-0" />
+          <p className="text-xs text-slate-300">Your data is kept apart from every other seller.</p>
         </div>
-      ))}
+      </div>
+    </Panel>
+  );
+}
+
+// ─── How it works: timeline that draws as you scroll ────────────────────────
+function HowItWorks() {
+  const ref = useScrollVar<HTMLDivElement>();
+  const steps = [
+    { icon: Users, t: "Add the customer", d: "Pick the service and account, and the next free slot is filled for you." },
+    { icon: Bell, t: "Get renewal alerts", d: "The dashboard lists who is due, so you can message them before they expire." },
+    { icon: KeyRound, t: "Solve codes fast", d: "Search by email or phone and send the sign-in code or household link at once." },
+  ];
+  return (
+    <section id="how" className="px-4 sm:px-6 py-24 relative">
+      <div className="max-w-6xl mx-auto">
+        <Reveal>
+          <div className="text-center max-w-3xl mx-auto">
+            <span className="lp-kicker">How it works</span>
+            <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.05]">
+              From sale to renewal in <span className="lp-grad-text">three steps</span>
+            </h2>
+          </div>
+        </Reveal>
+        <div ref={ref} className="relative mt-16">
+          <div className="absolute left-7 top-2 bottom-2 w-[2px] md:left-[16.66%] md:right-[16.66%] md:top-7 md:bottom-auto md:w-auto md:h-[2px] bg-white/10 rounded-full overflow-hidden">
+            <div className="lp-line-fill absolute inset-0" style={{ background: "linear-gradient(90deg, var(--c3), var(--c1), var(--c2))" }} />
+          </div>
+          <div className="grid md:grid-cols-3 gap-10 md:gap-6">
+            {steps.map((s, i) => (
+              <Reveal key={s.t} delay={i * 140}>
+                <div className="relative flex md:flex-col md:items-center md:text-center gap-5">
+                  <div className="relative z-10 shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-white"
+                    style={{ ...gradBtn, boxShadow: "0 0 0 6px var(--bg2), 0 14px 30px -10px rgba(var(--c1-rgb),.9)" }}>
+                    <s.icon size={22} />
+                  </div>
+                  <div>
+                    <p className="text-xs font-mono" style={{ color: "var(--soft)" }}>Step {i + 1}</p>
+                    <h3 className="mt-1 text-xl font-bold text-white">{s.t}</h3>
+                    <p className="mt-2 text-sm text-slate-400 leading-relaxed md:max-w-[260px]">{s.d}</p>
+                  </div>
+                </div>
+              </Reveal>
+            ))}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ─── Products ────────────────────────────────────────────────────────────────
+function Perforation() {
+  return (
+    <div className="relative mx-6">
+      <div className="border-t border-dashed border-white/15" />
+      <span className="absolute -left-9 -top-3 w-6 h-6 rounded-full" style={{ background: "var(--bg)" }} />
+      <span className="absolute -right-9 -top-3 w-6 h-6 rounded-full" style={{ background: "var(--bg)" }} />
+    </div>
+  );
+}
+
+// E-commerce style product card: large image on top (Shop Manager → Image URL),
+// or a coloured poster with the product name when no image is set.
+function ProductCard({ p, wa, customerHref }: { p: ShopProduct; wa: string; customerHref: string }) {
+  const c = brandColor(p.productName);
+  const [imgOk, setImgOk] = useState(true);
+  const hasImg = !!p.imageUrl && imgOk;
+  const lines = (p.description || "").split(/\n|·|•/).map((s) => s.trim()).filter(Boolean).slice(0, 3);
+  return (
+    <div className="lp-ticket lp-plate group rounded-3xl overflow-hidden h-full flex flex-col">
+      <div className="relative aspect-[4/3] overflow-hidden">
+        {hasImg ? (
+          <img
+            src={p.imageUrl}
+            alt={p.productName}
+            loading="lazy"
+            onError={() => setImgOk(false)}
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+          />
+        ) : (
+          <div
+            className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+            style={{
+              background: `radial-gradient(120% 90% at 85% 0%, ${c}, transparent 60%), linear-gradient(160deg, ${c}cc, #0b0b0f 85%)`,
+            }}
+          >
+            <div className="absolute inset-0 opacity-[.12]" style={{ backgroundImage: "repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 14px)" }} />
+            <p className="absolute left-5 right-5 bottom-4 text-white font-black text-2xl leading-tight tracking-tight drop-shadow-lg line-clamp-2">
+              {p.productName}
+            </p>
+          </div>
+        )}
+        {hasImg && <div className="absolute inset-x-0 bottom-0 h-1/3 pointer-events-none" style={{ background: "linear-gradient(0deg, rgba(0,0,0,.45), transparent)" }} />}
+        {p.category && (
+          <span className="absolute left-3 top-3 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full text-white backdrop-blur-md" style={{ background: "rgba(0,0,0,.45)", border: "1px solid rgba(255,255,255,.15)" }}>
+            {p.category}
+          </span>
+        )}
+      </div>
+
+      <div className="p-5 flex-1 flex flex-col">
+        <h3 className="text-base font-bold text-white leading-snug line-clamp-2">{p.productName}</h3>
+        {lines.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
+            {lines.map((l) => (
+              <li key={l} className="flex items-start gap-2 text-[13px] text-slate-400 leading-snug">
+                <Check size={14} className="mt-0.5 shrink-0" style={{ color: "var(--c3)" }} /> {l}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-auto pt-5">
+          <div className="flex items-end justify-between gap-2 mb-4">
+            <p className="text-3xl font-extrabold text-white tracking-tight">{taka(p.price)}</p>
+            <span className="text-[11px] text-slate-500 mb-1">BDT</span>
+          </div>
+          {wa ? (
+            <a
+              href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hello, I want to order ${p.productName} (${taka(p.price)}).`)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="lp-btn w-full rounded-xl px-4 py-3 text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <ShoppingBag size={15} /> Order on WhatsApp
+            </a>
+          ) : (
+            <a href={customerHref} className="lp-ghost w-full rounded-xl px-4 py-3 text-sm font-bold flex items-center justify-center gap-2">
+              Details <ArrowRight size={15} />
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ComingSoon({ loading, wa }: { loading: boolean; wa: string }) {
+  return (
+    <div className="mt-12">
+      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        {SERVICES.slice(0, 4).map((s, i) => (
+          <Reveal key={s.name} delay={i * 80}>
+            <div className="lp-ticket lp-plate rounded-3xl overflow-hidden h-full">
+              <div className="relative px-6 pt-6 pb-5 overflow-hidden" style={{ background: `linear-gradient(135deg, ${s.tint}33, transparent 70%)` }}>
+                <div className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ background: `${s.tint}26`, color: s.tint, border: `1px solid ${s.tint}55` }}>
+                  <s.icon size={20} />
+                </div>
+                <h3 className="mt-4 font-bold text-white">{s.name}</h3>
+                <div className="mt-3 h-8 w-24 rounded-lg lp-shimmer" />
+              </div>
+              <Perforation />
+              <div className="px-6 py-5 space-y-2.5">
+                <div className="h-2.5 rounded-full w-4/5 lp-shimmer" />
+                <div className="h-2.5 rounded-full w-3/5 lp-shimmer" />
+                <div className="pt-2">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-1 rounded-full" style={{ color: "var(--soft)", background: "rgba(var(--c1-rgb),.14)" }}>
+                    <span className="w-1.5 h-1.5 rounded-full lp-blink" style={{ background: "var(--c3)" }} /> {loading ? "Loading…" : "Coming soon"}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </Reveal>
+        ))}
+      </div>
+      {!loading && wa && (
+        <Reveal>
+          <p className="mt-8 text-center text-sm text-slate-400">
+            Want a plan now?{" "}
+            <a href={`https://wa.me/${wa}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-4" style={{ color: "var(--soft)" }}>
+              Message us on WhatsApp
+            </a>
+          </p>
+        </Reveal>
+      )}
     </div>
   );
 }

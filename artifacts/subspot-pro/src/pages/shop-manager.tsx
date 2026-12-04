@@ -26,6 +26,7 @@ interface Product {
   description: string;
   price: number;
   category: string;
+  imageUrl?: string;
   createdAt: string;
 }
 
@@ -73,7 +74,7 @@ export default function ShopManager() {
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [savingProduct, setSavingProduct] = useState(false);
   const [deletingProduct, setDeletingProduct] = useState<string | null>(null);
-  const [productForm, setProductForm] = useState({ productName: "", description: "", price: "", category: "General" });
+  const [productForm, setProductForm] = useState({ productName: "", description: "", price: "", category: "General", imageUrl: "" });
   const productSelection = useBulkSelection(products.map(p => p.id));
 
   const [inventory, setInventory] = useState<InventoryAccount[]>([]);
@@ -167,13 +168,13 @@ export default function ShopManager() {
 
   const openAddProduct = () => {
     setEditingProduct(null);
-    setProductForm({ productName: "", description: "", price: "", category: "General" });
+    setProductForm({ productName: "", description: "", price: "", category: "General", imageUrl: "" });
     setProductDialog(true);
   };
 
   const openEditProduct = (item: Product) => {
     setEditingProduct(item);
-    setProductForm({ productName: item.productName, description: item.description, price: String(item.price), category: item.category });
+    setProductForm({ productName: item.productName, description: item.description, price: String(item.price), category: item.category, imageUrl: item.imageUrl || "" });
     setProductDialog(true);
   };
 
@@ -184,10 +185,12 @@ export default function ShopManager() {
     }
     const price = parseFloat(productForm.price);
     if (isNaN(price) || price < 0) { toast({ title: "Enter a valid price", variant: "destructive" }); return; }
+    const imageUrl = productForm.imageUrl.trim();
+    if (imageUrl && !/^https?:\/\/\S+$/i.test(imageUrl)) { toast({ title: "Image URL must start with http:// or https://", variant: "destructive" }); return; }
     setSavingProduct(true);
     try {
       const base = getApiBase();
-      const body = JSON.stringify({ productName: productForm.productName.trim(), description: productForm.description.trim(), price, category: productForm.category });
+      const body = JSON.stringify({ productName: productForm.productName.trim(), description: productForm.description.trim(), price, category: productForm.category, imageUrl });
       const res = editingProduct
         ? await fetch(`${base}/api/products/${editingProduct.id}`, { method: "PUT", headers: authHeaders(), body })
         : await fetch(`${base}/api/products`, { method: "POST", headers: authHeaders(), body });
@@ -464,6 +467,11 @@ export default function ShopManager() {
                         return (
                           <Card key={item.id} className={`border-slate-800 bg-slate-900/50 hover:border-indigo-500/30 transition-colors group overflow-hidden relative ${isProductSelected ? "border-indigo-500/60 bg-blue-900/20" : ""}`}>
                             <div className="absolute inset-0 bg-gradient-to-br from-indigo-500/5 to-violet-500/5 opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none" />
+                            {item.imageUrl && (
+                              <div className="aspect-[16/9] bg-slate-800 overflow-hidden">
+                                <img src={item.imageUrl} alt="" loading="lazy" className="w-full h-full object-cover" />
+                              </div>
+                            )}
                             <CardContent className="p-5 relative">
                               <div className="flex items-start justify-between gap-2 mb-3">
                                 <div className="flex items-center gap-2">
@@ -751,7 +759,7 @@ export default function ShopManager() {
 
       {/* Product Dialog */}
       <Dialog open={productDialog} onOpenChange={setProductDialog}>
-        <DialogContent className="bg-slate-900 border-slate-700 max-w-md">
+        <DialogContent className="bg-slate-900 border-slate-700 max-w-md max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-white">{editingProduct ? "Edit Product" : "Add Product"}</DialogTitle>
           </DialogHeader>
@@ -769,6 +777,16 @@ export default function ShopManager() {
               <select value={productForm.category} onChange={(e) => setProductForm(f => ({ ...f, category: e.target.value }))} className="w-full h-9 rounded-md border border-slate-700 bg-slate-800/60 text-white px-3 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/50">
                 {CATEGORIES.map((c) => <option key={c} value={c} className="bg-slate-900">{c}</option>)}
               </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-slate-300">Image URL <span className="text-slate-500">(optional, shown on the front page)</span></Label>
+              <Input placeholder="https://…/netflix-banner.jpg" value={productForm.imageUrl} onChange={(e) => setProductForm(f => ({ ...f, imageUrl: e.target.value }))} className="bg-slate-800/60 border-slate-700 text-white placeholder:text-slate-500" />
+              {/^https?:\/\/\S+$/i.test(productForm.imageUrl.trim()) && (
+                <div className="rounded-lg overflow-hidden border border-slate-700 aspect-[4/3] bg-slate-800/60">
+                  <img src={productForm.imageUrl.trim()} alt="Preview" className="w-full h-full object-cover" onError={(e) => { (e.currentTarget as HTMLImageElement).style.opacity = "0.15"; }} />
+                </div>
+              )}
+              <p className="text-[11px] text-slate-500">Best size: 1200 × 900 (4:3). Leave empty to use a coloured placeholder.</p>
             </div>
             <div className="space-y-1.5">
               <Label className="text-slate-300">Description <span className="text-slate-500">(optional)</span></Label>
