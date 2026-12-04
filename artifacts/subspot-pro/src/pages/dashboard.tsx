@@ -518,22 +518,29 @@ export default function Dashboard() {
     setSharedPage(1);
     if (activeTab !== "Today's Reminders") setReminderCategoryTab("All");
   }, [activeTab, searchQuery]);
-  const PRODUCT_TABS = ["All", ...categories.map(c => c.name), "Today's Reminders"];
+  // Products that have entries but no matching category (renamed/deleted category,
+  // spelling difference). They get their own tab so the tab counts add up to "All".
+  const categoryNameSet = new Set(categories.map(c => c.name));
+  const uncategorizedProducts = Object.keys(tabCounts).filter(
+    p => p !== "All" && p !== "Today's Reminders" && !categoryNameSet.has(p),
+  );
+  const isUncategorizedTab = uncategorizedProducts.includes(activeTab);
+  const PRODUCT_TABS = ["All", ...categories.map(c => c.name), ...uncategorizedProducts, "Today's Reminders"];
 
   const filteredShared = activeTab === "All"
     ? searchedSharedAccounts
-    : sharedCategoryNames.includes(activeTab)
+    : sharedCategoryNames.includes(activeTab) || isUncategorizedTab
       ? searchedSharedAccounts.filter((a: any) => a.product === activeTab)
       : [];
 
   const filteredGeneral = activeTab === "All"
     ? searchedGeneralSubs
-    : generalCategoryNames.includes(activeTab)
-      ? searchedGeneralSubs.filter((s: any) => s.product === activeTab)
+    : generalCategoryNames.includes(activeTab) || isUncategorizedTab
+      ? searchedGeneralSubs.filter((s: any) => (s.product || "General") === activeTab)
       : [];
 
-  const showShared = activeTab === "All" || sharedCategoryNames.includes(activeTab);
-  const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab);
+  const showShared = activeTab === "All" || sharedCategoryNames.includes(activeTab) || (isUncategorizedTab && filteredShared.length > 0);
+  const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab) || (isUncategorizedTab && filteredGeneral.length > 0);
   const showReminders = activeTab === "Today's Reminders";
 
   const handleCopyCredentials = (sub: any) => {

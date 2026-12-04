@@ -115,8 +115,8 @@ export function Layout({ children }: LayoutProps) {
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true, permission: null },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: null }] : []),
     ...(isSuperAdmin ? [{ href: "/admin/netflix-code", label: "Netflix Code", icon: KeyRound, roles: ["admin"], pro: false, permission: null }] : []),
-    { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
-    { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true, permission: null },
+    { href: "/branding-settings", label: "Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
+    // AI Support (/admin/knowledge-base) hidden from the menu for now; page and data are kept.
     { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true, permission: null },
     { href: "/billing-history", label: "Billing History", icon: Receipt, roles: ["admin"], pro: false, permission: null },
     { href: "/admin/trash", label: "Trash", icon: Trash2, roles: ["admin"], pro: false, permission: null },
