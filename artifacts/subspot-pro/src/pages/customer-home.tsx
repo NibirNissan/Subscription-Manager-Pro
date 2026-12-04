@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, createContext, useContext } from "react";
 import { useParams } from "wouter";
 import { format } from "date-fns";
 import {
@@ -42,6 +42,7 @@ interface SellerInfo {
   phone: string;
   logoUrl?: string;
   publicBrandName?: string;
+  portalTheme?: string;
   primaryCurrency?: string;
   secondaryCurrency?: string;
   exchangeRate?: number;
@@ -76,6 +77,43 @@ function brandColor(name: string) {
   const n = name.toLowerCase();
   for (const [keys, c] of BRAND_COLORS) if (keys.some(k => n.includes(k))) return c;
   return "#4F46E5";
+}
+
+// Portal colour themes. Admin picks one in Settings (Seller.portalTheme);
+// ?theme=orange in the URL previews a theme without saving.
+const THEMES = {
+  indigo: {
+    heroBg: "#0b0b1a",
+    glow: "radial-gradient(60rem 30rem at 10% -10%, rgba(99,102,241,.55), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(229,9,20,.35), transparent 60%)",
+    accent: "text-indigo-600",
+    primary: "bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 shadow-indigo-600/30",
+    solid: "bg-indigo-600 hover:bg-indigo-700",
+    groupSolid: "group-hover:bg-indigo-600",
+    soft: "bg-indigo-50 text-indigo-700 hover:bg-indigo-100",
+    focus: "focus-within:border-indigo-500 focus-within:ring-indigo-100",
+    formShadow: "shadow-indigo-950/40",
+  },
+  orange: {
+    heroBg: "#170b04",
+    glow: "radial-gradient(60rem 30rem at 10% -10%, rgba(249,115,22,.6), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(244,63,94,.38), transparent 60%)",
+    accent: "text-orange-600",
+    primary: "bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 shadow-orange-500/30",
+    solid: "bg-orange-500 hover:bg-orange-600",
+    groupSolid: "group-hover:bg-orange-500",
+    soft: "bg-orange-50 text-orange-700 hover:bg-orange-100",
+    focus: "focus-within:border-orange-500 focus-within:ring-orange-100",
+    formShadow: "shadow-orange-950/40",
+  },
+} as const;
+type Theme = (typeof THEMES)[keyof typeof THEMES];
+const ThemeCtx = createContext<Theme>(THEMES.indigo);
+const useTheme = () => useContext(ThemeCtx);
+
+function pickTheme(saved?: string): Theme {
+  let preview = "";
+  try { preview = new URLSearchParams(window.location.search).get("theme") || ""; } catch { /* ignore */ }
+  const key = (preview || saved || "indigo") as keyof typeof THEMES;
+  return THEMES[key] || THEMES.indigo;
 }
 
 function waLink(number: string, text: string) {
@@ -205,15 +243,17 @@ export default function CustomerHome() {
     );
   }
 
+  const t = pickTheme(seller.portalTheme);
   const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
   const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
 
   return (
+    <ThemeCtx.Provider value={t}>
     <div className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
       {/* Hero */}
-      <div className="relative overflow-hidden bg-[#0b0b1a] text-white">
+      <div className="relative overflow-hidden text-white" style={{ background: t.heroBg }}>
         <div aria-hidden className="absolute inset-0 opacity-90"
-             style={{ background: "radial-gradient(60rem 30rem at 10% -10%, rgba(99,102,241,.55), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(229,9,20,.35), transparent 60%)" }} />
+             style={{ background: t.glow }} />
         <header className="relative max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -299,7 +339,7 @@ export default function CustomerHome() {
           <section className="mt-12">
             <div className="flex items-end justify-between gap-3 flex-wrap">
               <div>
-                <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><ShoppingBag size={20} className="text-indigo-600" /> আমাদের প্যাকেজ</h2>
+                <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><ShoppingBag size={20} className={t.accent} /> আমাদের প্যাকেজ</h2>
                 <p className="text-slate-500 text-sm mt-1">পছন্দের প্যাকেজ বেছে WhatsApp এ অর্ডার করুন</p>
               </div>
             </div>
@@ -334,7 +374,7 @@ export default function CustomerHome() {
                       {wa && (
                         <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
                            target="_blank" rel="noopener noreferrer"
-                           className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-slate-900 group-hover:bg-indigo-600 px-4 py-2 rounded-xl transition-colors">
+                           className={`inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-slate-900 ${t.groupSolid} px-4 py-2 rounded-xl transition-colors`}>
                           অর্ডার <ArrowRight size={15} />
                         </a>
                       )}
@@ -368,7 +408,7 @@ export default function CustomerHome() {
           {/* FAQ from Knowledge Base */}
           {kb.length > 0 && (
             <section>
-              <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className="text-indigo-600" /> সাধারণ প্রশ্ন</h2>
+              <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className={t.accent} /> সাধারণ প্রশ্ন</h2>
               <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
                 {kb.slice(0, 12).map(k => (
                   <details key={k.id} className="group p-4">
@@ -403,6 +443,7 @@ export default function CustomerHome() {
 
       <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />
     </div>
+    </ThemeCtx.Provider>
   );
 }
 
@@ -421,9 +462,10 @@ function Stat({ label, value, tone }: { label: string; value: string; tone?: "go
 }
 
 function HowStep({ n, title, text }: { n: number; title: string; text: string }) {
+  const t = useTheme();
   return (
     <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex gap-3">
-      <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center shrink-0">{n}</div>
+      <div className={`w-8 h-8 rounded-full ${t.soft} font-bold text-sm flex items-center justify-center shrink-0`}>{n}</div>
       <div>
         <p className="font-semibold">{title}</p>
         <p className="text-sm text-slate-500 mt-0.5">{text}</p>
@@ -437,14 +479,15 @@ function HowStep({ n, title, text }: { n: number; title: string; text: string })
 function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
   phone: string; setPhone: (v: string) => void; onSubmit: () => void; searching: boolean; error: string;
 }) {
+  const t = useTheme();
   return (
     <form
-      className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-indigo-950/40"
+      className={`bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl ${t.formShadow}`}
       onSubmit={e => { e.preventDefault(); onSubmit(); }}
     >
       <p className="font-bold text-lg">সাবস্ক্রিপশন খুঁজুন</p>
       <label htmlFor="phone" className="block text-sm text-slate-500 mt-1">ফোন নাম্বার</label>
-      <div className="mt-3 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-100 transition">
+      <div className={`mt-3 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
         <Phone size={18} className="text-slate-400 shrink-0" />
         <input
           id="phone"
@@ -462,7 +505,7 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
       <button
         type="submit"
         disabled={searching}
-        className="mt-4 w-full h-12 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30"
+        className={`mt-4 w-full h-12 rounded-2xl ${t.primary} disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg`}
       >
         {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
       </button>
@@ -478,6 +521,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
   const [code, setCode] = useState<CodeState | null>(null);
   const [kind, setKind] = useState<CodeKind>("sign_in");
   const color = brandColor(sub.product);
+  const t = useTheme();
 
   // countdown for a shown code
   useEffect(() => {
@@ -595,7 +639,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
         <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: canGetCode ? "1fr 1fr" : "1fr" }}>
           {wa && (
             <a href={waLink(wa, renewText)} target="_blank" rel="noopener noreferrer"
-               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
+               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
               <RefreshCw size={15} /> রিনিউ করুন
             </a>
           )}
@@ -758,10 +802,11 @@ function CopyIcon({ value }: { value: string }) {
 
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [done, setDone] = useState(false);
+  const t = useTheme();
   return (
     <button
       onClick={() => { copyText(value); setDone(true); setTimeout(() => setDone(false), 1500); }}
-      className="mt-3 inline-flex items-center gap-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg"
+      className={`mt-3 inline-flex items-center gap-1.5 text-sm font-medium ${t.soft} px-3 py-1.5 rounded-lg`}
     >
       {done ? <Check size={14} /> : <Copy size={14} />} {done ? "কপি হয়েছে" : label}
     </button>

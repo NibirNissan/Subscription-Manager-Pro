@@ -26,6 +26,7 @@ const sellerSchema = new mongoose.Schema({
   geminiApiKey: { type: String, default: "" },
   publicBrandName: { type: String, default: "" },
   brandSlug: { type: String, default: "", sparse: true },
+  portalTheme: { type: String, default: "indigo" }, // customer portal colour theme
   suspended: { type: Boolean, default: false },
   planStatus: { type: String, enum: ["trial", "active", "expired"], default: "trial" },
   planType: { type: String, enum: ["trial", "starter", "standard", "yearly", "custom"], default: "trial" },

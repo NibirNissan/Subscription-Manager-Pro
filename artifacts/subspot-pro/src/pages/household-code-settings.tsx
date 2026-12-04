@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { format } from "date-fns";
-import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle, Search, Copy, Check, ExternalLink } from "lucide-react";
+import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle, Search, Copy, Check, ExternalLink, Activity, MailPlus, Users, Inbox, ScrollText } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Layout } from "@/components/layout";
 import { useAuth, getAuthToken } from "@/lib/auth";
@@ -67,6 +67,41 @@ function api(path: string, init: RequestInit = {}) {
   });
 }
 
+const TABS = [
+  { id: "find", label: "Find code", icon: Search },
+  { id: "forwarding", label: "Forwarding status", icon: Activity },
+  { id: "add", label: "Add Gmail", icon: MailPlus },
+  { id: "customers", label: "Customer access", icon: Users },
+  { id: "mailbox", label: "Master mailbox", icon: Inbox },
+  { id: "logs", label: "Request log", icon: ScrollText },
+] as const;
+type TabId = (typeof TABS)[number]["id"];
+
+function TabBar({ tab, setTab }: { tab: TabId; setTab: (t: TabId) => void }) {
+  return (
+    <div className="sticky top-0 z-20 -mx-4 sm:mx-0 px-4 sm:px-0 py-2 bg-background/85 backdrop-blur border-b border-slate-800 sm:border-0 sm:bg-transparent sm:backdrop-blur-0">
+      <div className="flex gap-1 overflow-x-auto rounded-xl sm:border sm:border-slate-800 sm:bg-slate-900/60 sm:p-1 no-scrollbar">
+        {TABS.map(t => {
+          const Icon = t.icon;
+          const active = t.id === tab;
+          return (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              className={`shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-medium transition-colors ${
+                active ? "bg-indigo-600 text-white shadow" : "text-muted-foreground hover:text-foreground hover:bg-slate-800/70"
+              }`}
+            >
+              <Icon size={15} /> {t.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export default function HouseholdCodeSettings() {
   const { user } = useAuth();
   const { toast } = useToast();
@@ -78,6 +113,15 @@ export default function HouseholdCodeSettings() {
   const [logs, setLogs] = useState<LogRow[]>([]);
   const [stats, setStats] = useState<{ last24h: number; last24hSuccess: number } | null>(null);
   const [logsLoading, setLogsLoading] = useState(false);
+  const [tab, setTabState] = useState<TabId>(() => {
+    const h = (typeof window !== "undefined" ? window.location.hash.slice(1) : "") as TabId;
+    return TABS.some(t => t.id === h) ? h : "find";
+  });
+  const setTab = (t: TabId) => {
+    setTabState(t);
+    try { history.replaceState(null, "", `#${t}`); } catch { /* ignore */ }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   const loadLogs = useCallback(async () => {
     setLogsLoading(true);
@@ -98,6 +142,7 @@ export default function HouseholdCodeSettings() {
       if (!r.ok) return;
       const d: Settings = await r.json();
       setS(d);
+      if (!d.mailboxConfigured && !window.location.hash) setTabState("mailbox");
       setBlockedText(d.blockedPhones.join("\n"));
     });
     loadLogs();
@@ -158,15 +203,18 @@ export default function HouseholdCodeSettings() {
           </p>
         </div>
 
-        <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />
-        <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />
-        <AddAccount master={s?.mailboxUser || ""} />
+        <TabBar tab={tab} setTab={setTab} />
 
-        {!s ? (
+        {tab === "find" && <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />}
+        {tab === "forwarding" && <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />}
+        {tab === "add" && <AddAccount master={s?.mailboxUser || ""} />}
+
+        {(tab === "customers" || tab === "mailbox") && (!s ? (
           <Loader2 className="animate-spin text-indigo-400" />
         ) : (
           <>
-            {/* Status + mailbox */}
+            {tab === "customers" && (<>
+            {/* Status */}
             <Card className="border-slate-800">
               <CardHeader><CardTitle className="text-base">Status</CardTitle></CardHeader>
               <CardContent className="space-y-4">
@@ -206,9 +254,11 @@ export default function HouseholdCodeSettings() {
               </CardContent>
             </Card>
 
-            <MasterMailbox s={s} onChange={d => setS(prev => prev ? { ...prev, ...d } : prev)} />
+            </>)}
 
-            {/* Rules */}
+            {tab === "mailbox" && <MasterMailbox s={s} onChange={d => setS(prev => prev ? { ...prev, ...d } : prev)} />}
+
+            {tab === "customers" && (
             <Card className="border-slate-800">
               <CardHeader><CardTitle className="text-base">Rules</CardTitle></CardHeader>
               <CardContent className="space-y-4">
@@ -231,7 +281,7 @@ export default function HouseholdCodeSettings() {
                   <div>
                     <p className="font-medium">Give household links to customers</p>
                     <p className="text-sm text-muted-foreground">
-                      Off (recommended until tested): customers choosing "Household" are told to message you on WhatsApp, and you open the link from "Find code" above.
+                      Off (recommended until tested): customers choosing "Household" are told to message you on WhatsApp, and you open the link from the "Find code" tab.
                       On: the customer gets the Netflix button link (Yes, this was me / Get code) directly. First open one link in an incognito window and check it does not open Account settings.
                     </p>
                   </div>
@@ -247,10 +297,12 @@ export default function HouseholdCodeSettings() {
                 </Button>
               </CardContent>
             </Card>
+            )}
           </>
-        )}
+        ))}
 
         {/* Log */}
+        {tab === "logs" && (
         <Card className="border-slate-800">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">
@@ -300,6 +352,7 @@ export default function HouseholdCodeSettings() {
             )}
           </CardContent>
         </Card>
+        )}
       </div>
     </Layout>
   );
@@ -709,7 +762,7 @@ function AddAccount({ master }: { master: string }) {
             </Step>
 
             <Step n={4} title="Done. Check it">
-              <p>The account shows in "Forwarding status" after its next Netflix mail. To test now, press "Send Email" on the Netflix sign-in page for that account, then use Find code above.</p>
+              <p>The account shows in "Forwarding status" after its next Netflix mail. To test now, press "Send Email" on the Netflix sign-in page for that account, then use the Find code tab.</p>
             </Step>
           </>
         )}

@@ -511,6 +511,8 @@ export default function BrandingSettings() {
           </CardContent>
         </Card>
 
+        {user?.role === "admin" && <PortalThemeCard />}
+
         {/* Email Notifications */}
         <Card className="border-slate-800">
           <CardHeader>
@@ -810,5 +812,86 @@ export default function BrandingSettings() {
         )}
       </div>
     </Layout>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Customer portal colour theme
+// ---------------------------------------------------------------------------
+const PORTAL_THEME_OPTIONS = [
+  { id: "indigo", name: "Blue / Indigo", hero: "#0b0b1a", glow: "radial-gradient(18rem 9rem at 10% -10%, rgba(99,102,241,.65), transparent 60%), radial-gradient(12rem 8rem at 100% 0%, rgba(229,9,20,.4), transparent 60%)", btn: "linear-gradient(90deg,#4f46e5,#7c3aed)" },
+  { id: "orange", name: "Orange / Sunset", hero: "#170b04", glow: "radial-gradient(18rem 9rem at 10% -10%, rgba(249,115,22,.7), transparent 60%), radial-gradient(12rem 8rem at 100% 0%, rgba(244,63,94,.45), transparent 60%)", btn: "linear-gradient(90deg,#f97316,#f43f5e)" },
+];
+
+function PortalThemeCard() {
+  const { toast } = useToast();
+  const [theme, setTheme] = useState<string>("");
+  const [saving, setSaving] = useState("");
+
+  useEffect(() => {
+    fetch(`${getApiBase()}/api/sellers/portal-theme`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setTheme(d?.portalTheme || "indigo"))
+      .catch(() => setTheme("indigo"));
+  }, []);
+
+  async function choose(id: string) {
+    setSaving(id);
+    try {
+      const r = await fetch(`${getApiBase()}/api/sellers/portal-theme`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ theme: id }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      setTheme(d.portalTheme);
+      toast({ title: "Portal theme saved", description: "Customers see it on their next page load." });
+    } catch (e: any) {
+      toast({ title: "Could not save", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving("");
+    }
+  }
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+          <Palette size={16} className="text-indigo-400" /> Customer Portal Theme
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid sm:grid-cols-2 gap-3">
+          {PORTAL_THEME_OPTIONS.map(o => {
+            const active = theme === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => choose(o.id)}
+                disabled={!theme || saving !== ""}
+                className={`text-left rounded-xl border-2 overflow-hidden transition ${active ? "border-white" : "border-slate-800 hover:border-slate-600"}`}
+              >
+                <div className="relative h-24" style={{ background: o.hero }}>
+                  <div className="absolute inset-0" style={{ background: o.glow }} />
+                  <div className="absolute left-3 top-3 h-2 w-16 rounded bg-white/80" />
+                  <div className="absolute left-3 top-7 h-2 w-24 rounded bg-white/40" />
+                  <div className="absolute right-3 bottom-3 h-6 w-20 rounded-lg" style={{ background: o.btn }} />
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between text-sm">
+                  <span className="text-white font-medium">{o.name}</span>
+                  {saving === o.id ? <RefreshCw size={14} className="animate-spin text-slate-400" />
+                    : active ? <CheckCircle2 size={16} className="text-emerald-400" /> : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-slate-500 text-xs">
+          Changes the colours of your customer portal. To preview without saving, add <span className="font-mono">?theme=orange</span> or <span className="font-mono">?theme=indigo</span> to the portal link.
+        </p>
+      </CardContent>
+    </Card>
   );
 }
