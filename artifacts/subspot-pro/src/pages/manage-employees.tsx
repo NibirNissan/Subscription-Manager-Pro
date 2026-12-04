@@ -519,7 +519,7 @@ export default function ManageEmployees() {
       </div>
 
       <Dialog open={!!editingEmp} onOpenChange={(v) => { if (!v) setEditingEmp(null); }}>
-        <DialogContent className="max-w-lg" style={{ background: "#0f1629", border: "1px solid rgba(99,102,241,0.25)" }}>
+        <DialogContent className="max-w-lg" style={{ background: "var(--color-slate-950)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)" }}>
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-white">
               <UserCog size={16} className="text-indigo-400" />

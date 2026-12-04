@@ -5,6 +5,7 @@ import {
   Loader2, Phone, ArrowRight, Copy, Check, Eye, EyeOff, RefreshCw,
   KeyRound, ShoppingBag, ChevronDown, LogOut, Tv, AlertCircle, HelpCircle,
   MessageCircle, Sparkles, ShieldCheck, Zap, Lock, CalendarDays,
+  Wallet, History, X, CheckCircle2, Clock, XCircle,
 } from "lucide-react";
 import { useCurrency } from "@/contexts/currency-context";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
@@ -19,7 +20,13 @@ import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
+interface HistoryRow { date: string; amount: number; type: string; months: number }
 interface Sub {
+  id: string;
+  monthlyPrice: number;
+  priceSource: string;
+  priceOptions: { months: number; amount: number }[];
+  history: HistoryRow[];
   product: string;
   profileName: string;
   customerName: string;
@@ -36,6 +43,14 @@ interface Sub {
   isExpired: boolean;
 }
 
+interface PayMethod { type: string; number: string; accountType: string; note: string }
+interface PayInfo { enabled: boolean; methods: PayMethod[]; instructions: string; maxMonths: number }
+interface PortalPayment {
+  id: string; createdAt: string; status: "pending" | "approved" | "rejected"; method: string; trxId: string;
+  amountSent: number; expectedTotal: number; approvedTotal: number; rejectReason: string;
+  items: { subscriptionId: string; product: string; profileName: string; months: number; approvedMonths: number; expiryAfter: string | null }[];
+}
+
 interface SellerInfo {
   businessName: string;
   displayName: string;
@@ -43,6 +58,7 @@ interface SellerInfo {
   logoUrl?: string;
   publicBrandName?: string;
   portalTheme?: string;
+  pinRequired?: boolean;
   primaryCurrency?: string;
   secondaryCurrency?: string;
   exchangeRate?: number;
@@ -129,6 +145,18 @@ function normalizeWa(phone: string): string {
 function safeGet(key: string) { try { return sessionStorage.getItem(key) || ""; } catch { return ""; } }
 function safeSet(key: string, v: string) { try { v ? sessionStorage.setItem(key, v) : sessionStorage.removeItem(key); } catch { /* ignore */ } }
 
+const pinKeyFor = (slug: string) => `portal_pin_${slug}`;
+function pinHeaders(slug: string): Record<string, string> {
+  const pin = safeGet(pinKeyFor(slug));
+  return pin ? { "x-portal-pin": pin } : {};
+}
+const PIN_ERRORS: Record<string, string> = {
+  PIN_REQUIRED: "আপনার PIN দিন।",
+  PIN_WRONG: "নাম্বার বা PIN ভুল হয়েছে। আবার চেষ্টা করুন।",
+  PIN_NOT_SET: "আপনার PIN এখনো তৈরি হয়নি। WhatsApp এ মেসেজ দিয়ে PIN নিয়ে নিন।",
+  PIN_LOCKED: "অনেকবার ভুল PIN দেওয়া হয়েছে। ৩০ মিনিট পর আবার চেষ্টা করুন।",
+};
+
 function isNetflix(p: string) { return p.toLowerCase().includes("netflix"); }
 
 export default function CustomerHome() {
@@ -144,9 +172,14 @@ export default function CustomerHome() {
   const [booting, setBooting] = useState(true);
 
   const [phone, setPhone] = useState(safeGet(phoneKey));
+  const pinKey = pinKeyFor(slug);
+  const [pin, setPin] = useState(safeGet(pinKey));
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState("");
   const [subs, setSubs] = useState<Sub[] | null>(null);
+  const [payInfo, setPayInfo] = useState<PayInfo | null>(null);
+  const [payments, setPayments] = useState<PortalPayment[]>([]);
+  const [payFor, setPayFor] = useState<string[] | null>(null);
 
   // ── Load seller info + shop ──
   useEffect(() => {
@@ -171,8 +204,9 @@ export default function CustomerHome() {
     return () => { alive = false; document.title = "The Subspot Pro"; };
   }, [slug, setConfig]);
 
-  const lookup = useCallback(async (raw: string) => {
+  const lookup = useCallback(async (raw: string, rawPin = "") => {
     const value = raw.replace(/\s+/g, "");
+    const pinValue = rawPin.replace(/\D/g, "");
     if (value.replace(/\D/g, "").length < 10) {
       setError("পুরো ফোন নাম্বারটি দিন (যেমন 01712345678)");
       return;
@@ -180,8 +214,16 @@ export default function CustomerHome() {
     setError("");
     setSearching(true);
     try {
-      const res = await fetch(`${API}/api/portal/${slug}/check-status?phone=${encodeURIComponent(value)}`);
+      const res = await fetch(`${API}/api/portal/${slug}/check-status?phone=${encodeURIComponent(value)}`, {
+        headers: pinValue ? { "x-portal-pin": pinValue } : {},
+      });
       const data = await res.json().catch(() => ({}));
+      if (data.error && PIN_ERRORS[data.error]) {
+        setError(PIN_ERRORS[data.error]);
+        setSubs(null);
+        safeSet(pinKey, "");
+        return;
+      }
       if (res.status === 429) {
         setError(`অনেকবার চেষ্টা করা হয়েছে। ${data.retryInMinutes || 15} মিনিট পর আবার চেষ্টা করুন।`);
         return;
@@ -196,23 +238,30 @@ export default function CustomerHome() {
       const sorted = [...data.subscriptions].sort((a: Sub, b: Sub) =>
         Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft);
       setSubs(sorted);
+      safeSet(pinKey, pinValue);
+      setPayInfo(data.payment || null);
+      setPayments(Array.isArray(data.payments) ? data.payments : []);
       safeSet(phoneKey, value);
     } catch {
       setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
     } finally {
       setSearching(false);
     }
-  }, [slug, phoneKey]);
+  }, [slug, phoneKey, pinKey]);
 
   // Returning visitor in the same tab: show their subscriptions again
   useEffect(() => {
     const saved = safeGet(phoneKey);
-    if (saved) lookup(saved);
-  }, [phoneKey, lookup]);
+    if (saved) lookup(saved, safeGet(pinKey));
+  }, [phoneKey, pinKey, lookup]);
 
   function signOut() {
     safeSet(phoneKey, "");
+    safeSet(pinKey, "");
+    setPin("");
     setSubs(null);
+    setPayments([]);
+    setPayFor(null);
     setPhone("");
     setError("");
   }
@@ -247,6 +296,9 @@ export default function CustomerHome() {
   const t = THEMES[tk];
   const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
   const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const canPay = Boolean(payInfo?.enabled && subs?.some(s => !s.isOneTime));
+  const pendingSubIds = new Set(payments.filter(p => p.status === "pending").flatMap(p => p.items.map(i => i.subscriptionId)));
+  const openPay = canPay ? (ids: string[]) => setPayFor(ids) : undefined;
 
   return (
     <ThemeCtx.Provider value={t}>
@@ -299,7 +351,13 @@ export default function CustomerHome() {
               <LookupCard
                 phone={phone}
                 setPhone={setPhone}
-                onSubmit={() => lookup(phone)}
+                onSubmit={() => {
+                  if (seller.pinRequired && pin.replace(/\D/g, "").length < 4) { setError("আপনার PIN দিন।"); return; }
+                  lookup(phone, pin);
+                }}
+                pinRequired={Boolean(seller.pinRequired)}
+                pin={pin}
+                setPin={setPin}
                 searching={searching}
                 error={error}
               />
@@ -322,14 +380,16 @@ export default function CustomerHome() {
       </div>
 
       <main className="relative max-w-5xl mx-auto px-4 -mt-16 pb-28">
+        {subs && payments.length > 0 && <PaymentStatusList payments={payments} wa={wa} shop={name} />}
+
         {subs && (
           <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
             <div className={`grid gap-4 items-start ${subs.length > 1 ? "md:grid-cols-2" : ""}`}>
               {subs.map((s, i) => (
-                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
+                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
               ))}
             </div>
-            <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} />
+            <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} onPay={openPay} />
           </section>
         )}
 
@@ -449,13 +509,24 @@ export default function CustomerHome() {
         <p className="text-center text-xs text-slate-400 mt-10">© {new Date().getFullYear()} {name}</p>
       </main>
 
-      <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />
+      {subs && payInfo && payFor && (
+        <PayModal
+          subs={subs.filter(x => !x.isOneTime)}
+          initial={payFor}
+          info={payInfo}
+          slug={slug}
+          phone={safeGet(phoneKey) || phone}
+          onClose={() => setPayFor(null)}
+          onSubmitted={p => setPayments(list => [p, ...list])}
+        />
+      )}
+      {!payFor && <PortalChatWidget sellerUsername={slug} sellerBusinessName={name} customerPhone={safeGet(phoneKey)} />}
     </div>
     </ThemeCtx.Provider>
   );
 }
 
-function SideActions({ subs, wa, shop, hasShop, hasFaq }: { subs: Sub[]; wa: string; shop: string; hasShop: boolean; hasFaq: boolean }) {
+function SideActions({ subs, wa, shop, hasShop, hasFaq, onPay }: { subs: Sub[]; wa: string; shop: string; hasShop: boolean; hasFaq: boolean; onPay?: (ids: string[]) => void }) {
   const t = useTheme();
   const soon = subs.filter(s => !s.isOneTime && !s.isCancelled).sort((a, b) => a.daysLeft - b.daysLeft)[0];
   const renewAll = [
@@ -471,7 +542,12 @@ function SideActions({ subs, wa, shop, hasShop, hasFaq }: { subs: Sub[]; wa: str
             {soon.isExpired ? `${Math.abs(soon.daysLeft)} দিন আগে` : soon.daysLeft === 0 ? "আজ" : `${soon.daysLeft} দিন পর`}
           </p>
           <p className="text-sm text-slate-600 mt-0.5 truncate">{soon.product}{soon.profileName ? ` · ${soon.profileName}` : ""}</p>
-          {wa && (
+          {onPay ? (
+            <button type="button" onClick={() => onPay(subs.filter(s => !s.isOneTime && !s.isCancelled).map(s => s.id))}
+               className={`mt-4 h-11 w-full rounded-2xl ${t.primary} text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg`}>
+              <Wallet size={15} /> {subs.length > 1 ? "সব একসাথে পেমেন্ট" : "পেমেন্ট করুন"}
+            </button>
+          ) : wa && (
             <a href={waLink(wa, renewAll)} target="_blank" rel="noopener noreferrer"
                className={`mt-4 h-11 w-full rounded-2xl ${t.primary} text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-lg`}>
               <RefreshCw size={15} /> {subs.length > 1 ? "সব একসাথে রিনিউ" : "রিনিউ করুন"}
@@ -539,8 +615,9 @@ function HowStep({ n, title, text }: { n: number; title: string; text: string })
 
 // ---------------------------------------------------------------------------
 
-function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
+function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, pin, setPin }: {
   phone: string; setPhone: (v: string) => void; onSubmit: () => void; searching: boolean; error: string;
+  pinRequired: boolean; pin: string; setPin: (v: string) => void;
 }) {
   const t = useTheme();
   return (
@@ -564,6 +641,27 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
           style={{ fontFamily: "Inter, system-ui, sans-serif" }}
         />
       </div>
+      {pinRequired && (
+        <>
+          <label htmlFor="pin" className="block text-sm text-slate-500 mt-3">PIN</label>
+          <div className={`mt-1.5 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:ring-4 ${t.focus} transition`}>
+            <Lock size={18} className="text-slate-400 shrink-0" />
+            <input
+              id="pin"
+              type="password"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              placeholder="••••"
+              value={pin}
+              onChange={e => setPin(e.target.value.replace(/\D/g, ""))}
+              className="w-full h-12 text-lg outline-none bg-transparent tracking-[0.4em] font-medium"
+              style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+            />
+          </div>
+          <p className="text-xs text-slate-400 mt-1.5">PIN জানা না থাকলে WhatsApp এ মেসেজ দিন।</p>
+        </>
+      )}
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
       <button
         type="submit"
@@ -579,8 +677,9 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
 
 // ---------------------------------------------------------------------------
 
-function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: string; phone: string; wa: string; shop: string }) {
+function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }: { sub: Sub; slug: string; phone: string; wa: string; shop: string; onPay?: (ids: string[]) => void; paymentPending?: boolean }) {
   const [showPass, setShowPass] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [code, setCode] = useState<CodeState | null>(null);
   const [kind, setKind] = useState<CodeKind>("sign_in");
   const color = brandColor(sub.product);
@@ -621,7 +720,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
     try {
       const res = await fetch(`${API}/api/portal/${slug}/otp`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
         body: JSON.stringify({ phone, product: sub.product, type: kind }),
       });
       const data = await res.json().catch(() => ({}));
@@ -629,6 +728,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60 }); return; }
       if (data.error === "HOUSEHOLD_VIA_WHATSAPP") { setCode({ stage: "error", message: "হাউসহোল্ড আপডেটের মেইল পেয়েছি। আমরা আপনার জন্য আপডেট করে দিচ্ছি, WhatsApp এ একটা মেসেজ দিন।" }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
+      if (PIN_ERRORS[data.error]) { setCode({ stage: "error", message: PIN_ERRORS[data.error] }); return; }
       if (data.error === "LINK_ONLY") { setCode({ stage: "error", message: "Netflix এই মেইলে কোডের বদলে একটা লিংক পাঠিয়েছে। কোডের জন্য WhatsApp এ মেসেজ দিন।" }); return; }
       if (data.error === "TV_DEVICE") { setCode({ stage: "error", message: "TV এর জন্য অটো কোড পাওয়া যায় না। WhatsApp এ মেসেজ দিন।" }); return; }
       setCode({ stage: "error", message: data.error || "কোড পাওয়া যায়নি। একটু পর আবার চেষ্টা করুন।" });
@@ -669,6 +769,17 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
             <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
               <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: barColor }} />
             </div>
+            {sub.monthlyPrice > 0 && (
+              <div className="mt-3 flex items-center justify-between text-sm">
+                <span className="text-slate-500">আপনার দাম</span>
+                <span className="font-semibold">৳{sub.monthlyPrice.toLocaleString("en-IN")} <span className="font-normal text-slate-500">/ মাস</span></span>
+              </div>
+            )}
+            {paymentPending && (
+              <p className="mt-3 text-xs font-medium rounded-xl bg-amber-50 text-amber-800 px-3 py-2 flex items-center gap-1.5">
+                <Clock size={13} /> আপনার পেমেন্ট যাচাই হচ্ছে
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -700,7 +811,12 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
 
         {/* Actions */}
         <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: canGetCode ? "1fr 1fr" : "1fr" }}>
-          {wa && (
+          {onPay && !sub.isOneTime ? (
+            <button type="button" onClick={() => onPay([sub.id])}
+               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
+              <Wallet size={15} /> রিনিউ / পেমেন্ট
+            </button>
+          ) : wa && (
             <a href={waLink(wa, renewText)} target="_blank" rel="noopener noreferrer"
                className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
               <RefreshCw size={15} /> রিনিউ করুন
@@ -817,6 +933,29 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
             )}
           </div>
         )}
+
+        {sub.history.length > 0 && (
+          <div className="mt-3">
+            <button type="button" onClick={() => setShowHistory(v => !v)}
+              className="w-full flex items-center justify-between text-sm text-slate-600 hover:text-slate-900 px-1 py-1.5">
+              <span className="flex items-center gap-1.5"><History size={14} /> পেমেন্ট হিস্ট্রি ({sub.history.length})</span>
+              <ChevronDown size={15} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
+            </button>
+            {showHistory && (
+              <ul className="mt-1 rounded-2xl border border-slate-100 bg-slate-50 divide-y divide-slate-100 text-sm">
+                {sub.history.map((h, i) => (
+                  <li key={i} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <span className="text-slate-600">
+                      {format(new Date(h.date), "d MMM yyyy")}
+                      <span className="text-slate-400"> · {h.type === "renewal" ? "রিনিউ" : "নতুন"}{h.months ? ` ${h.months} মাস` : ""}</span>
+                    </span>
+                    <span className="font-semibold">৳{h.amount.toLocaleString("en-IN")}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -873,5 +1012,278 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     >
       {done ? <Check size={14} /> : <Copy size={14} />} {done ? "কপি হয়েছে" : label}
     </button>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Payments: status list + pay modal (manual bKash / Nagad send money)
+// ---------------------------------------------------------------------------
+const PAY_METHOD: Record<string, { label: string; color: string; bg: string }> = {
+  bkash: { label: "বিকাশ", color: "#e2136e", bg: "bg-pink-50 border-pink-200" },
+  nagad: { label: "নগদ", color: "#f7941d", bg: "bg-orange-50 border-orange-200" },
+  rocket: { label: "রকেট", color: "#8c3494", bg: "bg-purple-50 border-purple-200" },
+  upay: { label: "উপায়", color: "#0a5ea8", bg: "bg-sky-50 border-sky-200" },
+};
+const ACCOUNT_ACTION: Record<string, string> = { personal: "Send Money", agent: "Cash Out", merchant: "Payment" };
+const taka = (n: number) => `৳${Math.round(n || 0).toLocaleString("en-IN")}`;
+
+function PaymentStatusList({ payments, wa, shop }: { payments: PortalPayment[]; wa: string; shop: string }) {
+  // Pending ones always; finished ones only for a week so the list stays short.
+  const recent = payments.filter(p => p.status === "pending" || Date.now() - new Date(p.createdAt).getTime() < 7 * 86400_000).slice(0, 4);
+  if (!recent.length) return null;
+  return (
+    <section className="mb-4 bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm relative z-10">
+      <p className="font-semibold flex items-center gap-2"><Wallet size={16} /> আপনার পেমেন্ট</p>
+      <ul className="mt-3 space-y-2">
+        {recent.map(p => {
+          const st = p.status === "approved"
+            ? { icon: <CheckCircle2 size={16} />, text: "অনুমোদিত, রিনিউ হয়েছে", cls: "bg-emerald-50 text-emerald-700" }
+            : p.status === "rejected"
+              ? { icon: <XCircle size={16} />, text: "বাতিল হয়েছে", cls: "bg-red-50 text-red-700" }
+              : { icon: <Clock size={16} />, text: "যাচাই হচ্ছে", cls: "bg-amber-50 text-amber-800" };
+          return (
+            <li key={p.id} className="rounded-2xl border border-slate-100 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium">
+                  {taka(p.status === "approved" ? p.approvedTotal || p.amountSent : p.amountSent)} · {PAY_METHOD[p.method]?.label || p.method}
+                  <span className="text-slate-400 font-normal"> · {format(new Date(p.createdAt), "d MMM, h:mm a")}</span>
+                </p>
+                <p className="text-xs text-slate-500 truncate">
+                  {p.items.map(i => `${i.product}${i.profileName ? ` (${i.profileName})` : ""} ${(p.status === "approved" ? i.approvedMonths : i.months) || i.months} মাস`).join(", ")} · TrxID {p.trxId}
+                </p>
+                {p.status === "rejected" && p.rejectReason && <p className="text-xs text-red-600 mt-0.5">কারণ: {p.rejectReason}</p>}
+              </div>
+              <span className={`self-start sm:self-auto text-xs font-semibold rounded-full px-2.5 py-1 flex items-center gap-1 ${st.cls}`}>{st.icon} {st.text}</span>
+              {p.status === "rejected" && wa && (
+                <a href={waLink(wa, `Hi ${shop}, my payment (TrxID ${p.trxId}) was rejected. Please check.`)} target="_blank" rel="noopener noreferrer"
+                   className="text-xs font-medium text-emerald-700 underline underline-offset-2">WhatsApp এ জানান</a>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
+  subs: Sub[]; initial: string[]; info: PayInfo; slug: string; phone: string;
+  onClose: () => void; onSubmitted: (p: PortalPayment) => void;
+}) {
+  const t = useTheme();
+  const [months, setMonths] = useState<Record<string, number>>(() =>
+    Object.fromEntries(subs.filter(s => initial.includes(s.id)).map(s => [s.id, 1])));
+  const [step, setStep] = useState<"select" | "pay" | "done">("select");
+  const [method, setMethod] = useState(info.methods[0]?.type || "bkash");
+  const [sender, setSender] = useState("");
+  const [trx, setTrx] = useState("");
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, []);
+
+  const chosen = subs.filter(s => months[s.id]);
+  const priceFor = (s: Sub, m: number) => s.priceOptions.find(o => o.months === m)?.amount || 0;
+  const total = chosen.reduce((a, s) => a + priceFor(s, months[s.id]), 0);
+  const unknownPrice = chosen.some(s => !priceFor(s, months[s.id]));
+  const m = info.methods.find(x => x.type === method) || info.methods[0];
+  const monthChoices = Array.from({ length: info.maxMonths }, (_, i) => i + 1);
+
+  function toggle(id: string) {
+    setMonths(cur => {
+      const next = { ...cur };
+      if (next[id]) delete next[id]; else next[id] = 1;
+      return next;
+    });
+  }
+
+  async function submit() {
+    setErr("");
+    const digits = sender.replace(/\D/g, "");
+    if (digits.length < 11) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
+    if (!/^[A-Za-z0-9]{6,20}$/.test(trx.trim())) { setErr("Transaction ID (TrxID) ঠিকভাবে দিন। মেসেজে যেমন আছে হুবহু।"); return; }
+    if (!(Number(amount) > 0)) { setErr("কত টাকা পাঠিয়েছেন লিখুন।"); return; }
+    setBusy(true);
+    try {
+      const res = await fetch(`${API}/api/portal/${slug}/payments`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
+        body: JSON.stringify({
+          phone, method, senderNumber: digits, trxId: trx.trim(), amountSent: Number(amount),
+          items: chosen.map(s => ({ subscriptionId: s.id, months: months[s.id] })),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(data.error || "জমা দেওয়া যায়নি। আবার চেষ্টা করুন।"); return; }
+      onSubmitted(data);
+      setStep("done");
+    } catch {
+      setErr("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/60 backdrop-blur-sm" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        onClick={e => e.stopPropagation()}
+        className="w-full sm:max-w-lg max-h-[92vh] overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl shadow-2xl"
+        style={{ fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}
+      >
+        <div className="sticky top-0 bg-white/95 backdrop-blur px-5 pt-4 pb-3 border-b border-slate-100 flex items-center justify-between z-10">
+          <div>
+            <p className="font-bold text-lg">{step === "done" ? "পেমেন্ট জমা হয়েছে" : "রিনিউ / পেমেন্ট"}</p>
+            {step !== "done" && (
+              <p className="text-xs text-slate-500">ধাপ {step === "select" ? "১" : "২"}/২ · {step === "select" ? "কোনটা কত মাসের জন্য" : "টাকা পাঠিয়ে তথ্য দিন"}</p>
+            )}
+          </div>
+          <button onClick={onClose} className="w-9 h-9 rounded-full hover:bg-slate-100 flex items-center justify-center" aria-label="Close"><X size={18} /></button>
+        </div>
+
+        {step === "select" && (
+          <div className="p-5 space-y-3">
+            {subs.map(s => {
+              const on = Boolean(months[s.id]);
+              return (
+                <div key={s.id} className={`rounded-2xl border p-3 transition-colors ${on ? "border-slate-900/20 bg-slate-50" : "border-slate-200"}`}>
+                  <label className="flex items-start gap-3 cursor-pointer">
+                    <input type="checkbox" checked={on} onChange={() => toggle(s.id)} className="mt-1 w-4 h-4 accent-current" />
+                    <span className="flex-1 min-w-0">
+                      <span className="font-semibold text-sm flex items-center gap-1.5">
+                        {s.product}{s.profileName ? ` · ${s.profileName}` : ""}
+                        {s.isTvDevice && <span className="text-[10px] font-semibold bg-slate-200 text-slate-700 rounded px-1.5 py-0.5">TV</span>}
+                      </span>
+                      <span className="block text-xs text-slate-500">
+                        মেয়াদ {format(new Date(s.expiryDate), "d MMM yyyy")} {s.isExpired ? "(শেষ)" : ""}
+                        {s.monthlyPrice > 0 && <> · আপনার দাম {taka(s.monthlyPrice)}/মাস</>}
+                      </span>
+                    </span>
+                  </label>
+                  {on && (
+                    <div className="mt-3 grid gap-2" style={{ gridTemplateColumns: `repeat(${Math.min(monthChoices.length, 3)}, minmax(0, 1fr))` }}>
+                      {monthChoices.map(mm => {
+                        const price = priceFor(s, mm);
+                        const sel = months[s.id] === mm;
+                        return (
+                          <button key={mm} type="button" onClick={() => setMonths(cur => ({ ...cur, [s.id]: mm }))}
+                            className={`rounded-xl border px-2 py-2 text-center transition-colors ${sel ? `${t.solid} text-white border-transparent` : "border-slate-200 bg-white hover:border-slate-300"}`}>
+                            <span className="block text-sm font-semibold">{mm} মাস</span>
+                            <span className={`block text-xs ${sel ? "text-white/80" : "text-slate-500"}`}>{price ? taka(price) : "—"}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            <div className="rounded-2xl bg-slate-900 text-white p-4 flex items-center justify-between">
+              <div>
+                <p className="text-xs text-white/60">মোট</p>
+                <p className="text-2xl font-bold">{taka(total)}</p>
+              </div>
+              <p className="text-xs text-white/60 text-right">{chosen.length}টি সাবস্ক্রিপশন</p>
+            </div>
+            {unknownPrice && <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">কিছু সাবস্ক্রিপশনের দাম সেট করা নেই। যত টাকা পাঠাবেন সেটা পরের ধাপে লিখুন, আমরা যাচাই করে নেব।</p>}
+
+            <button
+              type="button"
+              disabled={!chosen.length}
+              onClick={() => { setAmount(total ? String(total) : ""); setStep("pay"); }}
+              className={`w-full h-12 rounded-2xl ${t.primary} text-white font-semibold flex items-center justify-center gap-2 shadow-lg disabled:opacity-50`}
+            >
+              পরের ধাপ <ArrowRight size={16} />
+            </button>
+          </div>
+        )}
+
+        {step === "pay" && m && (
+          <div className="p-5 space-y-4">
+            {info.methods.length > 1 && (
+              <div className="grid grid-cols-2 gap-2">
+                {info.methods.map(x => (
+                  <button key={x.type + x.number} type="button" onClick={() => setMethod(x.type)}
+                    className={`h-11 rounded-xl border font-semibold text-sm ${method === x.type ? "text-white border-transparent" : "bg-white border-slate-200 text-slate-700"}`}
+                    style={method === x.type ? { background: PAY_METHOD[x.type]?.color } : undefined}>
+                    {PAY_METHOD[x.type]?.label || x.type}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className={`rounded-2xl border p-4 ${PAY_METHOD[m.type]?.bg || "bg-slate-50 border-slate-200"}`}>
+              <p className="text-sm text-slate-700">
+                নিচের {PAY_METHOD[m.type]?.label || m.type} নাম্বারে <b>{taka(total || Number(amount))}</b> <b>{ACCOUNT_ACTION[m.accountType] || "Send Money"}</b> করুন
+              </p>
+              <div className="mt-3 flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2.5 border border-white">
+                <span className="font-mono text-xl font-bold tracking-wide" style={{ color: PAY_METHOD[m.type]?.color }}>{m.number}</span>
+                <CopyButton value={m.number} label="কপি" />
+              </div>
+              <ol className="mt-3 text-xs text-slate-600 space-y-1 list-decimal pl-4">
+                <li>{PAY_METHOD[m.type]?.label || m.type} অ্যাপ বা *{m.type === "nagad" ? "167" : m.type === "rocket" ? "322" : "247"}# থেকে {ACCOUNT_ACTION[m.accountType] || "Send Money"} বেছে নিন।</li>
+                <li>উপরের নাম্বার আর টাকার পরিমাণ দিন, পিন দিয়ে পাঠান।</li>
+                <li>কনফার্মেশন মেসেজের TrxID নিচে লিখুন।</li>
+              </ol>
+              {m.note && <p className="mt-2 text-xs text-slate-700">{m.note}</p>}
+            </div>
+            {info.instructions && <p className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 whitespace-pre-line">{info.instructions}</p>}
+
+            <div className="space-y-3">
+              <PayField label="যে নাম্বার থেকে পাঠিয়েছেন" value={sender} onChange={setSender} placeholder="01XXXXXXXXX" inputMode="tel" />
+              <PayField label="Transaction ID (TrxID)" value={trx} onChange={v => setTrx(v.toUpperCase())} placeholder="যেমন 9BX7K2LMQA" mono />
+              <PayField label="কত টাকা পাঠিয়েছেন" value={amount} onChange={setAmount} placeholder="৳" inputMode="numeric" />
+              {Number(amount) > 0 && total > 0 && Number(amount) !== total && (
+                <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">মোট হওয়ার কথা {taka(total)}। ভিন্ন পরিমাণ পাঠালে আমরা যাচাই করে মাস ঠিক করে দেব।</p>
+              )}
+            </div>
+
+            {err && <p className="text-sm text-red-600 bg-red-50 rounded-xl px-3 py-2">{err}</p>}
+
+            <div className="flex gap-2">
+              <button type="button" onClick={() => setStep("select")} className="h-12 px-4 rounded-2xl bg-slate-100 text-slate-700 font-semibold">পেছনে</button>
+              <button type="button" onClick={submit} disabled={busy}
+                className={`flex-1 h-12 rounded-2xl ${t.primary} text-white font-semibold flex items-center justify-center gap-2 shadow-lg disabled:opacity-60`}>
+                {busy ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} Submit Payment
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 text-center">আমরা TrxID মিলিয়ে দেখে অনুমোদন দিলে মেয়াদ অটো বেড়ে যাবে।</p>
+          </div>
+        )}
+
+        {step === "done" && (
+          <div className="p-6 text-center">
+            <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center"><CheckCircle2 size={34} /></div>
+            <p className="mt-4 font-bold text-lg">ধন্যবাদ! আপনার পেমেন্ট জমা হয়েছে</p>
+            <p className="text-sm text-slate-600 mt-1">আমরা TrxID যাচাই করে অনুমোদন দিলেই মেয়াদ বেড়ে যাবে। এই পেজে স্ট্যাটাস দেখতে পাবেন।</p>
+            <button type="button" onClick={onClose} className={`mt-5 w-full h-12 rounded-2xl ${t.primary} text-white font-semibold`}>ঠিক আছে</button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PayField({ label, value, onChange, placeholder, inputMode, mono }: {
+  label: string; value: string; onChange: (v: string) => void; placeholder?: string;
+  inputMode?: "tel" | "numeric" | "text"; mono?: boolean;
+}) {
+  const t = useTheme();
+  return (
+    <label className="block">
+      <span className="text-sm font-medium text-slate-700">{label}</span>
+      <div className={`mt-1 rounded-xl border border-slate-200 bg-white focus-within:ring-4 ${t.focus}`}>
+        <input value={value} onChange={e => onChange(e.target.value)} placeholder={placeholder} inputMode={inputMode}
+          className={`w-full h-11 px-3 bg-transparent outline-none text-base ${mono ? "font-mono tracking-wider" : ""}`} />
+      </div>
+    </label>
   );
 }

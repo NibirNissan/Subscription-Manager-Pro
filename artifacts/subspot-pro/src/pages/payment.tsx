@@ -33,7 +33,7 @@ async function apiFetch(path: string, opts?: RequestInit) {
 
 const PLAN_INFO: Record<string, { name: string; priceBdt: number; monthlyBdt?: number; period: string; color: string; icon: any }> = {
   starter: { name: "Monthly Starter", priceBdt: 1200, period: "per month", color: "#3b82f6", icon: Zap },
-  standard: { name: "Standard 6-Month", priceBdt: 5400, monthlyBdt: 900, period: "6 months", color: "#8b5cf6", icon: Star },
+  standard: { name: "Standard 6-Month", priceBdt: 5400, monthlyBdt: 900, period: "6 months", color: "var(--color-violet-500)", icon: Star },
   yearly: { name: "Enterprise 12-Month", priceBdt: 6000, monthlyBdt: 500, period: "12 months", color: "#f59e0b", icon: Crown },
   custom: { name: "Custom Setup", priceBdt: 10000, period: "one-time", color: "#f43f5e", icon: Rocket },
 };
@@ -176,7 +176,7 @@ export default function Payment() {
 
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ background: "#080c1a" }}>
+      <div className="min-h-screen flex items-center justify-center" style={{ background: "var(--color-slate-950)" }}>
         <Loader2 size={24} className="animate-spin text-indigo-400" />
       </div>
     );
@@ -197,18 +197,18 @@ export default function Payment() {
   // ── WAITING SCREEN ────────────────────────────────────────────────────────
   if (isPendingState) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12" style={{ background: "#080c1a" }}>
+      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12" style={{ background: "var(--color-slate-950)" }}>
         <div className="absolute inset-0 pointer-events-none">
           <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-indigo-600/5 rounded-full blur-3xl" />
           <div className="absolute bottom-1/4 right-1/4 w-80 h-80 bg-violet-600/4 rounded-full blur-3xl" />
         </div>
 
         <div className="relative max-w-md w-full text-center space-y-6">
-          <img src={logoImg} alt="logo" className="w-14 h-14 rounded-2xl mx-auto" style={{ boxShadow: "0 0 32px rgba(99,102,241,0.35)" }} />
+          <img src={logoImg} alt="logo" className="w-14 h-14 rounded-2xl mx-auto" style={{ boxShadow: "0 0 32px color-mix(in oklab, var(--color-indigo-500) 35%, transparent)" }} />
 
           <div className="relative mx-auto w-24 h-24 flex items-center justify-center">
             <div className="absolute inset-0 rounded-full border-2 border-indigo-500/30 animate-ping" style={{ animationDuration: "2.5s" }} />
-            <div className="absolute inset-2 rounded-full" style={{ background: "rgba(99,102,241,0.15)", border: "2px solid rgba(99,102,241,0.4)" }} />
+            <div className="absolute inset-2 rounded-full" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)", border: "2px solid color-mix(in oklab, var(--color-indigo-500) 40%, transparent)" }} />
             <Clock size={32} className="text-indigo-400 relative z-10" />
           </div>
 
@@ -219,7 +219,7 @@ export default function Payment() {
             </p>
           </div>
 
-          <div className="rounded-2xl p-5 space-y-3 text-left" style={{ background: "rgba(14,18,38,0.8)", border: "1px solid rgba(99,102,241,0.2)" }}>
+          <div className="rounded-2xl p-5 space-y-3 text-left" style={{ background: "color-mix(in oklab, var(--color-slate-950) 80%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)" }}>
             <div>
               <p className="text-slate-500 text-xs mb-1">Plan requested</p>
               <p className="text-white font-semibold text-sm">{displayedPlanInfo.name}</p>
@@ -270,9 +270,9 @@ export default function Payment() {
   // ── DENIAL SCREEN ────────────────────────────────────────────────────────
   if (isDeniedState) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12" style={{ background: "#080c1a" }}>
+      <div className="min-h-screen flex flex-col items-center justify-center px-4 py-12" style={{ background: "var(--color-slate-950)" }}>
         <div className="relative max-w-md w-full text-center space-y-6">
-          <img src={logoImg} alt="logo" className="w-14 h-14 rounded-2xl mx-auto" style={{ boxShadow: "0 0 32px rgba(99,102,241,0.35)" }} />
+          <img src={logoImg} alt="logo" className="w-14 h-14 rounded-2xl mx-auto" style={{ boxShadow: "0 0 32px color-mix(in oklab, var(--color-indigo-500) 35%, transparent)" }} />
 
           <div className="w-20 h-20 rounded-full flex items-center justify-center mx-auto" style={{ background: "rgba(239,68,68,0.12)", border: "2px solid rgba(239,68,68,0.35)" }}>
             <AlertTriangle size={30} className="text-red-400" />
@@ -309,7 +309,7 @@ export default function Payment() {
 
   // ── PAYMENT FORM ─────────────────────────────────────────────────────────
   return (
-    <div className="min-h-screen flex flex-col items-center justify-start px-4 py-10 sm:py-16" style={{ background: "#080c1a" }}>
+    <div className="min-h-screen flex flex-col items-center justify-start px-4 py-10 sm:py-16" style={{ background: "var(--color-slate-950)" }}>
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
         <div className="absolute top-1/4 left-1/3 w-96 h-96 bg-indigo-600/6 rounded-full blur-3xl" />
         <div className="absolute bottom-1/3 right-1/4 w-80 h-80 bg-violet-600/5 rounded-full blur-3xl" />
@@ -317,18 +317,18 @@ export default function Payment() {
 
       <div className="w-full max-w-md relative z-10 space-y-5">
         <div className="flex flex-col items-center mb-2">
-          <img src={logoImg} alt="logo" className="w-12 h-12 rounded-2xl mb-4" style={{ boxShadow: "0 0 28px rgba(99,102,241,0.35)" }} />
+          <img src={logoImg} alt="logo" className="w-12 h-12 rounded-2xl mb-4" style={{ boxShadow: "0 0 28px color-mix(in oklab, var(--color-indigo-500) 35%, transparent)" }} />
           <h1 className="text-2xl font-bold text-white">Complete Your Payment</h1>
           <p className="text-slate-500 text-sm mt-1">Send payment via bKash or Nagad to activate your plan</p>
           {showResubmitForm && (
-            <div className="mt-2 px-3 py-1.5 rounded-full text-xs font-medium" style={{ background: "rgba(99,102,241,0.12)", border: "1px solid rgba(99,102,241,0.25)", color: "#a5b4fc" }}>
+            <div className="mt-2 px-3 py-1.5 rounded-full text-xs font-medium" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 12%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)", color: "var(--color-indigo-300)" }}>
               Re-submitting with a new transaction
             </div>
           )}
         </div>
 
         {/* Plan info card */}
-        <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "rgba(14,18,38,0.85)", border: `1px solid ${planInfo.color}30` }}>
+        <div className="rounded-2xl p-4 flex items-center gap-3" style={{ background: "color-mix(in oklab, var(--color-slate-950) 85%, transparent)", border: `1px solid ${planInfo.color}30` }}>
           <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ background: `${planInfo.color}18` }}>
             <PlanIcon size={18} style={{ color: planInfo.color }} />
           </div>
@@ -347,7 +347,7 @@ export default function Payment() {
         </div>
 
         {/* Step 1: Method Selection */}
-        <div className="rounded-2xl p-5 space-y-4" style={{ background: "rgba(14,18,38,0.7)", border: "1px solid rgba(99,102,241,0.18)", backdropFilter: "blur(16px)" }}>
+        <div className="rounded-2xl p-5 space-y-4" style={{ background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 18%, transparent)", backdropFilter: "blur(16px)" }}>
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center">
               <span className="text-[10px] font-bold text-indigo-400">1</span>
@@ -440,7 +440,7 @@ export default function Payment() {
         </div>
 
         {/* Step 2: Confirmation form */}
-        <div className="rounded-2xl p-5 space-y-4" style={{ background: "rgba(14,18,38,0.7)", border: "1px solid rgba(99,102,241,0.18)", backdropFilter: "blur(16px)" }}>
+        <div className="rounded-2xl p-5 space-y-4" style={{ background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 18%, transparent)", backdropFilter: "blur(16px)" }}>
           <div className="flex items-center gap-2 mb-1">
             <div className="w-5 h-5 rounded-full bg-indigo-500/20 border border-indigo-500/40 flex items-center justify-center">
               <span className="text-[10px] font-bold text-indigo-400">2</span>
@@ -476,7 +476,7 @@ export default function Payment() {
             onClick={handleSubmit}
             disabled={submitMutation.isPending || !method}
             className="w-full h-11 gap-2 font-semibold text-sm rounded-xl mt-1"
-            style={{ background: "linear-gradient(135deg, #4f46e5, #7c3aed)", boxShadow: "0 0 24px -4px rgba(99,102,241,0.5)" }}
+            style={{ background: "linear-gradient(135deg, var(--color-indigo-600), var(--color-violet-600))", boxShadow: "0 0 24px -4px color-mix(in oklab, var(--color-indigo-500) 50%, transparent)" }}
           >
             {submitMutation.isPending ? (
               <><Loader2 size={15} className="animate-spin" /> Submitting…</>
@@ -486,7 +486,7 @@ export default function Payment() {
           </Button>
         </div>
 
-        <div className="flex items-start gap-3 rounded-xl p-3" style={{ background: "rgba(99,102,241,0.06)", border: "1px solid rgba(99,102,241,0.15)" }}>
+        <div className="flex items-start gap-3 rounded-xl p-3" style={{ background: "color-mix(in oklab, var(--color-indigo-500) 6%, transparent)", border: "1px solid color-mix(in oklab, var(--color-indigo-500) 15%, transparent)" }}>
           <Clock size={14} className="text-indigo-400 mt-0.5 shrink-0" />
           <p className="text-slate-500 text-xs leading-relaxed">
             Your account will be activated within <span className="text-slate-400 font-medium">24 hours</span> after payment verification. You'll receive access as soon as the admin approves.

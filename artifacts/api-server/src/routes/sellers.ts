@@ -143,7 +143,10 @@ router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void
 
 // Public: theme for pages without login (front page, sign in).
 router.get("/public/theme", async (_req, res): Promise<void> => {
-  const sa: any = await Seller.findOne({ isSuperAdmin: true }).select("adminTheme").lean();
+  // The main business account ("admin") decides the public pages' theme.
+  const sa: any = (await Seller.findOne({ username: "admin", isSuperAdmin: true }).select("adminTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true, adminTheme: "orange" }).select("adminTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true }).select("adminTheme").lean());
   res.set("Cache-Control", "public, max-age=60");
   res.json({ theme: sa?.adminTheme || "indigo" });
 });

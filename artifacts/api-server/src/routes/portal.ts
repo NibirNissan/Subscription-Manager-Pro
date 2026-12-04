@@ -4,6 +4,9 @@ import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProduc
 import { phoneLookupLimit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
 import { getCodeSettings, HouseholdCodeLog } from "../models/HouseholdCode";
 import { findLatest, mailboxConfigured, type CodeKind } from "../lib/codeMailbox";
+import { paymentHistory } from "../lib/customerPayments";
+import { checkPortalPin, readPin, pinRequired } from "../lib/portalPin";
+import { portalPaymentData } from "./customer-payments";
 
 const router: IRouter = Router();
 
@@ -52,6 +55,9 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     return;
   }
 
+  const pinCheck = await checkPortalPin(result.db, digits, readPin(req));
+  if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
+
   const regex = phoneEndRegex(digits);
 
   const subs = await Sub.find({
@@ -65,13 +71,25 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     return;
   }
 
+  const [history, extra] = await Promise.all([
+    paymentHistory(result.db, subs),
+    portalPaymentData(result.db, subs, digits),
+  ]);
+
   const subscriptions = subs.map((sub: any) => {
+    const id = String(sub._id);
+    const price = extra.perSub.get(id);
     const expiryDate = new Date(sub.expiryDate);
     const isOneTime = Boolean(sub.isOneTime);
     const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
     const deviceName = sub.deviceName || "";
     const isTvDevice = /tv/i.test(deviceName) || sub.deviceType === "TV";
     return {
+      id,
+      monthlyPrice: price?.monthlyPrice || 0,
+      priceSource: price?.priceSource || "none",
+      priceOptions: price?.priceOptions || [],
+      history: history.get(id) || [],
       product: sub.product || "Unknown",
       profileName: sub.profileName || "",
       customerName: sub.customerName,
@@ -89,7 +107,7 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     };
   });
 
-  res.json({ found: true, subscriptions });
+  res.json({ found: true, subscriptions, payment: extra.payment, payments: extra.payments });
 });
 
 router.get("/portal/:sellerUsername/pricelist", async (req, res): Promise<void> => {
@@ -158,6 +176,7 @@ router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
     publicBrandName: (seller as any).publicBrandName || "",
     brandSlug: (seller as any).brandSlug || "",
     portalTheme: (seller as any).portalTheme || "indigo",
+    pinRequired: await getTenantConnection((seller as any).tenantMongoUri).then(pinRequired).catch(() => false),
     primaryCurrency: (seller as any).primaryCurrency || "BDT",
     secondaryCurrency: (seller as any).secondaryCurrency || "USD",
     exchangeRate: (seller as any).exchangeRate || 120,
@@ -206,6 +225,8 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   const db = await getTenantConnection((seller as any).tenantMongoUri);
+  const pinCheck = await checkPortalPin(db, phone, readPin(req));
+  if (!pinCheck.ok) { await log("pin"); res.status(pinCheck.status).json({ error: pinCheck.error }); return; }
   const Sub = getSubscriptionModel(db);
   const escapedProduct = product.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const subs = await Sub.find({

@@ -55,7 +55,7 @@ export default function Login() {
     <div
       className="min-h-screen flex relative overflow-hidden"
       style={{
-        background: "linear-gradient(160deg, #05070f 0%, #090b1e 25%, #0d0828 55%, #080520 80%, #060410 100%)",
+        background: "linear-gradient(160deg, var(--color-slate-950) 0%, var(--color-slate-950) 25%, var(--color-slate-950) 55%, var(--color-slate-950) 80%, var(--color-slate-950) 100%)",
       }}
     >
       {/* ── Global neon grid overlay — covers the ENTIRE page ── */}
@@ -63,7 +63,7 @@ export default function Login() {
         className="absolute inset-0 pointer-events-none z-0"
         style={{
           backgroundImage:
-            "linear-gradient(rgba(99,102,241,0.055) 1px,transparent 1px),linear-gradient(90deg,rgba(99,102,241,0.055) 1px,transparent 1px)",
+            "linear-gradient(color-mix(in oklab, var(--color-indigo-500) 5.5%, transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in oklab, var(--color-indigo-500) 5.5%, transparent) 1px,transparent 1px)",
           backgroundSize: "52px 52px",
         }}
       />
@@ -77,7 +77,7 @@ export default function Login() {
           right: "-80px",
           width: "480px",
           height: "480px",
-          background: "radial-gradient(circle at 70% 30%, rgba(139,92,246,0.18) 0%, rgba(99,102,241,0.10) 40%, transparent 70%)",
+          background: "radial-gradient(circle at 70% 30%, color-mix(in oklab, var(--color-violet-500) 18%, transparent) 0%, color-mix(in oklab, var(--color-indigo-500) 10%, transparent) 40%, transparent 70%)",
           borderRadius: "50%",
           filter: "blur(32px)",
         }}
@@ -103,7 +103,7 @@ export default function Login() {
           left: "5%",
           width: "340px",
           height: "340px",
-          background: "radial-gradient(circle, rgba(99,102,241,0.07) 0%, transparent 70%)",
+          background: "radial-gradient(circle, color-mix(in oklab, var(--color-indigo-500) 7%, transparent) 0%, transparent 70%)",
           borderRadius: "50%",
           filter: "blur(24px)",
         }}
@@ -116,7 +116,7 @@ export default function Login() {
           left: 0,
           width: "2px",
           height: "160px",
-          background: "linear-gradient(180deg, rgba(139,92,246,0.55), transparent)",
+          background: "linear-gradient(180deg, color-mix(in oklab, var(--color-violet-500) 55%, transparent), transparent)",
         }}
       />
       <div
@@ -126,7 +126,7 @@ export default function Login() {
           left: 0,
           width: "160px",
           height: "2px",
-          background: "linear-gradient(90deg, rgba(139,92,246,0.55), transparent)",
+          background: "linear-gradient(90deg, color-mix(in oklab, var(--color-violet-500) 55%, transparent), transparent)",
         }}
       />
       {/* Bottom-right corner edge accent */}
@@ -168,7 +168,7 @@ export default function Login() {
             <div
               className="w-16 h-16 rounded-2xl mb-5 flex items-center justify-center overflow-hidden"
               style={{
-                boxShadow: "0 0 0 1px rgba(139,92,246,0.3), 0 0 40px 0 rgba(99,102,241,0.45), 0 0 80px -8px rgba(139,92,246,0.3)",
+                boxShadow: "0 0 0 1px color-mix(in oklab, var(--color-violet-500) 30%, transparent), 0 0 40px 0 color-mix(in oklab, var(--color-indigo-500) 45%, transparent), 0 0 80px -8px color-mix(in oklab, var(--color-violet-500) 30%, transparent)",
               }}
             >
               <img src={logoImg} alt="The Subspot Pro" className="w-16 h-16 object-contain" />
@@ -186,19 +186,19 @@ export default function Login() {
           <div
             className="rounded-2xl p-7"
             style={{
-              background: "linear-gradient(135deg, rgba(14,18,38,0.82) 0%, rgba(10,13,30,0.78) 100%)",
-              border: "1px solid rgba(99,102,241,0.22)",
+              background: "linear-gradient(135deg, color-mix(in oklab, var(--color-slate-950) 82%, transparent) 0%, color-mix(in oklab, var(--color-slate-950) 78%, transparent) 100%)",
+              border: "1px solid color-mix(in oklab, var(--color-indigo-500) 22%, transparent)",
               backdropFilter: "blur(24px)",
               WebkitBackdropFilter: "blur(24px)",
               boxShadow:
-                "0 0 0 1px rgba(139,92,246,0.08), 0 8px 48px -12px rgba(99,102,241,0.35), inset 0 1px 0 rgba(255,255,255,0.04)",
+                "0 0 0 1px color-mix(in oklab, var(--color-violet-500) 8%, transparent), 0 8px 48px -12px color-mix(in oklab, var(--color-indigo-500) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.04)",
             }}
           >
             {/* Card top neon accent line */}
             <div
               className="absolute left-7 right-7 top-0 h-[1px] rounded-full"
               style={{
-                background: "linear-gradient(90deg, transparent 0%, rgba(139,92,246,0.6) 40%, rgba(99,102,241,0.6) 60%, transparent 100%)",
+                background: "linear-gradient(90deg, transparent 0%, color-mix(in oklab, var(--color-violet-500) 60%, transparent) 40%, color-mix(in oklab, var(--color-indigo-500) 60%, transparent) 60%, transparent 100%)",
                 marginTop: "-1px",
               }}
             />
@@ -207,9 +207,9 @@ export default function Login() {
               <div
                 className="w-7 h-7 rounded-lg flex items-center justify-center"
                 style={{
-                  background: "rgba(99,102,241,0.15)",
-                  border: "1px solid rgba(99,102,241,0.3)",
-                  boxShadow: "0 0 12px -2px rgba(99,102,241,0.4)",
+                  background: "color-mix(in oklab, var(--color-indigo-500) 15%, transparent)",
+                  border: "1px solid color-mix(in oklab, var(--color-indigo-500) 30%, transparent)",
+                  boxShadow: "0 0 12px -2px color-mix(in oklab, var(--color-indigo-500) 40%, transparent)",
                 }}
               >
                 <KeyRound size={13} className="text-indigo-400" />
@@ -236,12 +236,12 @@ export default function Login() {
                           data-testid="input-username"
                           className="rounded-xl h-11 text-white placeholder:text-slate-600 transition-all"
                           style={{
-                            background: "rgba(8,10,22,0.7)",
-                            border: "1px solid rgba(99,102,241,0.2)",
+                            background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)",
+                            border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)",
                             backdropFilter: "blur(8px)",
                           }}
-                          onFocus={e => (e.currentTarget.style.border = "1px solid rgba(139,92,246,0.55)")}
-                          onBlur={e => (e.currentTarget.style.border = "1px solid rgba(99,102,241,0.2)")}
+                          onFocus={e => (e.currentTarget.style.border = "1px solid color-mix(in oklab, var(--color-violet-500) 55%, transparent)")}
+                          onBlur={e => (e.currentTarget.style.border = "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)")}
                           {...field}
                         />
                       </FormControl>
@@ -267,12 +267,12 @@ export default function Login() {
                           data-testid="input-password"
                           className="rounded-xl h-11 text-white placeholder:text-slate-600 transition-all"
                           style={{
-                            background: "rgba(8,10,22,0.7)",
-                            border: "1px solid rgba(99,102,241,0.2)",
+                            background: "color-mix(in oklab, var(--color-slate-950) 70%, transparent)",
+                            border: "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)",
                             backdropFilter: "blur(8px)",
                           }}
-                          onFocus={e => (e.currentTarget.style.border = "1px solid rgba(139,92,246,0.55)")}
-                          onBlur={e => (e.currentTarget.style.border = "1px solid rgba(99,102,241,0.2)")}
+                          onFocus={e => (e.currentTarget.style.border = "1px solid color-mix(in oklab, var(--color-violet-500) 55%, transparent)")}
+                          onBlur={e => (e.currentTarget.style.border = "1px solid color-mix(in oklab, var(--color-indigo-500) 20%, transparent)")}
                           {...field}
                         />
                       </FormControl>
@@ -285,8 +285,8 @@ export default function Login() {
                   type="submit"
                   className="w-full h-11 font-bold text-sm gap-2 rounded-xl mt-2 text-white tracking-wide"
                   style={{
-                    background: "linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%)",
-                    boxShadow: "0 0 32px -4px rgba(99,102,241,0.6), 0 0 0 1px rgba(139,92,246,0.3)",
+                    background: "linear-gradient(135deg, var(--color-indigo-600) 0%, var(--color-violet-600) 100%)",
+                    boxShadow: "0 0 32px -4px color-mix(in oklab, var(--color-indigo-500) 60%, transparent), 0 0 0 1px color-mix(in oklab, var(--color-violet-500) 30%, transparent)",
                     letterSpacing: "0.03em",
                   }}
                   disabled={loginMutation.isPending}
@@ -306,14 +306,14 @@ export default function Login() {
 
             <div
               className="flex flex-col items-center gap-2.5 mt-5 pt-5"
-              style={{ borderTop: "1px solid rgba(99,102,241,0.12)" }}
+              style={{ borderTop: "1px solid color-mix(in oklab, var(--color-indigo-500) 12%, transparent)" }}
             >
               <button
                 type="button"
                 onClick={() => setLocation("/forgot-password")}
                 className="text-xs font-semibold transition-all"
                 style={{ color: "rgba(165,180,252,0.75)" }}
-                onMouseEnter={e => (e.currentTarget.style.color = "#a5b4fc")}
+                onMouseEnter={e => (e.currentTarget.style.color = "var(--color-indigo-300)")}
                 onMouseLeave={e => (e.currentTarget.style.color = "rgba(165,180,252,0.75)")}
               >
                 Forgot your password?
@@ -324,9 +324,9 @@ export default function Login() {
                   type="button"
                   onClick={() => setLocation("/register")}
                   className="font-bold transition-all"
-                  style={{ color: "#818cf8" }}
-                  onMouseEnter={e => (e.currentTarget.style.color = "#a5b4fc")}
-                  onMouseLeave={e => (e.currentTarget.style.color = "#818cf8")}
+                  style={{ color: "var(--color-indigo-400)" }}
+                  onMouseEnter={e => (e.currentTarget.style.color = "var(--color-indigo-300)")}
+                  onMouseLeave={e => (e.currentTarget.style.color = "var(--color-indigo-400)")}
                 >
                   Create an account →
                 </button>
@@ -342,23 +342,23 @@ export default function Login() {
               rel="noopener noreferrer"
               className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl text-sm font-semibold transition-all group w-full max-w-xs justify-center"
               style={{
-                background: "linear-gradient(135deg, rgba(14,18,38,0.80) 0%, rgba(10,13,30,0.75) 100%)",
-                border: "1px solid rgba(99,102,241,0.32)",
+                background: "linear-gradient(135deg, color-mix(in oklab, var(--color-slate-950) 80%, transparent) 0%, color-mix(in oklab, var(--color-slate-950) 75%, transparent) 100%)",
+                border: "1px solid color-mix(in oklab, var(--color-indigo-500) 32%, transparent)",
                 backdropFilter: "blur(20px)",
                 WebkitBackdropFilter: "blur(20px)",
-                boxShadow: "0 0 0 1px rgba(139,92,246,0.08), 0 6px 28px -6px rgba(99,102,241,0.35), inset 0 1px 0 rgba(255,255,255,0.05)",
+                boxShadow: "0 0 0 1px color-mix(in oklab, var(--color-violet-500) 8%, transparent), 0 6px 28px -6px color-mix(in oklab, var(--color-indigo-500) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.05)",
                 color: "rgba(165,180,252,0.90)",
               }}
               onMouseEnter={e => {
                 const el = e.currentTarget as HTMLAnchorElement;
-                el.style.borderColor = "rgba(139,92,246,0.55)";
-                el.style.boxShadow = "0 0 0 1px rgba(139,92,246,0.15), 0 6px 36px -4px rgba(139,92,246,0.45), inset 0 1px 0 rgba(255,255,255,0.07)";
-                el.style.color = "#c4b5fd";
+                el.style.borderColor = "color-mix(in oklab, var(--color-violet-500) 55%, transparent)";
+                el.style.boxShadow = "0 0 0 1px color-mix(in oklab, var(--color-violet-500) 15%, transparent), 0 6px 36px -4px color-mix(in oklab, var(--color-violet-500) 45%, transparent), inset 0 1px 0 rgba(255,255,255,0.07)";
+                el.style.color = "var(--color-violet-300)";
               }}
               onMouseLeave={e => {
                 const el = e.currentTarget as HTMLAnchorElement;
-                el.style.borderColor = "rgba(99,102,241,0.32)";
-                el.style.boxShadow = "0 0 0 1px rgba(139,92,246,0.08), 0 6px 28px -6px rgba(99,102,241,0.35), inset 0 1px 0 rgba(255,255,255,0.05)";
+                el.style.borderColor = "color-mix(in oklab, var(--color-indigo-500) 32%, transparent)";
+                el.style.boxShadow = "0 0 0 1px color-mix(in oklab, var(--color-violet-500) 8%, transparent), 0 6px 28px -6px color-mix(in oklab, var(--color-indigo-500) 35%, transparent), inset 0 1px 0 rgba(255,255,255,0.05)";
                 el.style.color = "rgba(165,180,252,0.90)";
               }}
             >
@@ -367,8 +367,8 @@ export default function Login() {
               <span
                 className="text-[10px] font-medium px-2 py-0.5 rounded-full ml-0.5"
                 style={{
-                  background: "rgba(99,102,241,0.18)",
-                  border: "1px solid rgba(99,102,241,0.28)",
+                  background: "color-mix(in oklab, var(--color-indigo-500) 18%, transparent)",
+                  border: "1px solid color-mix(in oklab, var(--color-indigo-500) 28%, transparent)",
                   color: "rgba(165,180,252,0.75)",
                 }}
               >

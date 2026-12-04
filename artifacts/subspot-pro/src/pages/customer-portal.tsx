@@ -117,13 +117,13 @@ function getServiceBrand(productName: string): ServiceBrand {
   for (const { keys, brand } of SERVICE_MAP) {
     if (keys.some((k) => lower.includes(k))) return brand;
   }
-  const colors = ["#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
+  const colors = ["var(--color-indigo-500)","var(--color-violet-500)","#EC4899","#F59E0B","#10B981","#3B82F6","#EF4444","#14B8A6"];
   const idx = productName.charCodeAt(0) % colors.length;
   return { label: productName.charAt(0).toUpperCase(), bg: colors[idx], fg: "#fff", ring: colors[idx] };
 }
 
 const AVATAR_COLORS = [
-  "#6366F1","#8B5CF6","#EC4899","#F59E0B","#10B981","#3B82F6","#0EA5E9","#14B8A6",
+  "var(--color-indigo-500)","var(--color-violet-500)","#EC4899","#F59E0B","#10B981","#3B82F6","#0EA5E9","#14B8A6",
 ];
 
 function avatarColor(name: string): string {
@@ -589,18 +589,18 @@ export default function CustomerPortal() {
                     key={product.id}
                     className="relative rounded-2xl overflow-hidden group transition-all duration-300"
                     style={{
-                      border: "1px solid rgba(99,102,241,0.25)",
-                      boxShadow: "0 0 18px -4px rgba(99,102,241,0.12)",
+                      border: "1px solid color-mix(in oklab, var(--color-indigo-500) 25%, transparent)",
+                      boxShadow: "0 0 18px -4px color-mix(in oklab, var(--color-indigo-500) 12%, transparent)",
                     }}
                     onMouseEnter={(e) => {
                       (e.currentTarget as HTMLElement).style.boxShadow =
-                        "0 0 28px -4px rgba(99,102,241,0.35), 0 0 14px -6px rgba(16,185,129,0.2)";
-                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.55)";
+                        "0 0 28px -4px color-mix(in oklab, var(--color-indigo-500) 35%, transparent), 0 0 14px -6px rgba(16,185,129,0.2)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in oklab, var(--color-indigo-500) 55%, transparent)";
                     }}
                     onMouseLeave={(e) => {
                       (e.currentTarget as HTMLElement).style.boxShadow =
-                        "0 0 18px -4px rgba(99,102,241,0.12)";
-                      (e.currentTarget as HTMLElement).style.borderColor = "rgba(99,102,241,0.25)";
+                        "0 0 18px -4px color-mix(in oklab, var(--color-indigo-500) 12%, transparent)";
+                      (e.currentTarget as HTMLElement).style.borderColor = "color-mix(in oklab, var(--color-indigo-500) 25%, transparent)";
                     }}
                   >
                     {/* Animated background gradient */}
