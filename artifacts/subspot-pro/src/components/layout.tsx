@@ -324,16 +324,26 @@ export function Layout({ children }: LayoutProps) {
 
       <div className="flex-1 flex flex-col min-w-0 relative">
         {desktopHidden && (
-          <Button
-            variant="outline"
-            size="icon"
-            className="hidden lg:inline-flex fixed top-3 left-3 z-40 h-9 w-9 glass border-slate-700/60 text-slate-300 hover:text-white shadow-lg"
-            onClick={toggleDesktopSidebar}
-            title="Show sidebar (Ctrl+B)"
-            aria-label="Show sidebar"
-          >
-            <PanelLeftOpen size={18} />
-          </Button>
+          <header className="hidden lg:flex h-14 shrink-0 items-center gap-3 px-4 glass border-b border-slate-800/50 z-30">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 text-slate-400 hover:text-white hover:bg-slate-800/50"
+              onClick={toggleDesktopSidebar}
+              title="Show sidebar (Ctrl+B)"
+              aria-label="Show sidebar"
+            >
+              <PanelLeftOpen size={18} />
+            </Button>
+            <Link href="/" className="flex items-center gap-2.5 min-w-0">
+              {logoUrl ? (
+                <img src={logoUrl} alt={businessName} className="w-8 h-8 rounded-lg object-contain shrink-0" onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = "none"; }} />
+              ) : (
+                <img src={logoImg} alt={businessName} className="w-8 h-8 rounded-lg object-contain shrink-0" />
+              )}
+              <span className="text-base font-bold text-white tracking-tight truncate">{businessName}</span>
+            </Link>
+          </header>
         )}
         <header className="sticky top-0 z-30 h-14 glass border-b border-slate-800/50 flex items-center px-4 lg:hidden shrink-0">
           <Button

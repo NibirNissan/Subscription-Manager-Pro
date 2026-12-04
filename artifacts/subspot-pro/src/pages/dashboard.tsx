@@ -903,16 +903,18 @@ export default function Dashboard() {
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+        {/* Sticky top: title, actions and search stay visible while scrolling */}
+        <div className="sticky top-0 z-20 -mx-4 sm:-mx-6 lg:-mx-8 -mt-4 sm:-mt-6 lg:-mt-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 lg:pt-8 pb-3 sm:pb-4 bg-background/95 backdrop-blur-md border-b border-slate-800/60 space-y-3 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 sm:gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Dashboard</h1>
-            <p className="text-muted-foreground mt-1 text-sm sm:text-base">Overview of your subscriptions across all products.</p>
+            <p className="text-muted-foreground mt-1 text-sm sm:text-base hidden sm:block">Overview of your subscriptions across all products.</p>
           </div>
-          <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          <div className="flex flex-row gap-2 w-full sm:w-auto">
             {user.role === "admin" && (
               <Button
                 variant="outline"
-                className="gap-2 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/60 w-full sm:w-auto"
+                className="gap-1.5 sm:gap-2 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/60 flex-1 sm:flex-none h-9 sm:h-10 px-2 sm:px-4 text-xs sm:text-sm"
                 onClick={() => {
                   const portalUrl = customerPortalLink(user);
                   navigator.clipboard.writeText(portalUrl).then(() => {
@@ -923,23 +925,23 @@ export default function Dashboard() {
                 }}
               >
                 {portalLinkCopied ? <Check size={16} className="text-emerald-400" /> : <Link2 size={16} />}
-                {portalLinkCopied ? "Copied!" : "Copy Portal Link"}
+                {portalLinkCopied ? "Copied!" : <><span className="sm:hidden">Portal Link</span><span className="hidden sm:inline">Copy Portal Link</span></>}
               </Button>
             )}
             {canEdit(user, "subscriptions") && (
               <Button
                 variant="outline"
-                className="gap-2 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:border-emerald-400/60 w-full sm:w-auto"
+                className="gap-1.5 sm:gap-2 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10 hover:border-emerald-400/60 flex-1 sm:flex-none h-9 sm:h-10 px-2 sm:px-4 text-xs sm:text-sm"
                 onClick={() => setLocation("/admin/import")}
               >
-                <Upload size={16} /> Import CSV
+                <Upload size={16} /> Import<span className="hidden sm:inline"> CSV</span>
               </Button>
             )}
             {canEdit(user, "subscriptions") && (
               <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
                 <DialogTrigger asChild>
-                  <Button className="gap-2 shadow-md w-full sm:w-auto">
-                    <Plus size={16} /> Add Customer
+                  <Button className="gap-1.5 sm:gap-2 shadow-md flex-1 sm:flex-none h-9 sm:h-10 px-2 sm:px-4 text-xs sm:text-sm">
+                    <Plus size={16} /> Add<span className="hidden sm:inline"> Customer</span>
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
@@ -962,6 +964,7 @@ export default function Dashboard() {
               {searchedAllProfiles.length} record{searchedAllProfiles.length !== 1 ? "s" : ""} found.
             </p>
           )}
+        </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
