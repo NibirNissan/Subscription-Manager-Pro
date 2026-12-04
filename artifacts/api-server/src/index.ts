@@ -1,3 +1,5 @@
+import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { connectDB } from "./models/db";
@@ -23,23 +25,28 @@ if (Number.isNaN(port) || port <= 0) {
 async function seedDefaultUsers() {
   const mongoUri = process.env.MONGO_URI!;
 
-  let adminSeller = await Seller.findOne({ username: "admin" });
-  if (!adminSeller) {
-    adminSeller = await Seller.create({
-      username: "admin",
-      password: "admin",
-      displayName: "Admin Owner",
-      businessName: "The Subspot Pro",
-      phone: "",
-      estimatedCustomers: 0,
-      tenantMongoUri: mongoUri,
-      isSuperAdmin: true,
-    });
-    logger.info({ username: "admin" }, "Seeded default admin seller");
-  } else if (!(adminSeller as any).isSuperAdmin) {
-    await Seller.updateOne({ username: "admin" }, { $set: { isSuperAdmin: true, tenantMongoUri: mongoUri } });
-    logger.info({ username: "admin" }, "Upgraded admin seller to superAdmin");
+  // Only a brand-new database gets a starting super admin. Before, a missing
+  // "admin" user (e.g. after the owner renamed it) was re-created as admin/admin
+  // on every start, and a seller who signed up as "admin" was promoted.
+  if (await Seller.exists({ isSuperAdmin: true })) return;
+  if (await Seller.exists({ username: "admin" })) {
+    logger.warn("No super admin found but a seller named 'admin' exists; not promoting it automatically");
+    return;
   }
+  const initial = process.env.ADMIN_INITIAL_PASSWORD || crypto.randomBytes(9).toString("base64url");
+  await Seller.create({
+    username: "admin",
+    password: await bcrypt.hash(initial, 12),
+    displayName: "Admin Owner",
+    businessName: "The Subspot Pro",
+    phone: "",
+    estimatedCustomers: 0,
+    tenantMongoUri: mongoUri,
+    isSuperAdmin: true,
+  });
+  logger.info({ username: "admin" }, process.env.ADMIN_INITIAL_PASSWORD
+    ? "Seeded super admin with ADMIN_INITIAL_PASSWORD"
+    : `Seeded super admin; one-time password: ${initial} (change it in Settings)`);
 
   // No default employee: a built-in "emp"/"emp" login was recreated on every
   // start and could read the dashboard. Owners add staff on the Employees page.

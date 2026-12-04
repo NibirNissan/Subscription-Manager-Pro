@@ -3,6 +3,9 @@ import OpenAI from "openai";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getKnowledgeBaseModel, getSupportTicketModel } from "../lib/tenantDb";
 import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
+import { ipLimit, limitChatBody } from "../lib/rateLimit";
+const aiChatLimit = ipLimit("support-chat", 30, 10 * 60 * 1000);
+const ticketLimit = ipLimit("support-ticket", 5, 60 * 60 * 1000);
 
 const openai = new OpenAI({
   baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
@@ -19,7 +22,7 @@ async function getSellerDb(sellerUsername: string) {
 }
 
 router.get("/portal/:sellerUsername/support/kb", async (req, res): Promise<void> => {
-  const { sellerUsername } = req.params;
+  const sellerUsername = String(req.params.sellerUsername);
   const result = await getSellerDb(sellerUsername);
   if (!result) { res.status(404).json({ error: "Seller not found" }); return; }
   const KB = getKnowledgeBaseModel(result.db);
@@ -27,8 +30,8 @@ router.get("/portal/:sellerUsername/support/kb", async (req, res): Promise<void>
   res.json(entries);
 });
 
-router.post("/portal/:sellerUsername/support/chat", async (req, res): Promise<void> => {
-  const { sellerUsername } = req.params;
+router.post("/portal/:sellerUsername/support/chat", aiChatLimit, limitChatBody, async (req, res): Promise<void> => {
+  const sellerUsername = String(req.params.sellerUsername);
   const { message, history = [] } = req.body;
 
   if (!message?.trim()) { res.status(400).json({ error: "Message is required" }); return; }
@@ -90,8 +93,8 @@ RULES:
   }
 });
 
-router.post("/portal/:sellerUsername/support/ticket", async (req, res): Promise<void> => {
-  const { sellerUsername } = req.params;
+router.post("/portal/:sellerUsername/support/ticket", ticketLimit, async (req, res): Promise<void> => {
+  const sellerUsername = String(req.params.sellerUsername);
   const { customerName, phone, product, issue, conversationSummary } = req.body;
 
   if (!customerName?.trim() || !issue?.trim()) {

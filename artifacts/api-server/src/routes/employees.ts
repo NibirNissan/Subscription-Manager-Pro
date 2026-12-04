@@ -1,3 +1,4 @@
+import bcrypt from "bcryptjs";
 import { Router, type IRouter } from "express";
 import { Employee } from "../models/Employee";
 import { Seller } from "../models/Seller";
@@ -49,9 +50,14 @@ router.post("/employees", requireAuth, requireAdmin, async (req, res): Promise<v
     ? permissions.filter((p: string) => VALID_PERMISSIONS.includes(p))
     : [];
 
+  if (typeof password !== "string" || password.length < 6) {
+    res.status(400).json({ error: "Password must be at least 6 characters" });
+    return;
+  }
+
   const employee = await Employee.create({
     username,
-    password,
+    password: await bcrypt.hash(password, 12),
     displayName,
     sellerId,
     permissions: sanitizedPerms,

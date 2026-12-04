@@ -85,3 +85,32 @@ export function looseNameRegex(q: string): RegExp {
   const esc = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(words.map(w => `(?=.*${esc(w)})`).join(""), "i");
 }
+
+/** Express middleware: at most `max` requests per IP per window for one named action. */
+export function ipLimit(name: string, max: number, windowMs: number) {
+  const limiter = createLimiter(max, windowMs);
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const r = limiter(`${name}::${clientIp(req)}`);
+    if (!r.allowed) {
+      const minutes = Math.ceil(r.resetInMs / 60000);
+      res.status(429).json({ error: `Too many attempts. Please try again in ${minutes} minute(s).`, retryInMinutes: minutes });
+      return;
+    }
+    next();
+  };
+}
+
+/** Public AI chat: cap message and history size so nobody can run up the seller's AI bill. */
+export function limitChatBody(req: Request, res: Response, next: NextFunction): void {
+  const b = req.body || {};
+  if (typeof b.message !== "string" || b.message.length > 1000) {
+    res.status(400).json({ error: "Message must be text under 1000 characters" });
+    return;
+  }
+  const history = Array.isArray(b.history) ? b.history : [];
+  b.history = history.slice(-10).map((m: any) => ({
+    role: m?.role === "assistant" || m?.role === "model" ? m.role : "user",
+    content: String(m?.content ?? "").slice(0, 2000),
+  }));
+  next();
+}
