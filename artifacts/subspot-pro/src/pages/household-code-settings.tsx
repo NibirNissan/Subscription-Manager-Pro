@@ -34,9 +34,12 @@ interface Settings {
   tvLoopUsers: number;
   mailboxConfigured: boolean;
   mailboxUser: string;
+  masters?: MasterInfo[];
   mailboxSource?: "portal" | "render" | "";
   renderMailboxSet?: boolean;
 }
+
+interface MasterInfo { id: string; label: string; user: string; source: "portal" | "render" | "extra"; enabled: boolean }
 
 interface LogRow {
   id: string;
@@ -219,8 +222,8 @@ export default function HouseholdCodeSettings() {
         <TabBar tab={tab} setTab={setTab} />
 
         {tab === "find" && <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />}
-        {tab === "forwarding" && <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />}
-        {tab === "add" && <AddAccount master={s?.mailboxUser || ""} />}
+        {tab === "forwarding" && <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} masters={s?.masters || []} />}
+        {tab === "add" && <AddAccount masters={(s?.masters || []).filter(m => m.enabled)} />}
         {tab === "tv" && (s ? <TvHouseholdTab s={s} setS={setS} save={save} saving={saving} /> : <Loader2 className="animate-spin text-indigo-400" />)}
 
         {(tab === "customers" || tab === "mailbox") && (!s ? (
@@ -385,7 +388,7 @@ function NumberField({ label, value, onChange }: { label: string; value: number;
 // ---------------------------------------------------------------------------
 
 interface Match { customerName: string; phone: string; product: string; profileName: string; gmail: string; expiryDate: string; isCancelled: boolean }
-interface Mail { uid: number; receivedAt: string; account: string; subject: string; kind: string; code: string | null; links: { label: string; url: string }[] }
+interface Mail { uid: number; receivedAt: string; account: string; subject: string; kind: string; code: string | null; links: { label: string; url: string }[]; master?: string; masterId?: string }
 
 const KIND_LABEL: Record<string, string> = {
   sign_in_code: "Sign-in code",
@@ -534,7 +537,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
         {mails && mails.length > 0 && (
           <div className="space-y-3">
             {mails.map(m => (
-              <div key={m.uid} className="rounded-xl border border-slate-800 p-4 space-y-3">
+              <div key={`${m.masterId || ""}-${m.uid}`} className="rounded-xl border border-slate-800 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="min-w-0">
                     <p className="font-mono text-sm truncate">{m.account || "unknown account"}</p>
@@ -542,6 +545,7 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
                   </div>
                   <div className="flex items-center gap-2 text-xs text-muted-foreground">
                     <Badge variant="outline">{KIND_LABEL[m.kind] || m.kind}</Badge>
+                    {m.master && <Badge variant="outline" className="border-indigo-500/40 text-indigo-300">{m.master}</Badge>}
                     {formatDistanceToNow(new Date(m.receivedAt), { addSuffix: true })}
                   </div>
                 </div>
@@ -590,14 +594,35 @@ const OTHER_REASON: Record<string, string> = {
   unknown: "Not in your subscriptions or Shop Manager",
 };
 
-interface FwdRow { account: string; count: number; lastAt: string; inSubscriptions: boolean; customers: number; otherReason?: string }
-interface MissingRow { gmail: string; customers: number; active: number }
+interface FwdRow { account: string; count: number; lastAt: string; inSubscriptions: boolean; customers: number; otherReason?: string; masterId?: string; master?: string; masters?: string[]; manualMasterId?: string }
+interface MissingRow { gmail: string; customers: number; active: number; manualMasterId?: string }
+interface MasterSum { id: string; label: string; user: string; accounts: number; mails: number; yourAccounts: number; error?: string }
+const MASTER_SOFT_LIMIT = 60;
 
-function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
+function MasterPicker({ account, value, masters, onSaved }: { account: string; value: string; masters: MasterInfo[]; onSaved: () => void }) {
+  const [v, setV] = useState(value);
+  if (masters.length < 2) return null;
+  return (
+    <select value={v} title="Which master this Gmail forwards to (auto = learned from mail)"
+      onChange={async e => {
+        const next = e.target.value;
+        setV(next);
+        await api("/admin/household-code/account-master", { method: "PUT", body: JSON.stringify({ account, masterId: next }) });
+        onSaved();
+      }}
+      className="h-7 rounded-md border border-input bg-background px-1.5 text-xs max-w-[9rem]">
+      <option value="">auto</option>
+      {masters.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}
+    </select>
+  );
+}
+
+function ForwardingStatus({ mailboxReady, masters }: { mailboxReady: boolean; masters: MasterInfo[] }) {
+  const [masterFilter, setMasterFilter] = useState("");
   const [days, setDays] = useState(30);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [data, setData] = useState<{ totalMails: number; forwarding: FwdRow[]; missing: MissingRow[]; netflixAccountsTotal: number } | null>(null);
+  const [data, setData] = useState<{ totalMails: number; masters?: MasterSum[]; forwarding: FwdRow[]; missing: MissingRow[]; netflixAccountsTotal: number } | null>(null);
   const [tab, setTab] = useState<"forwarding" | "missing">("forwarding");
 
   async function load() {
@@ -640,6 +665,24 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
         {error && <p className="text-sm text-red-400">{error}</p>}
         {data && (
           <>
+            {data.masters && data.masters.length > 1 && (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {data.masters.map(m => {
+                  const full = m.yourAccounts >= MASTER_SOFT_LIMIT;
+                  const active = masterFilter === m.id;
+                  return (
+                    <button key={m.id} type="button" onClick={() => setMasterFilter(active ? "" : m.id)}
+                      className={`text-left rounded-lg border p-3 transition-colors ${active ? "border-indigo-500 bg-indigo-500/10" : "border-slate-800 hover:border-slate-600"}`}>
+                      <p className="text-sm font-medium">{m.label}</p>
+                      <p className="text-xs font-mono text-muted-foreground truncate">{m.user}</p>
+                      {m.error
+                        ? <p className="text-xs text-red-400 mt-1">Login failed: {m.error}</p>
+                        : <p className={`text-xs mt-1 ${full ? "text-amber-400" : "text-muted-foreground"}`}>{m.yourAccounts} of your Netflix Gmails · {m.mails} mails{full ? " · nearly full, add new Gmails to another master" : ""}</p>}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="grid grid-cols-3 gap-3 text-center">
               <div className="rounded-lg border border-slate-800 p-3">
                 <p className="text-2xl font-bold text-emerald-400">{data.forwarding.filter(f => f.inSubscriptions).length}</p>
@@ -663,7 +706,7 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
               </Button>
             </div>
             <div className="max-h-96 overflow-y-auto rounded-lg border border-slate-800 divide-y divide-slate-800">
-              {tab === "forwarding" && [...data.forwarding].sort((a, b) => Number(b.inSubscriptions) - Number(a.inSubscriptions)).map(f => (
+              {tab === "forwarding" && [...data.forwarding].filter(f => !masterFilter || f.masterId === masterFilter).sort((a, b) => Number(b.inSubscriptions) - Number(a.inSubscriptions)).map(f => (
                 <div key={f.account} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
                   <div className="min-w-0">
                     <p className="font-mono truncate">{f.account}</p>
@@ -671,16 +714,27 @@ function ForwardingStatus({ mailboxReady }: { mailboxReady: boolean }) {
                       {f.inSubscriptions ? `${f.customers} active customer(s)` : OTHER_REASON[f.otherReason || "unknown"] || OTHER_REASON.unknown}
                     </p>
                   </div>
-                  <div className="text-right text-xs text-muted-foreground whitespace-nowrap">
+                  <div className="text-right text-xs text-muted-foreground whitespace-nowrap flex items-center gap-3">
+                    {masters.length > 1 && (
+                      <div className="flex flex-col items-end gap-1">
+                        <span className="text-indigo-300">{(f.masters || [f.master]).filter(Boolean).join(" + ")}</span>
+                        {f.inSubscriptions && <MasterPicker account={f.account} value={f.manualMasterId || ""} masters={masters} onSaved={() => {}} />}
+                      </div>
+                    )}
+                    <div>
                     <p>{f.count} mail(s)</p>
                     {f.lastAt && <p>last {formatDistanceToNow(new Date(f.lastAt), { addSuffix: true })}</p>}
+                    </div>
                   </div>
                 </div>
               ))}
               {tab === "missing" && data.missing.map(m => (
                 <div key={m.gmail} className="px-3 py-2 flex items-center justify-between gap-3 text-sm">
                   <p className="font-mono truncate">{m.gmail}</p>
-                  <p className="text-xs text-muted-foreground whitespace-nowrap">{m.active} active / {m.customers} customer(s)</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs text-muted-foreground whitespace-nowrap">{m.active} active / {m.customers} customer(s)</p>
+                    <MasterPicker account={m.gmail} value={m.manualMasterId || ""} masters={masters} onSaved={() => {}} />
+                  </div>
                 </div>
               ))}
               {tab === "missing" && data.missing.length === 0 && <p className="p-3 text-sm text-emerald-400">Every Netflix account has sent mail. 🎉</p>}
@@ -720,7 +774,10 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
   );
 }
 
-function AddAccount({ master }: { master: string }) {
+function AddAccount({ masters }: { masters: MasterInfo[] }) {
+  const [masterId, setMasterId] = useState("");
+  const chosen = masters.find(m => m.id === masterId) || masters[0];
+  const master = chosen?.user || "";
   const [account, setAccount] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -730,7 +787,7 @@ function AddAccount({ master }: { master: string }) {
     setLoading(true);
     setError("");
     try {
-      const r = await api("/admin/household-code/forward-confirmations?days=7");
+      const r = await api(`/admin/household-code/forward-confirmations?days=7${chosen ? `&master=${chosen.id}` : ""}`);
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Failed");
       setList(d.confirmations || []);
@@ -754,7 +811,14 @@ function AddAccount({ master }: { master: string }) {
           <>
             <div className="flex flex-col sm:flex-row gap-2">
               <Input placeholder="Netflix Gmail to add, e.g. account@gmail.com" value={account} onChange={e => setAccount(e.target.value)} />
+              {masters.length > 1 && (
+                <select value={chosen?.id} onChange={e => { setMasterId(e.target.value); setList(null); }}
+                        className="h-10 rounded-md border border-input bg-background px-3 text-sm sm:w-72" title="Master mailbox to forward into">
+                  {masters.map(m => <option key={m.id} value={m.id}>{m.label} · {m.user}</option>)}
+                </select>
+              )}
             </div>
+            {masters.length > 1 && <p className="text-xs text-muted-foreground">Forwarding into <b>{chosen?.label}</b> ({master}). Pick the master with the fewest accounts in Forwarding status.</p>}
             <p className="text-xs text-muted-foreground">
               Gmail does not allow any app to switch on forwarding for a normal Gmail account, so two short steps happen inside that Gmail. The buttons open the exact page for the account you typed (it must be signed in in this browser). Only Netflix mail is forwarded.
             </p>
@@ -869,9 +933,12 @@ function MasterMailbox({ s, onChange }: { s: Settings; onChange: (d: Partial<Set
     }
   }
 
+  const primary = (s.masters || []).find(m => m.id === "primary");
   return (
+    <div className="space-y-6">
+    <NewMasterGuide />
     <Card className="border-slate-800">
-      <CardHeader><CardTitle className="text-base">Master mailbox</CardTitle></CardHeader>
+      <CardHeader><CardTitle className="text-base">{primary?.label || "Master 1"} <span className="text-muted-foreground font-normal text-sm">(main mailbox)</span></CardTitle></CardHeader>
       <CardContent className="space-y-4">
         {s.mailboxConfigured && (
           <div className="rounded-lg border border-slate-800 p-3 text-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -934,6 +1001,148 @@ function MasterMailbox({ s, onChange }: { s: Settings; onChange: (d: Partial<Set
             <p>4. Use "Forwarding status" to see which accounts are already sending to the new mailbox.</p>
           </Guide>
         </div>
+      </CardContent>
+    </Card>
+    <ExtraMasters s={s} onChange={onChange} />
+    </div>
+  );
+}
+
+// The 6 steps for every new master mailbox, always visible here.
+function NewMasterGuide() {
+  const [open, setOpen] = useState(() => { try { return localStorage.getItem("new_master_guide") !== "closed"; } catch { return true; } });
+  const toggle = () => { const n = !open; setOpen(n); try { localStorage.setItem("new_master_guide", n ? "open" : "closed"); } catch { /* ignore */ } };
+  const link = (href: string, text: string) => <a className="text-indigo-400 underline" href={href} target="_blank" rel="noreferrer">{text}</a>;
+  return (
+    <Card className="border-indigo-500/30">
+      <CardHeader className="flex flex-row items-center justify-between gap-2">
+        <CardTitle className="text-base flex items-center gap-2"><MailPlus size={16} /> Adding a new master mailbox: 6 steps</CardTitle>
+        <Button size="sm" variant="ghost" onClick={toggle}>{open ? "Hide" : "Show"}</Button>
+      </CardHeader>
+      {open && (
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            One master can hold all your Netflix Gmails. More masters spread the risk: if Google locks one, only its Gmails stop getting codes. Keep about 40 to 60 Netflix Gmails per master. Costs nothing.
+          </p>
+          <Step n={1} title="Make a new Gmail just for codes">
+            <p>{link("https://accounts.google.com/signup", "Create a Google account")}. Use it for nothing else, and do not share the password.</p>
+          </Step>
+          <Step n={2} title="Turn on 2-Step Verification">
+            <p>Signed in as the new Gmail: {link("https://myaccount.google.com/signinoptions/twosv", "myaccount.google.com → 2-Step Verification")} → Turn on.</p>
+          </Step>
+          <Step n={3} title="Make an app password">
+            <p>{link("https://myaccount.google.com/apppasswords", "myaccount.google.com/apppasswords")} → name it "Subspot" → Create → copy the 16 letters (shown only once).</p>
+          </Step>
+          <Step n={4} title="Add it below and press Test & add">
+            <p>Under "More master mailboxes", enter a name (e.g. Master 2), the Gmail and the app password. It is tested before saving.</p>
+          </Step>
+          <Step n={5} title="Point Netflix Gmails at it">
+            <p>Open the <b>Add Gmail</b> tab, pick this master, and follow its steps for each Netflix Gmail: add the forwarding address, then Confirm (the code shows right there).</p>
+          </Step>
+          <Step n={6} title="Forward only Netflix mail, and stop the old forwarding">
+            <p>In each Netflix Gmail make the from:netflix.com filter forward to the new master (Add Gmail step 3). If the Gmail used to forward to another master, edit or delete that old filter. Then check <b>Forwarding status</b>: the Gmail shows under the new master after its next Netflix mail.</p>
+          </Step>
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+function ExtraMasters({ s, onChange }: { s: Settings; onChange: (d: Partial<Settings>) => void }) {
+  const { toast } = useToast();
+  const extras = (s.masters || []).filter(m => m.source === "extra");
+  const [label, setLabel] = useState("");
+  const [user, setUser] = useState("");
+  const [pass, setPass] = useState("");
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [tests, setTests] = useState<Record<string, string>>({});
+  const [newPass, setNewPass] = useState<Record<string, string>>({});
+
+  async function call(path: string, init: RequestInit, key: string, okMsg?: string) {
+    setBusy(key);
+    setError("");
+    try {
+      const r = await api(path, init);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      onChange(d);
+      if (okMsg) toast({ title: okMsg });
+      return d;
+    } catch (e: any) {
+      setError(e.message);
+      return null;
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function add() {
+    const d = await call("/admin/household-code/masters", { method: "POST", body: JSON.stringify({ label, user, appPassword: pass }) }, "add", "Master mailbox added");
+    if (d) { setLabel(""); setUser(""); setPass(""); }
+  }
+
+  async function test(id: string) {
+    setTests(t => ({ ...t, [id]: "…" }));
+    const r = await api("/admin/household-code/test", { method: "POST", body: JSON.stringify({ masterId: id }) });
+    const d = await r.json();
+    setTests(t => ({ ...t, [id]: d.ok ? `Connected · ${d.netflixMailsLast24h ?? 0} Netflix mail(s) in 24h` : `Failed: ${d.error}` }));
+  }
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader><CardTitle className="text-base">More master mailboxes</CardTitle></CardHeader>
+      <CardContent className="space-y-4">
+        {!s.mailboxConfigured && <p className="text-sm text-amber-400">Set the main mailbox first (above).</p>}
+        {extras.length === 0 && s.mailboxConfigured && <p className="text-sm text-muted-foreground">None yet. Follow the 6 steps above, then add it here.</p>}
+        {extras.map(m => (
+          <div key={m.id} className="rounded-lg border border-slate-800 p-3 space-y-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-medium text-sm">{m.label} {!m.enabled && <Badge variant="outline" className="ml-1 text-muted-foreground">off</Badge>}</p>
+                <p className="font-mono text-xs text-muted-foreground truncate">{m.user}</p>
+                {tests[m.id] && <p className={`text-xs mt-1 ${tests[m.id].startsWith("Failed") ? "text-red-400" : "text-emerald-400"}`}>{tests[m.id]}</p>}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Switch checked={m.enabled} disabled={Boolean(busy)}
+                  onCheckedChange={v => call(`/admin/household-code/masters/${m.id}`, { method: "PATCH", body: JSON.stringify({ enabled: v }) }, m.id, v ? "Turned on" : "Turned off")} />
+                <Button size="sm" variant="outline" onClick={() => test(m.id)} className="gap-1.5"><PlugZap size={14} /> Test</Button>
+                <Button size="sm" variant="ghost" className="text-red-400" disabled={Boolean(busy)}
+                  onClick={() => { if (window.confirm(`Remove ${m.user}? Codes for Gmails forwarding only to it will stop.`)) call(`/admin/household-code/masters/${m.id}`, { method: "DELETE" }, m.id, "Removed"); }}>
+                  Remove
+                </Button>
+              </div>
+            </div>
+            <details className="text-xs text-muted-foreground">
+              <summary className="cursor-pointer">Rename or new app password</summary>
+              <div className="mt-2 flex flex-col sm:flex-row gap-2">
+                <Input defaultValue={m.label} placeholder="Name" className="sm:w-40"
+                  onBlur={e => { const v = e.target.value.trim(); if (v && v !== m.label) call(`/admin/household-code/masters/${m.id}`, { method: "PATCH", body: JSON.stringify({ label: v }) }, m.id, "Renamed"); }} />
+                <Input type="password" placeholder="New app password" value={newPass[m.id] || ""} onChange={e => setNewPass(p => ({ ...p, [m.id]: e.target.value }))} autoComplete="new-password" />
+                <Button size="sm" disabled={!newPass[m.id] || Boolean(busy)}
+                  onClick={async () => { const d = await call(`/admin/household-code/masters/${m.id}`, { method: "PATCH", body: JSON.stringify({ appPassword: newPass[m.id] }) }, m.id, "App password updated"); if (d) setNewPass(p => ({ ...p, [m.id]: "" })); }}>
+                  Save
+                </Button>
+              </div>
+            </details>
+          </div>
+        ))}
+
+        {s.mailboxConfigured && (
+          <div className="space-y-3 rounded-lg border border-indigo-500/30 p-3">
+            <p className="text-sm font-medium">Add a master mailbox</p>
+            <div className="grid sm:grid-cols-3 gap-3">
+              <Input value={label} onChange={e => setLabel(e.target.value)} placeholder={`Name, e.g. Master ${(s.masters || []).length + 1}`} />
+              <Input value={user} onChange={e => setUser(e.target.value)} placeholder="codes2@gmail.com" autoComplete="off" />
+              <Input type="password" value={pass} onChange={e => setPass(e.target.value)} placeholder="App password (16 letters)" autoComplete="new-password" />
+            </div>
+            {error && <p className="text-sm text-red-400">{error}</p>}
+            <Button size="sm" onClick={add} disabled={busy === "add" || !user || !pass} className="gap-1.5">
+              {busy === "add" ? <Loader2 size={14} className="animate-spin" /> : <PlugZap size={14} />} Test & add
+            </Button>
+            <p className="text-xs text-muted-foreground">The login is tested first; nothing is saved if Gmail refuses it. Stored encrypted. Up to 6 masters.</p>
+          </div>
+        )}
       </CardContent>
     </Card>
   );

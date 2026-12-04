@@ -23,6 +23,19 @@ const settingsSchema = new mongoose.Schema({
   // Master mailbox set from the admin page (overrides Render env).
   mailboxUser: { type: String, default: "" },
   mailboxPassEnc: { type: String, default: "" }, // encrypted app password
+  mailboxLabel: { type: String, default: "Master 1" },
+  // More master mailboxes (spread the risk: a locked Gmail only stops its part).
+  extraMailboxes: {
+    type: [{
+      id: String,
+      label: String,
+      user: String,
+      passEnc: String,
+      enabled: { type: Boolean, default: true },
+      createdAt: { type: Date, default: Date.now },
+    }],
+    default: [],
+  },
   updatedAt: { type: Date, default: Date.now },
 });
 
@@ -111,3 +124,17 @@ tvUpdateSchema.index({ createdAt: 1 }, { expireAfterSeconds: 180 * 24 * 3600, na
 export const TvHouseholdUpdate =
   mongoose.models.TvHouseholdUpdate ||
   mongoose.model("TvHouseholdUpdate", tvUpdateSchema);
+
+// Which master mailbox a Netflix Gmail forwards into. "auto" rows are learned
+// from the mail itself; "manual" rows are set by the admin and win.
+const mailboxAccountSchema = new mongoose.Schema({
+  account: { type: String, unique: true },
+  masterId: { type: String, default: "" },
+  source: { type: String, default: "auto" }, // auto | manual
+  lastSeenAt: { type: Date },
+  updatedAt: { type: Date, default: Date.now },
+});
+
+export const MailboxAccount =
+  mongoose.models.MailboxAccount ||
+  mongoose.model("MailboxAccount", mailboxAccountSchema);

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { customerPortalLink } from "@/lib/portal-link";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -829,7 +830,27 @@ export default function BrandingSettings() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              {(user as any).brandSlug ? (
+              {(user as any).isSuperAdmin ? (
+                <>
+                  <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-800/60 border border-slate-700 group">
+                    <p className="font-mono text-indigo-400 text-sm break-all flex-1">{customerPortalLink(user)}</p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="shrink-0 text-slate-500 hover:text-white h-7 w-7 p-0"
+                      onClick={() => {
+                        navigator.clipboard.writeText(customerPortalLink(user));
+                        toast({ title: "Portal link copied!" });
+                      }}
+                    >
+                      <Copy size={13} />
+                    </Button>
+                  </div>
+                  <p className="text-slate-600 text-xs">
+                    This is the new customer portal (number + PIN, codes, payments). Share this link with customers. The old /portal/{(user as any).brandSlug || (user as any).username} link still opens but is the old design.
+                  </p>
+                </>
+              ) : (user as any).brandSlug ? (
                 <>
                   <div className="flex items-center gap-2 p-3 rounded-xl bg-slate-800/60 border border-slate-700 group">
                     <p className="font-mono text-indigo-400 text-sm break-all flex-1">
