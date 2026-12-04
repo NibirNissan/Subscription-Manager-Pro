@@ -16,6 +16,7 @@ import supportRouter from "./support";
 import aiRouter from "./ai";
 import featureRequestsRouter from "./feature-requests";
 import paymentRequestsRouter from "./payment-requests";
+import offersRouter from "./offers";
 import settingsRouter from "./settings";
 import activityLogsRouter from "./activity-logs";
 import inventoryRouter from "./inventory";
@@ -52,6 +53,7 @@ router.use(aiRouter);
 
 router.use(featureRequestsRouter);
 router.use(paymentRequestsRouter);
+router.use(offersRouter);
 router.use(settingsRouter);
 router.use(activityLogsRouter);
 router.use(inventoryRouter);

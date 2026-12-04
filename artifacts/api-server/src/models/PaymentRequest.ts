@@ -12,6 +12,10 @@ const paymentRequestSchema = new mongoose.Schema({
   denialReason: { type: String, default: "" },
   submittedAt: { type: Date, default: Date.now },
   approvedAt: { type: Date, default: null },
+  // Set when the seller paid for a SaaS offer instead of a list-price plan.
+  offerId: { type: mongoose.Schema.Types.ObjectId, ref: "SaasOffer", default: null },
+  offerTitle: { type: String, default: "" },
+  durationDays: { type: Number, default: null },
 });
 
 export const PaymentRequest =

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Input } from "@/components/ui/input";
 import { useCurrency } from "@/contexts/currency-context";
 import { useLocation } from "wouter";
 import { useAuth, getAuthToken } from "@/lib/auth";
@@ -6,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Check, Zap, Star, Rocket, Crown, ArrowRight, LogOut,
-  ShieldCheck, Sparkles, Lock, Clock,
+  ShieldCheck, Sparkles, Lock, Clock, Gift, Tag, Loader2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -126,6 +128,37 @@ export default function Pricing() {
     setTimeout(() => setLocation(`/payment?plan=${planId}`), 200);
   }
 
+  interface Offer { id: string; title: string; description: string; planType: string; durationDays: number; price: number; originalPrice: number; badge: string; endsAt: string | null }
+  const { data: offers = [] } = useQuery<Offer[]>({
+    queryKey: ["seller-offers"],
+    queryFn: async () => {
+      const res = await fetch(`${getApiBase()}/api/offers`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+      return res.ok ? res.json() : [];
+    },
+    enabled: !!user,
+  });
+  const [code, setCode] = useState("");
+  const [checkingCode, setCheckingCode] = useState(false);
+
+  async function applyCode() {
+    const c = code.trim().toUpperCase();
+    if (!c) return;
+    setCheckingCode(true);
+    try {
+      const res = await fetch(`${getApiBase()}/api/offers/code/${encodeURIComponent(c)}`, { headers: { Authorization: `Bearer ${getAuthToken()}` } });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "Code not valid");
+      setLocation(`/payment?offer=${data.id}`);
+    } catch (e: any) {
+      toast({ title: "Code not valid", description: e.message, variant: "destructive" });
+    } finally {
+      setCheckingCode(false);
+    }
+  }
+
+  const durationText = (days: number) =>
+    days % 365 === 0 ? `${days / 365} year${days > 365 ? "s" : ""}` : days % 30 === 0 ? `${days / 30} month${days > 30 ? "s" : ""}` : `${days} days`;
+
   function handleLogout() {
     clearAuthToken();
     qc.clear();
@@ -191,6 +224,40 @@ export default function Pricing() {
             )}
           </div>
         </div>
+
+        {/* Special offers made by the platform owner on SaaS Network > Offers */}
+        {offers.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-2">
+              <Gift size={18} className="text-amber-400" />
+              <h2 className="text-white font-bold text-lg">Special offers</h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {offers.map((o) => (
+                <div key={o.id} className="relative rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/10 to-slate-900/70 p-5 flex flex-col gap-3">
+                  {o.badge && (
+                    <span className="absolute -top-2.5 left-4 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500 text-black">{o.badge}</span>
+                  )}
+                  <div>
+                    <p className="text-white font-bold">{o.title}</p>
+                    <p className="text-slate-400 text-xs">{durationText(o.durationDays)}{o.endsAt ? ` · ends ${new Date(o.endsAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}</p>
+                  </div>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-3xl font-extrabold text-white">{formatPrice(o.price, 0)}</span>
+                    {o.originalPrice > o.price && <span className="text-slate-500 line-through text-sm">{formatPrice(o.originalPrice, 0)}</span>}
+                    {o.originalPrice > o.price && (
+                      <span className="text-[11px] font-bold text-emerald-400">SAVE {Math.round((1 - o.price / o.originalPrice) * 100)}%</span>
+                    )}
+                  </div>
+                  {o.description && <p className="text-slate-400 text-xs">{o.description}</p>}
+                  <Button className="mt-auto gap-1.5 bg-amber-500 hover:bg-amber-400 text-black font-semibold" onClick={() => setLocation(`/payment?offer=${o.id}`)}>
+                    Get this offer <ArrowRight size={14} />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Pricing cards */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
@@ -307,6 +374,25 @@ export default function Pricing() {
                 {loading === "custom" ? <span className="animate-pulse">Redirecting…</span> : <><Sparkles size={14} /> Contact Us</>}
               </Button>
             </div>
+          </div>
+        </div>
+
+        {/* Offer code (offers made with a code are not listed above) */}
+        <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="flex items-center gap-2 text-slate-300 text-sm font-medium shrink-0">
+            <Tag size={15} className="text-amber-400" /> Have an offer code?
+          </div>
+          <div className="flex gap-2 flex-1">
+            <Input
+              value={code}
+              onChange={(e) => setCode(e.target.value.toUpperCase())}
+              onKeyDown={(e) => { if (e.key === "Enter") applyCode(); }}
+              placeholder="Enter code"
+              className="max-w-xs"
+            />
+            <Button variant="outline" onClick={applyCode} disabled={!code.trim() || checkingCode} className="gap-1.5">
+              {checkingCode && <Loader2 size={13} className="animate-spin" />} Apply
+            </Button>
           </div>
         </div>
 
