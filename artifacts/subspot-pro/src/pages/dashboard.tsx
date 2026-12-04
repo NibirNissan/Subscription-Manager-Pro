@@ -1,4 +1,4 @@
-import { recordMatches } from "@/lib/search";
+import { recordMatches, corePhone } from "@/lib/search";
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useCurrency } from "@/contexts/currency-context";
@@ -562,6 +562,34 @@ export default function Dashboard() {
   const sharedCategoryNames = categories.filter(c => c.isShared).map(c => c.name);
   const generalCategoryNames = categories.filter(c => !c.isShared).map(c => c.name);
 
+  // Portal PINs (main portal only) for the numbers found by a search, so the
+  // PIN shows next to the login details and goes into "Copy login details".
+  const showPortalPin = Boolean((user as any)?.isSuperAdmin || (user as any)?.sellerIsSuperAdmin);
+  const [portalPins, setPortalPins] = useState<Record<string, string | null>>({});
+  const fetchPortalPins = async (phones: string[], create = false): Promise<Record<string, string | null>> => {
+    const list = [...new Set(phones.map(corePhone).filter(p => p.length >= 10))];
+    if (!list.length) return {};
+    const res = await fetch(`${getApiBase()}/api/portal-pins/lookup?phones=${encodeURIComponent(list.join(","))}${create ? "&create=1" : ""}`, {
+      headers: { Authorization: `Bearer ${getAuthToken()}` },
+    });
+    if (!res.ok) return {};
+    const data = await res.json().catch(() => ({}));
+    const pins = (data?.pins || {}) as Record<string, string | null>;
+    setPortalPins(prev => ({ ...prev, ...pins }));
+    return pins;
+  };
+  const searchedPhonesKey = q
+    ? [...new Set(searchedAllProfiles.map((s: any) => corePhone(s.whatsappNumber || "")).filter((p: string) => p.length >= 10))].slice(0, 40).sort().join(",")
+    : "";
+  useEffect(() => {
+    if (!showPortalPin || !searchedPhonesKey) return;
+    const missing = searchedPhonesKey.split(",").filter(p => !(p in portalPins));
+    if (!missing.length) return;
+    const t = setTimeout(() => { fetchPortalPins(missing).catch(() => {}); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchedPhonesKey, showPortalPin]);
+
   // Reset pagination when tab or search changes
   useEffect(() => {
     setGeneralPage(1);
@@ -621,7 +649,21 @@ export default function Dashboard() {
   const showGeneral = activeTab === "All" || generalCategoryNames.includes(activeTab) || (isUncategorizedTab && filteredGeneral.length > 0);
   const showReminders = activeTab === "Today's Reminders";
 
-  const handleCopyCredentials = (sub: any) => {
+  const handleCopyCredentials = async (sub: any) => {
+    // Portal PIN for this number: cached from the search, otherwise fetched
+    // (and created if the number has none yet).
+    let portalPin: string | null = null;
+    const core = corePhone(sub.whatsappNumber || "");
+    if (showPortalPin && core.length >= 10) {
+      portalPin = portalPins[core] ?? null;
+      if (!portalPin) {
+        try { portalPin = (await fetchPortalPins([core], true))[core] ?? null; } catch { portalPin = null; }
+      }
+    }
+    const portalLines = [
+      `Customer Portal 🌐: ${window.location.origin}/customer`,
+      ...(portalPin ? [`Portal PIN 🔐: ${portalPin}`] : []),
+    ];
     const productLower = (sub.product || "").toLowerCase();
     const renewalDate = sub.expiryDate ? format(new Date(sub.expiryDate), "dd MMM yyyy") : "N/A";
     let lines: string[] = [];
@@ -633,9 +675,9 @@ export default function Dashboard() {
         `Password 🔑: ${sub.accountPassword || "N/A"}`,
         `Profile 📺: ${sub.profileName || "N/A"}`,
         `Renewal Date ⚠️: ${renewalDate}`,
-        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        ...(sub.pin ? [`Profile PIN: ${sub.pin}`] : []),
         `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
-        `Customer Portal: ${window.location.origin}/customer`,
+        ...portalLines,
       ];
     } else if (productLower.includes("prime")) {
       lines = [
@@ -644,8 +686,9 @@ export default function Dashboard() {
         `Password 🔑: ${sub.accountPassword || "N/A"}`,
         `Profile 📺: ${sub.profileName || "N/A"}`,
         `Renewal Date ⚠️: ${renewalDate}`,
-        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        ...(sub.pin ? [`Profile PIN: ${sub.pin}`] : []),
         `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
+        ...portalLines,
       ];
     } else {
       lines = [
@@ -654,9 +697,9 @@ export default function Dashboard() {
         `Password 🔑: ${sub.accountPassword || "N/A"}`,
         ...(sub.profileName ? [`Profile 📺: ${sub.profileName}`] : []),
         `Renewal Date ⚠️: ${renewalDate}`,
-        ...(sub.pin ? [`Pin: ${sub.pin}`] : []),
+        ...(sub.pin ? [`Profile PIN: ${sub.pin}`] : []),
         `"Thanks for trusting us – your satisfaction is our top priority!"🤍`,
-        `Customer Portal: ${window.location.origin}/customer`,
+        ...portalLines,
       ];
     }
 
@@ -723,6 +766,19 @@ export default function Dashboard() {
               <p className={label}>Customer</p>
               <p className="font-semibold text-xs text-foreground truncate" title={sub.customerName}>{sub.customerName}</p>
               <p className="text-[11px] text-muted-foreground truncate" title={sub.whatsappNumber}>{sub.whatsappNumber}</p>
+              {q && showPortalPin && portalPins[corePhone(sub.whatsappNumber || "")] && (
+                <button
+                  type="button"
+                  className="mt-0.5 inline-flex items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-mono text-amber-300 hover:bg-amber-500/20"
+                  title="Portal PIN. Click to copy"
+                  onClick={() => {
+                    const pin = portalPins[corePhone(sub.whatsappNumber || "")] || "";
+                    navigator.clipboard.writeText(pin).then(() => toast({ title: `Portal PIN ${pin} copied` }));
+                  }}
+                >
+                  <Lock size={9} /> Portal PIN {portalPins[corePhone(sub.whatsappNumber || "")]} <Copy size={9} />
+                </button>
+              )}
               {(isDead || followStatus !== "Pending") && (
                 <div className="mt-0.5 flex flex-wrap items-center gap-1">
                   <FollowUpBadge status={followStatus} />

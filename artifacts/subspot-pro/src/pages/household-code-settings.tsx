@@ -272,12 +272,10 @@ export default function HouseholdCodeSettings() {
                   <NumberField label="Max codes per day (per customer)" value={s.maxPerDay} onChange={v => setS({ ...s, maxPerDay: v })} />
                   <NumberField label="Only mails from the last (minutes)" value={s.lookbackMinutes} onChange={v => setS({ ...s, lookbackMinutes: v })} />
                 </div>
-                <div className="flex items-center justify-between gap-4">
-                  <div>
-                    <p className="font-medium">Allow TV devices</p>
-                    <p className="text-sm text-muted-foreground">Off: customers whose device is TV must message you.</p>
-                  </div>
-                  <Switch checked={s.allowTv} onCheckedChange={v => setS({ ...s, allowTv: v })} />
+                <div className="rounded-lg border border-slate-800 px-3 py-2 text-sm text-muted-foreground">
+                  <p className="font-medium text-foreground">TV customers</p>
+                  TV customers now get sign-in codes and temporary access codes (Watch temporarily / I'm travelling) like everyone else.
+                  Only the TV "Update Household" mail is not given out automatically: those customers are told to message you.
                 </div>
                 <div className="flex items-center justify-between gap-4">
                   <div>
@@ -379,8 +377,8 @@ interface Mail { uid: number; receivedAt: string; account: string; subject: stri
 
 const KIND_LABEL: Record<string, string> = {
   sign_in_code: "Sign-in code",
-  temporary_access: "Temporary access / travel",
-  household: "Household",
+  temporary_access: "Temporary access code (Watch temporarily / Travelling)",
+  household: "Update Household",
   password_reset: "Password reset",
   other: "Other",
 };
@@ -396,6 +394,38 @@ function CopyBtn({ value, label }: { value: string; label?: string }) {
     >
       {done ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />} {label}
     </Button>
+  );
+}
+
+// Temporary access mail: the 4-digit code is on the page behind "Get Code".
+// The server opens that page and reads the code (if Netflix shows it).
+function ReadPageCode({ url }: { url: string }) {
+  const [state, setState] = useState<{ loading: boolean; code?: string | null; error?: string }>({ loading: false });
+  async function read() {
+    setState({ loading: true });
+    try {
+      const r = await api(`/admin/household-code/read-get-code`, { method: "POST", body: JSON.stringify({ url }) });
+      const d = await r.json();
+      setState({ loading: false, code: d.code || null, error: d.code ? undefined : d.error || "Code not found" });
+    } catch (e: any) {
+      setState({ loading: false, code: null, error: e.message });
+    }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {state.code ? (
+        <>
+          <span className="text-3xl font-black font-mono tracking-[0.2em] text-emerald-400">{state.code}</span>
+          <CopyBtn value={state.code} label="Copy code" />
+          <CopyBtn value={`আপনার Netflix টেম্পোরারি কোড: ${state.code}\nTV তে কোডটি দিন। ১৫ মিনিটের মধ্যে ব্যবহার করুন।`} label="Copy WhatsApp reply" />
+        </>
+      ) : (
+        <Button size="sm" variant="outline" className="gap-1.5" disabled={state.loading} onClick={read}>
+          {state.loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />} Read code from Get Code page
+        </Button>
+      )}
+      {state.error && <span className="text-xs text-amber-400">Server could not read it ({state.error}). Open the Get Code link below instead.</span>}
+    </div>
   );
 }
 
@@ -509,6 +539,9 @@ function CodeFinder({ mailboxReady }: { mailboxReady: boolean }) {
                     <CopyBtn value={m.code} label="Copy code" />
                     <CopyBtn value={`আপনার Netflix কোড: ${m.code}\nকয়েক মিনিটের মধ্যে ব্যবহার করুন।`} label="Copy WhatsApp reply" />
                   </div>
+                )}
+                {m.kind === "temporary_access" && !m.code && m.links.some(l => /get\s*code/i.test(l.label)) && (
+                  <ReadPageCode url={m.links.find(l => /get\s*code/i.test(l.label))!.url} />
                 )}
                 {m.links.length > 0 && (
                   <div className="flex flex-wrap gap-2">

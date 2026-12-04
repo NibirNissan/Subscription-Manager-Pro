@@ -73,13 +73,17 @@ interface PriceItem { id: string; productName: string; price: number; details: s
 interface KbEntry { id: string; topic: string; question: string; answer: string }
 
 type CodeKind = "sign_in" | "household";
+// What the customer picked: sign-in code, temporary code (Watch temporarily /
+// I'm travelling) or Update Household. The last two use the "household" request.
+type CodeChoice = "sign_in" | "temporary" | "update";
 
 type CodeState =
   | { stage: "choose" }
   | { stage: "steps" }
   | { stage: "links"; links: { label: string; url: string }[]; code: string | null }
+  | { stage: "get_code_link"; links: { label: string; url: string }[] }
   | { stage: "loading" }
-  | { stage: "code"; code: string; secondsLeft: number }
+  | { stage: "code"; code: string; secondsLeft: number; temporary?: boolean }
   | { stage: "not_ready" }
   | { stage: "error"; message: string };
 
@@ -278,15 +282,15 @@ export default function CustomerHome() {
 
   if (booting) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center">
-        <Loader2 className="animate-spin text-indigo-600" size={28} />
+      <div className="min-h-screen portal-dark flex items-center justify-center">
+        <Loader2 className="animate-spin text-orange-500" size={28} />
       </div>
     );
   }
 
   if (!seller) {
     return (
-      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6 text-center">
+      <div className="min-h-screen portal-dark flex items-center justify-center p-6 text-center">
         <div>
           <AlertCircle className="mx-auto text-slate-400 mb-3" size={32} />
           <p className="text-slate-800 font-semibold">Portal not found</p>
@@ -306,11 +310,14 @@ export default function CustomerHome() {
 
   return (
     <ThemeCtx.Provider value={t}>
-    <div data-theme={tk} className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
+    <div data-theme={tk} className="portal-dark min-h-screen antialiased" style={{ colorScheme: "dark", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
       {/* Hero */}
       <div className="relative overflow-hidden text-white" style={{ background: t.heroBg }}>
         <div aria-hidden className="absolute inset-0 opacity-90"
              style={{ background: t.glow }} />
+        <div aria-hidden className="portal-hero-blob -top-40 -left-24" style={{ background: tk === "orange" ? "#f97316" : "#6366f1" }} />
+        {/* fade the hero into the page background */}
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 pointer-events-none" style={{ background: "linear-gradient(to bottom, transparent, var(--pd-base))" }} />
         <header className="relative max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
@@ -390,7 +397,7 @@ export default function CustomerHome() {
           <section className="grid lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
             <div className={`grid gap-4 items-start ${subs.length > 1 ? "md:grid-cols-2" : ""}`}>
               {subs.map((s, i) => (
-                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
+                <SubscriptionCard key={i} index={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} onPay={openPay} paymentPending={pendingSubIds.has(s.id)} />
               ))}
             </div>
             <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} onPay={openPay} />
@@ -681,11 +688,12 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, pinRequired, 
 
 // ---------------------------------------------------------------------------
 
-function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }: { sub: Sub; slug: string; phone: string; wa: string; shop: string; onPay?: (ids: string[]) => void; paymentPending?: boolean }) {
+function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, index = 0 }: { index?: number; sub: Sub; slug: string; phone: string; wa: string; shop: string; onPay?: (ids: string[]) => void; paymentPending?: boolean }) {
   const [showPass, setShowPass] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
   const [code, setCode] = useState<CodeState | null>(null);
   const [kind, setKind] = useState<CodeKind>("sign_in");
+  const [choice, setChoice] = useState<CodeChoice>("sign_in");
   const color = brandColor(sub.product);
   const t = useTheme();
 
@@ -712,7 +720,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
   ].filter(Boolean).join("\n");
 
   const codeHelpText = [
-    kind === "household" ? `Hello ${shop}, I need a Netflix household update.` : `Hello ${shop}, I need the Netflix sign-in code.`,
+    choice === "update" ? `Hello ${shop}, I need a Netflix household update.` : choice === "temporary" ? `Hello ${shop}, I need the Netflix temporary access code.` : `Hello ${shop}, I need the Netflix sign-in code.`,
     sub.gmail && `Account: ${sub.gmail}`,
     sub.profileName && `Profile: ${sub.profileName}`,
   ].filter(Boolean).join("\n");
@@ -729,12 +737,13 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.type === "links") { setCode({ stage: "links", links: data.links || [], code: data.code || null }); return; }
-      if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60 }); return; }
+      if (res.ok && data.type === "get_code_link") { setCode({ stage: "get_code_link", links: data.links || [] }); return; }
+      if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60, temporary: data.mailKind === "temporary_access" }); return; }
+      if (data.error === "TV_UPDATE_HOUSEHOLD") { setCode({ stage: "error", message: "আপনার TV তে \"Update Household\" এসেছে। একই একাউন্টে অন্য TV থাকলে এটা তাদের সমস্যা করে, তাই এটা আমরা দেখে ঠিক করে দিই। WhatsApp এ একটা মেসেজ দিন। তাড়া থাকলে TV তে \"I'm travelling\" / \"Watch temporarily\" চেপে টেম্পোরারি কোড নিন।" }); return; }
       if (data.error === "HOUSEHOLD_VIA_WHATSAPP") { setCode({ stage: "error", message: "হাউসহোল্ড আপডেটের মেইল পেয়েছি। আমরা আপনার জন্য আপডেট করে দিচ্ছি, WhatsApp এ একটা মেসেজ দিন।" }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
       if (PIN_ERRORS[data.error]) { setCode({ stage: "error", message: PIN_ERRORS[data.error] }); return; }
       if (data.error === "LINK_ONLY") { setCode({ stage: "error", message: "Netflix এই মেইলে কোডের বদলে একটা লিংক পাঠিয়েছে। কোডের জন্য WhatsApp এ মেসেজ দিন।" }); return; }
-      if (data.error === "TV_DEVICE") { setCode({ stage: "error", message: "TV এর জন্য অটো কোড পাওয়া যায় না। WhatsApp এ মেসেজ দিন।" }); return; }
       setCode({ stage: "error", message: data.error || "কোড পাওয়া যায়নি। একটু পর আবার চেষ্টা করুন।" });
     } catch {
       setCode({ stage: "error", message: "ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।" });
@@ -746,7 +755,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
   const barColor = sub.isExpired ? "#ef4444" : sub.daysLeft <= 5 ? "#f59e0b" : "#10b981";
 
   return (
-    <article className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+    <article className="portal-rise bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow" style={{ animationDelay: `${Math.min(index, 6) * 60}ms` }}>
       <div className="p-4 pb-3" style={{ background: `linear-gradient(135deg, ${color}14, transparent 70%)` }}>
         {/* Title row */}
         <div className="flex items-start justify-between gap-3">
@@ -843,31 +852,38 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
               <>
                 <p className="font-semibold text-sm">আপনার কোন সমস্যা?</p>
                 <div className="mt-3 grid gap-2">
-                  <button onClick={() => { setKind("sign_in"); setCode({ stage: "steps" }); }}
+                  <button onClick={() => { setKind("sign_in"); setChoice("sign_in"); setCode({ stage: "steps" }); }}
                           className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
                     <p className="font-semibold text-sm">🔑 সাইন ইন কোড</p>
                     <p className="text-xs text-slate-500 mt-0.5">লগইন করতে Netflix ৪ সংখ্যার কোড চাইছে</p>
                   </button>
-                  <button onClick={() => { setKind("household"); setCode({ stage: "steps" }); }}
+                  <button onClick={() => { setKind("household"); setChoice("temporary"); setCode({ stage: "steps" }); }}
                           className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
-                    <p className="font-semibold text-sm">🏠 হাউসহোল্ড সমস্যা</p>
-                    <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" / Travel কোড দেখাচ্ছে</p>
+                    <p className="font-semibold text-sm">⏳ টেম্পোরারি কোড</p>
+                    <p className="text-xs text-slate-500 mt-0.5">"Watch temporarily" বা TV তে "I'm travelling" চেপে কোড চাইছে</p>
+                  </button>
+                  <button onClick={() => { setKind("household"); setChoice("update"); setCode({ stage: "steps" }); }}
+                          className="text-left rounded-xl border border-slate-200 hover:border-red-300 hover:bg-red-50 p-3">
+                    <p className="font-semibold text-sm">🏠 Update Household</p>
+                    <p className="text-xs text-slate-500 mt-0.5">"Not part of household" / "Update household" দেখাচ্ছে, কোড চাইছে না</p>
                   </button>
                 </div>
               </>
             )}
             {code.stage === "steps" && (
               <>
-                <p className="font-semibold text-sm">{kind === "sign_in" ? "সাইন ইন কোড কিভাবে নেবেন" : "হাউসহোল্ড কিভাবে ঠিক করবেন"}</p>
+                <p className="font-semibold text-sm">{choice === "sign_in" ? "সাইন ইন কোড কিভাবে নেবেন" : choice === "temporary" ? "টেম্পোরারি কোড কিভাবে নেবেন" : "হাউসহোল্ড কিভাবে ঠিক করবেন"}</p>
                 <ol className="text-sm text-slate-600 mt-2 space-y-1.5 list-decimal pl-5">
-                  {kind === "sign_in"
+                  {choice === "sign_in"
                     ? <li>Netflix লগইন স্ক্রিনে <b>"Use a sign-in code"</b> / <b>"Send code"</b> চাপুন (ইমেইলে পাঠাতে বলুন)।</li>
-                    : <li>Netflix এর হাউসহোল্ড স্ক্রিনে <b>"Send Email"</b> চাপুন।</li>}
+                    : choice === "temporary"
+                      ? <li>Netflix এর স্ক্রিনে <b>"Watch temporarily"</b> (মোবাইল) বা <b>"I'm travelling"</b> (TV) চাপুন, তারপর <b>"Send Email"</b> চাপুন।</li>
+                      : <li>Netflix এর হাউসহোল্ড স্ক্রিনে <b>"Send Email"</b> চাপুন।</li>}
                   <li>৩০ সেকেন্ড অপেক্ষা করুন।</li>
                   <li>নিচের বাটনে চাপুন।</li>
                 </ol>
                 <button onClick={fetchCode} className="mt-4 w-full h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm">
-                  {kind === "sign_in" ? "কোড দেখান" : "চেক করুন"}
+                  {choice === "update" ? "চেক করুন" : "কোড দেখান"}
                 </button>
                 <button onClick={() => setCode({ stage: "choose" })} className="mt-2 w-full h-9 text-sm text-slate-500 hover:text-slate-800">
                   ← ফিরে যান
@@ -898,6 +914,25 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
                 )}
               </div>
             )}
+            {code.stage === "get_code_link" && (
+              <div className="py-1">
+                <p className="font-semibold text-sm">আপনার টেম্পোরারি কোড রেডি ✅</p>
+                <ol className="text-sm text-slate-600 mt-2 space-y-1.5 list-decimal pl-5">
+                  <li>নিচের লাল <b>Get Code</b> বাটনে চাপুন।</li>
+                  <li>Netflix এর পেজে ৪ সংখ্যার কোড দেখাবে।</li>
+                  <li>কোডটি TV/ডিভাইসে লিখুন। লিংক আর কোড ১৫ মিনিট কাজ করে।</li>
+                </ol>
+                <div className="mt-3 grid gap-2">
+                  {code.links.map((l, i) => (
+                    <a key={i} href={l.url} target="_blank" rel="noopener noreferrer"
+                       className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center justify-center">
+                      {l.label || "Get Code"}
+                    </a>
+                  ))}
+                </div>
+                <p className="text-xs text-slate-500 mt-2">লিংক কাজ না করলে TV তে আবার "Send Email" চেপে নতুন কোড নিন।</p>
+              </div>
+            )}
             {code.stage === "loading" && (
               <div className="flex items-center justify-center gap-2 py-4 text-slate-600 text-sm">
                 <Loader2 size={18} className="animate-spin" /> খোঁজা হচ্ছে...
@@ -905,9 +940,10 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending }:
             )}
             {code.stage === "code" && (
               <div className="text-center py-2">
-                <p className="text-sm text-slate-500">আপনার কোড</p>
+                <p className="text-sm text-slate-500">{code.temporary ? "আপনার টেম্পোরারি কোড" : "আপনার কোড"}</p>
                 <p className="text-4xl font-black tracking-[0.25em] font-mono mt-1">{code.code}</p>
                 <CopyButton value={code.code} label="কোড কপি করুন" />
+                {code.temporary && <p className="text-xs text-slate-600 mt-2">কোডটি TV/ডিভাইসের স্ক্রিনে লিখুন।</p>}
                 <p className="text-xs text-slate-500 mt-2">
                   {code.secondsLeft > 0
                     ? `${Math.floor(code.secondsLeft / 60)}:${String(code.secondsLeft % 60).padStart(2, "0")} এর মধ্যে ব্যবহার করুন`
