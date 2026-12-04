@@ -238,10 +238,13 @@ export async function upsertCustomer(tenantDb: any, whatsappNumber: string, cust
  * Finance history for a set of subscriptions. New records carry
  * subscriptionId; older ones are matched on gmail + profile + name + product.
  */
-export async function paymentHistory(db: mongoose.Connection, subs: any[]): Promise<Map<string, Array<{ date: string; amount: number; type: string; months: number }>>> {
+export interface PortalHistoryRow { id: string; date: string; amount: number; type: string; months: number; product: string; profileName: string }
+
+/** One payment history for the whole customer (all products), newest first. */
+export async function customerPaymentHistory(db: mongoose.Connection, subs: any[]): Promise<{ perSub: Map<string, PortalHistoryRow[]>; all: PortalHistoryRow[] }> {
   const Finance = getFinanceRecordModel(db);
-  const out = new Map<string, Array<{ date: string; amount: number; type: string; months: number }>>();
-  if (!subs.length) return out;
+  const perSub = new Map<string, PortalHistoryRow[]>();
+  if (!subs.length) return { perSub, all: [] };
   const ids = subs.map(s => String(s._id));
   const legacy = subs.map(s => ({
     subscriptionId: { $in: ["", null] },
@@ -255,18 +258,28 @@ export async function paymentHistory(db: mongoose.Connection, subs: any[]): Prom
     $or: [{ subscriptionId: { $in: ids } }, ...legacy],
   }).sort({ date: -1 }).limit(300).lean()) as any[];
 
+  const toRow = (r: any, s: any): PortalHistoryRow => ({
+    id: String(r._id),
+    date: new Date(r.date).toISOString(),
+    amount: Number(r.price) || 0,
+    type: r.type === "renewal" ? "renewal" : "new",
+    months: r.months || 0,
+    product: r.product || s?.product || "",
+    profileName: r.profileName || s?.profileName || "",
+  });
+
+  const seen = new Map<string, PortalHistoryRow>();
   for (const s of subs) {
     const id = String(s._id);
     const mine = rows.filter(r =>
       r.subscriptionId ? r.subscriptionId === id
         : r.customerName === s.customerName && (r.gmail || "") === (s.gmail || "") && (r.profileName || "") === (s.profileName || "") && r.product === s.product,
     );
-    out.set(id, mine.slice(0, 12).map(r => ({
-      date: new Date(r.date).toISOString(),
-      amount: r.price,
-      type: r.type === "renewal" ? "renewal" : "new",
-      months: r.months || 0,
-    })));
+    const list = mine.map(r => toRow(r, s));
+    for (const row of list) if (!seen.has(row.id)) seen.set(row.id, row);
+    perSub.set(id, list.slice(0, 12));
   }
-  return out;
+  const all = [...seen.values()].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 120);
+  return { perSub, all };
 }
+
