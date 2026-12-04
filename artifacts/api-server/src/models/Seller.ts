@@ -22,6 +22,7 @@ const sellerSchema = new mongoose.Schema({
   otpCode: { type: String, default: "" },
   otpExpiry: { type: Date, default: null },
   otpUsed: { type: Boolean, default: false },
+  otpWrong: { type: Number, default: 0 },
   categories: { type: [categorySchema], default: [] },
   geminiApiKey: { type: String, default: "" },
   publicBrandName: { type: String, default: "" },

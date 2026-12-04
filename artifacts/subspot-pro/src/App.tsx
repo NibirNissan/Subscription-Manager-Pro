@@ -1,3 +1,4 @@
+import { ErrorBoundary } from "@/components/error-boundary";
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
@@ -104,7 +105,9 @@ function App() {
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <AuthProvider>
               <SystemThemeSync />
-              <Router />
+              <ErrorBoundary>
+                <Router />
+              </ErrorBoundary>
             </AuthProvider>
           </WouterRouter>
           <Toaster />

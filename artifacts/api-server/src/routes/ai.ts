@@ -3,6 +3,8 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { Seller } from "../models/Seller";
 import { getTenantConnection, getKnowledgeBaseModel } from "../lib/tenantDb";
 import { decrypt } from "../lib/crypto";
+import { ipLimit, limitChatBody } from "../lib/rateLimit";
+const aiChatLimit = ipLimit("ai-chat", 30, 10 * 60 * 1000);
 
 const router: IRouter = Router();
 
@@ -41,7 +43,7 @@ function classifyGeminiError(err: any): "quota" | "invalid_key" | "other" {
   return "other";
 }
 
-router.post("/ai/chat", async (req, res): Promise<void> => {
+router.post("/ai/chat", aiChatLimit, limitChatBody, async (req, res): Promise<void> => {
   const { message, history = [], sellerUsername } = req.body;
 
   if (!message?.trim()) {

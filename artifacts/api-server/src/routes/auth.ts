@@ -9,25 +9,61 @@ import { ActivityLog } from "../models/ActivityLog";
 import { createToken, deleteToken, getSessionFromToken } from "../lib/tokens";
 import { getTenantConnection } from "../lib/tenantDb";
 import { sendOtpEmail } from "../lib/mailer";
+import { ipLimit } from "../lib/rateLimit";
+
+// Brute-force guards: per IP for every try, per username for wrong passwords.
+const loginIpLimit = ipLimit("login", 20, 15 * 60 * 1000);
+const LOGIN_MAX_FAILS = 8;
+const LOGIN_FAIL_WINDOW = 15 * 60 * 1000;
+const loginFails = new Map<string, { count: number; resetAt: number }>();
+function loginLocked(key: string): number {
+  const f = loginFails.get(key);
+  if (!f || Date.now() >= f.resetAt) { loginFails.delete(key); return 0; }
+  return f.count >= LOGIN_MAX_FAILS ? Math.ceil((f.resetAt - Date.now()) / 60000) : 0;
+}
+function loginFailed(key: string): void {
+  const now = Date.now();
+  const f = loginFails.get(key);
+  if (!f || now >= f.resetAt) loginFails.set(key, { count: 1, resetAt: now + LOGIN_FAIL_WINDOW });
+  else f.count += 1;
+  if (loginFails.size > 5000) for (const [k, v] of loginFails) if (now >= v.resetAt) loginFails.delete(k);
+}
+const otpIpLimit = ipLimit("otp", 10, 60 * 60 * 1000);
+const OTP_MAX_WRONG = 5;
+
+const isBcrypt = (h: string) => /^\$2[aby]\$/.test(h || "");
+async function passwordMatches(stored: string, given: string): Promise<boolean> {
+  if (!stored || !given) return false;
+  if (isBcrypt(stored)) return bcrypt.compare(given, stored);
+  // Old plain-text password: compare in constant time.
+  const a = Buffer.from(stored), b = Buffer.from(given);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
 
 const router: IRouter = Router();
 
-router.post("/auth/login", async (req, res): Promise<void> => {
-  const { username, password } = req.body;
+router.post("/auth/login", loginIpLimit, async (req, res): Promise<void> => {
+  // Only plain strings: stops {"$ne": null} style queries.
+  const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
   if (!username || !password) {
     res.status(400).json({ error: "Username and password are required" });
     return;
   }
+  const failKey = username.toLowerCase();
+  const lockedMin = loginLocked(failKey);
+  if (lockedMin) {
+    res.status(429).json({ error: `Too many wrong passwords. Try again in ${lockedMin} minute(s).` });
+    return;
+  }
 
   const seller = await Seller.findOne({ username });
-  const sellerPasswordMatch = seller && await (async () => {
-    const stored = (seller as any).password as string;
-    if (stored.startsWith("$2a$") || stored.startsWith("$2b$")) {
-      return bcrypt.compare(password, stored);
-    }
-    return stored === password;
-  })();
-  if (sellerPasswordMatch) {
+  const sellerPasswordMatch = Boolean(seller) && await passwordMatches(String((seller as any).password || ""), password);
+  if (seller && sellerPasswordMatch && !isBcrypt((seller as any).password)) {
+    // Upgrade an old plain-text password to a hash.
+    Seller.updateOne({ _id: seller._id }, { $set: { password: await bcrypt.hash(password, 12) } }).catch(() => {});
+  }
+  if (sellerPasswordMatch && seller) {
     const approval = (seller as any).approvalStatus || "approved";
     if (approval === "pending") {
       res.status(403).json({ error: "Your account is waiting for approval. You will be able to sign in once it is approved.", approvalStatus: "pending" });
@@ -57,7 +93,11 @@ router.post("/auth/login", async (req, res): Promise<void> => {
   }
 
   const employee = await Employee.findOne({ username });
-  if (employee && (employee as any).password === password) {
+  const employeeMatch = Boolean(employee) && await passwordMatches(String((employee as any).password || ""), password);
+  if (employee && employeeMatch && !isBcrypt((employee as any).password)) {
+    Employee.updateOne({ _id: employee._id }, { $set: { password: await bcrypt.hash(password, 12) } }).catch(() => {});
+  }
+  if (employee && employeeMatch) {
     const token = await createToken(employee._id.toString(), "employee");
 
     const ip = (req.headers["x-forwarded-for"] as string)?.split(",")[0]?.trim() || (req as any).socket?.remoteAddress || "";
@@ -93,6 +133,7 @@ router.post("/auth/login", async (req, res): Promise<void> => {
     return;
   }
 
+  loginFailed(failKey);
   res.status(401).json({ error: "Invalid username or password" });
 });
 
@@ -160,7 +201,7 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   const trialEndsAt = new Date(Date.now() + trialDays * 24 * 60 * 60 * 1000);
   const seller = await Seller.create({
     username,
-    password,
+    password: await bcrypt.hash(String(password), 12),
     email: normalizedEmail,
     displayName: displayName || businessName,
     businessName,
@@ -198,19 +239,19 @@ router.post("/auth/register", async (req, res): Promise<void> => {
   });
 });
 
-router.post("/auth/forgot-password", async (req, res): Promise<void> => {
-  const { email } = req.body;
+router.post("/auth/forgot-password", otpIpLimit, async (req, res): Promise<void> => {
+  const email = typeof req.body?.email === "string" ? req.body.email : "";
   if (!email) { res.status(400).json({ error: "Email is required." }); return; }
 
   const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
   if (!seller) { res.status(404).json({ error: "No account found with this email address." }); return; }
 
-  const otp = Math.floor(100000 + Math.random() * 900000).toString();
+  const otp = crypto.randomInt(100000, 1000000).toString();
   const expiry = new Date(Date.now() + 10 * 60 * 1000);
 
   await Seller.updateOne(
     { _id: seller._id },
-    { otpCode: otp, otpExpiry: expiry, otpUsed: false }
+    { otpCode: otp, otpExpiry: expiry, otpUsed: false, otpWrong: 0 }
   );
 
   try {
@@ -225,8 +266,9 @@ router.post("/auth/forgot-password", async (req, res): Promise<void> => {
   res.json({ message: "OTP sent successfully." });
 });
 
-router.post("/auth/verify-otp", async (req, res): Promise<void> => {
-  const { email, otp } = req.body;
+router.post("/auth/verify-otp", otpIpLimit, async (req, res): Promise<void> => {
+  const email = typeof req.body?.email === "string" ? req.body.email : "";
+  const otp = typeof req.body?.otp === "string" ? req.body.otp : String(req.body?.otp ?? "");
   if (!email || !otp) { res.status(400).json({ error: "Email and OTP are required." }); return; }
 
   const seller = await Seller.findOne({ email: email.trim().toLowerCase() });
@@ -236,19 +278,32 @@ router.post("/auth/verify-otp", async (req, res): Promise<void> => {
 
   if (!s.otpCode || s.otpUsed) { res.status(400).json({ error: "OTP has already been used or does not exist." }); return; }
   if (new Date() > new Date(s.otpExpiry)) { res.status(400).json({ error: "OTP has expired. Please request a new one." }); return; }
-  if (s.otpCode !== otp.trim()) { res.status(400).json({ error: "Invalid OTP. Please double-check and try again." }); return; }
+  if (s.otpCode !== otp.trim()) {
+    // After a few wrong tries the code stops working, so it can't be guessed.
+    const wrong = (Number(s.otpWrong) || 0) + 1;
+    if (wrong >= OTP_MAX_WRONG) {
+      await Seller.updateOne({ _id: seller._id }, { $set: { otpCode: "", otpExpiry: null, otpUsed: false, otpWrong: 0 } });
+      res.status(400).json({ error: "Too many wrong codes. Please request a new OTP." });
+      return;
+    }
+    await Seller.updateOne({ _id: seller._id }, { $set: { otpWrong: wrong } });
+    res.status(400).json({ error: "Invalid OTP. Please double-check and try again." });
+    return;
+  }
 
   const resetToken = crypto.randomBytes(32).toString("hex");
   await Seller.updateOne(
     { _id: seller._id },
-    { otpUsed: true, otpCode: resetToken }
+    { otpUsed: true, otpCode: resetToken, otpWrong: 0, otpExpiry: new Date(Date.now() + 15 * 60 * 1000) }
   );
 
   res.json({ message: "OTP verified.", resetToken });
 });
 
-router.post("/auth/reset-password", async (req, res): Promise<void> => {
-  const { email, resetToken, newPassword } = req.body;
+router.post("/auth/reset-password", otpIpLimit, async (req, res): Promise<void> => {
+  const email = typeof req.body?.email === "string" ? req.body.email : "";
+  const resetToken = typeof req.body?.resetToken === "string" ? req.body.resetToken : "";
+  const newPassword = typeof req.body?.newPassword === "string" ? req.body.newPassword : "";
   if (!email || !resetToken || !newPassword) {
     res.status(400).json({ error: "Email, reset token, and new password are required." });
     return;
@@ -259,7 +314,7 @@ router.post("/auth/reset-password", async (req, res): Promise<void> => {
   if (!seller) { res.status(404).json({ error: "Account not found." }); return; }
 
   const s = seller as any;
-  if (!s.otpUsed || s.otpCode !== resetToken) {
+  if (!s.otpUsed || s.otpCode !== resetToken || !s.otpExpiry || new Date() > new Date(s.otpExpiry)) {
     res.status(400).json({ error: "Invalid or expired reset token. Please start over." });
     return;
   }
