@@ -98,6 +98,7 @@ interface ShopProduct {
   description?: string;
   price: number;
   category?: string;
+  imageUrl?: string;
 }
 
 const BRAND_COLORS: Array<[string[], string]> = [
@@ -553,10 +554,10 @@ export default function Landing() {
           </Reveal>
 
           {products && products.length > 0 ? (
-            <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+            <div className="mt-12 grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
               {shown.map((p, i) => (
                 <Reveal key={p.id} delay={Math.min(i, 5) * 70}>
-                  <ProductTicket p={p} wa={wa} customerHref={customerHref} />
+                  <ProductCard p={p} wa={wa} customerHref={customerHref} />
                 </Reveal>
               ))}
             </div>
@@ -1037,37 +1038,61 @@ function Perforation() {
   );
 }
 
-function ProductTicket({ p, wa, customerHref }: { p: ShopProduct; wa: string; customerHref: string }) {
+// E-commerce style product card: large image on top (Shop Manager → Image URL),
+// or a coloured poster with the product name when no image is set.
+function ProductCard({ p, wa, customerHref }: { p: ShopProduct; wa: string; customerHref: string }) {
   const c = brandColor(p.productName);
-  const lines = (p.description || "").split(/\n|·/).map((s) => s.trim()).filter(Boolean).slice(0, 4);
+  const [imgOk, setImgOk] = useState(true);
+  const hasImg = !!p.imageUrl && imgOk;
+  const lines = (p.description || "").split(/\n|·|•/).map((s) => s.trim()).filter(Boolean).slice(0, 3);
   return (
-    <div className="lp-ticket lp-plate rounded-3xl overflow-hidden h-full flex flex-col">
-      <div className="relative px-6 pt-6 pb-5 overflow-hidden" style={{ background: `linear-gradient(135deg, ${c}40, transparent 70%)` }}>
-        <span className="absolute -right-2 -top-8 text-[120px] font-black leading-none select-none" style={{ color: c, opacity: 0.14 }}>
-          {p.productName.charAt(0).toUpperCase()}
-        </span>
+    <div className="lp-ticket lp-plate group rounded-3xl overflow-hidden h-full flex flex-col">
+      <div className="relative aspect-[4/3] overflow-hidden">
+        {hasImg ? (
+          <img
+            src={p.imageUrl}
+            alt={p.productName}
+            loading="lazy"
+            onError={() => setImgOk(false)}
+            className="absolute inset-0 w-full h-full object-cover transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+          />
+        ) : (
+          <div
+            className="absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.06]"
+            style={{
+              background: `radial-gradient(120% 90% at 85% 0%, ${c}, transparent 60%), linear-gradient(160deg, ${c}cc, #0b0b0f 85%)`,
+            }}
+          >
+            <div className="absolute inset-0 opacity-[.12]" style={{ backgroundImage: "repeating-linear-gradient(135deg, #fff 0 1px, transparent 1px 14px)" }} />
+            <p className="absolute left-5 right-5 bottom-4 text-white font-black text-2xl leading-tight tracking-tight drop-shadow-lg line-clamp-2">
+              {p.productName}
+            </p>
+          </div>
+        )}
+        {hasImg && <div className="absolute inset-x-0 bottom-0 h-1/3 pointer-events-none" style={{ background: "linear-gradient(0deg, rgba(0,0,0,.45), transparent)" }} />}
         {p.category && (
-          <span className="relative inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-1 rounded-md" style={{ color: c, background: `${c}22` }}>
+          <span className="absolute left-3 top-3 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-full text-white backdrop-blur-md" style={{ background: "rgba(0,0,0,.45)", border: "1px solid rgba(255,255,255,.15)" }}>
             {p.category}
           </span>
         )}
-        <h3 className="relative mt-3 text-lg font-bold text-white leading-snug pr-10">{p.productName}</h3>
-        <p className="relative mt-3 text-4xl font-extrabold text-white tracking-tight">{taka(p.price)}</p>
       </div>
-      <Perforation />
-      <div className="px-6 pt-5 pb-6 flex-1 flex flex-col">
-        {lines.length > 0 ? (
-          <ul className="space-y-2">
+
+      <div className="p-5 flex-1 flex flex-col">
+        <h3 className="text-base font-bold text-white leading-snug line-clamp-2">{p.productName}</h3>
+        {lines.length > 0 && (
+          <ul className="mt-3 space-y-1.5">
             {lines.map((l) => (
-              <li key={l} className="flex items-start gap-2 text-sm text-slate-300">
-                <Check size={15} className="mt-0.5 shrink-0" style={{ color: "var(--c3)" }} /> {l}
+              <li key={l} className="flex items-start gap-2 text-[13px] text-slate-400 leading-snug">
+                <Check size={14} className="mt-0.5 shrink-0" style={{ color: "var(--c3)" }} /> {l}
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-sm text-slate-500">Message us for details.</p>
         )}
-        <div className="mt-auto pt-6">
+        <div className="mt-auto pt-5">
+          <div className="flex items-end justify-between gap-2 mb-4">
+            <p className="text-3xl font-extrabold text-white tracking-tight">{taka(p.price)}</p>
+            <span className="text-[11px] text-slate-500 mb-1">BDT</span>
+          </div>
           {wa ? (
             <a
               href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hello, I want to order ${p.productName} (${taka(p.price)}).`)}`}
