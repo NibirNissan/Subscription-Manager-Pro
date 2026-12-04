@@ -36,7 +36,7 @@ export function BulkActionBar({ count, onClear, actions }: BulkActionBarProps) {
   if (count === 0) return null;
 
   return (
-    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl bg-slate-900 border border-indigo-500/40 shadow-2xl shadow-black/40 animate-in slide-in-from-bottom-4 duration-200 whitespace-nowrap">
+    <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 flex items-center gap-2 px-4 py-3 rounded-2xl max-w-[calc(100vw-1rem)] overflow-x-auto bg-slate-900 border border-indigo-500/40 shadow-2xl shadow-black/40 animate-in slide-in-from-bottom-4 duration-200 whitespace-nowrap">
       <span className="text-sm font-semibold text-indigo-400 mr-1">
         {count} selected
       </span>
