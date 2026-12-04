@@ -1,3 +1,4 @@
+import { createBotJob } from "./bot";
 import { Router, type IRouter } from "express";
 import mongoose from "mongoose";
 import { Subscription } from "../models/Subscription";
@@ -845,7 +846,9 @@ router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req,
         { _id: { $in: validIds }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, isOneTime: { $ne: true }, followUpStatus: { $in: ["Pending", null] } },
         { $set: { botQueuedAt: new Date() } },
       );
-      res.json({ affected: r.modifiedCount ?? 0, skipped: validIds.length - (r.matchedCount ?? 0) });
+      // The click is the go-ahead: the bot on the PC picks this job up and starts sending.
+      const { job } = await createBotJob(db, "queue", (req as any).currentUser?.username || "");
+      res.json({ affected: r.modifiedCount ?? 0, skipped: validIds.length - (r.matchedCount ?? 0), jobId: String((job as any)._id), jobStatus: (job as any).status });
       break;
     }
     case "unqueue-bot": {

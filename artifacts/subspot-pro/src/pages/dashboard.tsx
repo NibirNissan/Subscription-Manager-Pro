@@ -493,8 +493,8 @@ export default function Dashboard() {
       if (action === "queue-bot") {
         const n = out.affected ?? ids.length;
         toast({
-          title: `${n} reminder(s) added to the bot queue`,
-          description: (out.skipped ? `${out.skipped} skipped (not Pending). ` : "") + "On your PC, double-click bulk-send.cmd in E:\\subspot_automation and type yes.",
+          title: `${n} reminder(s) sent to the WhatsApp bot`,
+          description: (out.skipped ? `${out.skipped} skipped (not Pending). ` : "") + (out.jobStatus === "running" ? "The bot is busy; picked ones go in its next run. " : "The bot on your PC starts sending now. ") + "Follow it on the WhatsApp Bot page.",
         });
       } else if (action === "unqueue-bot") {
         toast({ title: `${ids.length} reminder(s) removed from the bot queue` });
@@ -1104,8 +1104,8 @@ export default function Dashboard() {
                     onClick: () => handleBulkReminderAction("queue-bot"),
                     confirm: {
                       title: `Send ${reminderSelection.count} reminder(s) with the WhatsApp bot?`,
-                      description: "They go to the bot queue. On your PC, double-click bulk-send.cmd in E:\\subspot_automation, check the list and type yes. The bot sends one by one with 30-90 second gaps and marks them Messaged. Automated sending can get the WhatsApp number banned.",
-                      confirmLabel: "Add to bot queue",
+                      description: "The bot on your PC starts right away: one message per customer, 30-90 seconds apart, skipping anyone whose chat shows payment, and marks them Messaged. Follow it on the WhatsApp Bot page. Automated sending can get the WhatsApp number banned.",
+                      confirmLabel: "Send now",
                       confirmClassName: "bg-violet-600 hover:bg-violet-700 text-white",
                     },
                   },

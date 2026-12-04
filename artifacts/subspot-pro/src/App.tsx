@@ -20,6 +20,7 @@ import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
 import CustomerHome from "@/pages/customer-home";
 import HouseholdCodeSettings from "@/pages/household-code-settings";
+import WhatsAppBot from "@/pages/whatsapp-bot";
 import CustomerPayments from "@/pages/customer-payments";
 import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
@@ -83,6 +84,7 @@ function Router() {
       <Route path="/admin/categories" component={CategoryManager} />
       <Route path="/admin/trash" component={Trash} />
       <Route path="/admin/netflix-code" component={HouseholdCodeSettings} />
+      <Route path="/admin/whatsapp-bot" component={WhatsAppBot} />
       <Route path="/admin/customer-payments" component={CustomerPayments} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route path="/pricing" component={Pricing} />

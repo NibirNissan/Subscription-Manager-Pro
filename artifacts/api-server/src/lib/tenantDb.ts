@@ -108,6 +108,46 @@ const productSchema = new mongoose.Schema({
   createdAt: { type: Date, default: Date.now },
 });
 
+// WhatsApp bot work orders made in the portal and run by the bot on the owner's PC.
+const botJobSchema = new mongoose.Schema({
+  kind: { type: String, required: true, enum: ["queue", "daily", "followup", "preview", "check"] },
+  status: { type: String, default: "queued", enum: ["queued", "running", "done", "failed", "cancelled"] },
+  createdBy: { type: String, default: "" },
+  createdAt: { type: Date, default: Date.now },
+  startedAt: { type: Date, default: null },
+  finishedAt: { type: Date, default: null },
+  cancelRequested: { type: Boolean, default: false },
+  needsQr: { type: Boolean, default: false },
+  // What the bot will do: { send: [...], skipped: [...], followups: [...] } (shape set by the bot).
+  plan: { type: mongoose.Schema.Types.Mixed, default: null },
+  progress: { done: { type: Number, default: 0 }, total: { type: Number, default: 0 }, current: { type: String, default: "" } },
+  items: { type: [{ name: String, phone: String, result: String, detail: String, at: Date }], default: [] },
+  summary: { type: String, default: "" },
+  error: { type: String, default: "" },
+});
+
+// What the bot did, one row per customer action (sent, follow-up, reply seen, payment sign, not on WhatsApp...).
+const botEventSchema = new mongoose.Schema({
+  uid: { type: String, required: true, unique: true }, // set by the bot, so a resend is not counted twice
+  at: { type: Date, required: true },
+  day: { type: String, required: true, index: true }, // YYYY-MM-DD, Dhaka
+  type: { type: String, required: true },
+  name: { type: String, default: "" },
+  phone: { type: String, default: "" },
+  products: { type: [String], default: [] },
+  replyKind: { type: String, default: "" },
+  detail: { type: String, default: "" },
+  jobId: { type: String, default: "" },
+});
+
+export function getBotJobModel(conn: mongoose.Connection) {
+  return conn.models["BotJob"] || conn.model("BotJob", botJobSchema);
+}
+
+export function getBotEventModel(conn: mongoose.Connection) {
+  return conn.models["BotEvent"] || conn.model("BotEvent", botEventSchema);
+}
+
 export function getSubscriptionModel(conn: mongoose.Connection) {
   return conn.models["Subscription"] || conn.model("Subscription", subscriptionSchema);
 }

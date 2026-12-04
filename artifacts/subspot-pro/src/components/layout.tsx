@@ -5,6 +5,7 @@ import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
   ShoppingBag, UserCog, Globe, KeyRound, Settings, LayoutGrid, Trash2, BookOpen,
   ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt, Wallet,
+  Bot,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
@@ -114,6 +115,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true, permission: null },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: null }] : []),
+    { href: "/admin/whatsapp-bot", label: "WhatsApp Bot", icon: Bot, roles: ["admin"], pro: false, permission: null },
     ...(isSuperAdmin ? [{ href: "/admin/netflix-code", label: "Netflix Code", icon: KeyRound, roles: ["admin"], pro: false, permission: null }] : []),
     { href: "/branding-settings", label: "Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
     // AI Support (/admin/knowledge-base) hidden from the menu for now; page and data are kept.
