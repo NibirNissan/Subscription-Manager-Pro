@@ -1,4 +1,5 @@
 import { recordMatches, corePhone } from "@/lib/search";
+import { customerPortalLink } from "@/lib/portal-link";
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useCurrency } from "@/contexts/currency-context";
@@ -661,7 +662,7 @@ export default function Dashboard() {
       }
     }
     const portalLines = [
-      `Customer Portal 🌐: ${window.location.origin}/customer`,
+      `Customer Portal 🌐: ${customerPortalLink(user)}`,
       ...(portalPin ? [`Portal PIN 🔐: ${portalPin}`] : []),
     ];
     const productLower = (sub.product || "").toLowerCase();
@@ -913,7 +914,7 @@ export default function Dashboard() {
                 variant="outline"
                 className="gap-2 border-indigo-500/40 text-indigo-300 hover:bg-indigo-500/10 hover:border-indigo-400/60 w-full sm:w-auto"
                 onClick={() => {
-                  const portalUrl = `${window.location.origin}/portal/${(user as any).brandSlug || (user as any).username}`;
+                  const portalUrl = customerPortalLink(user);
                   navigator.clipboard.writeText(portalUrl).then(() => {
                     setPortalLinkCopied(true);
                     toast({ title: "Portal link copied!", description: portalUrl });

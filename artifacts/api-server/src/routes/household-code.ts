@@ -2,6 +2,9 @@ import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin, requireSuperPermission } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings, TvHouseholdUpdate } from "../models/HouseholdCode";
 import { tvUpdateWarnings, expireOldPending, loopAccounts } from "../lib/tvHousehold";
+import { getMasters, clearMastersCache } from "../lib/codeMailbox";
+import { MailboxAccount } from "../models/HouseholdCode";
+import { randomBytes } from "crypto";
 import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations, readGetCodePage } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
 import { corePhoneDigits, phoneEndRegex, looseNameRegex } from "../lib/rateLimit";
@@ -18,7 +21,8 @@ function clampInt(v: unknown, min: number, max: number, fallback: number): numbe
 
 async function mailboxFields() {
   const info = await mailboxInfo();
-  return { mailboxConfigured: Boolean(info.user), mailboxUser: info.user, mailboxSource: info.source, renderMailboxSet: info.renderSet };
+  const masters = (await getMasters(true)).map(m => ({ id: m.id, label: m.label, user: m.user, source: m.source, enabled: m.enabled }));
+  return { mailboxConfigured: masters.some(m => m.enabled), mailboxUser: info.user, mailboxSource: info.source, renderMailboxSet: info.renderSet, masters };
 }
 
 router.get("/admin/household-code/settings", async (_req, res): Promise<void> => {
@@ -51,8 +55,81 @@ router.put("/admin/household-code/settings", async (req, res): Promise<void> => 
   res.json({ ...next, ...(await mailboxFields()) });
 });
 
-router.post("/admin/household-code/test", async (_req, res): Promise<void> => {
-  res.json(await mailboxHealth());
+router.post("/admin/household-code/test", async (req, res): Promise<void> => {
+  res.json(await mailboxHealth(String(req.body?.masterId || "primary")));
+});
+
+// ---- Extra master mailboxes ------------------------------------------------
+function checkCreds(user: string, pass: string): string {
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(user)) return "Enter a valid Gmail address.";
+  if (!/^[a-z]{16}$/i.test(pass)) return "The app password is 16 letters (spaces are fine).";
+  return "";
+}
+
+router.post("/admin/household-code/masters", requireSuperAdmin, async (req, res): Promise<void> => {
+  const user = String(req.body?.user || "").trim().toLowerCase();
+  const pass = String(req.body?.appPassword || "").replace(/\s+/g, "");
+  const bad = checkCreds(user, pass);
+  if (bad) { res.status(400).json({ error: bad }); return; }
+  const existing = await getMasters(true);
+  if (existing.some(m => m.user === user)) { res.status(400).json({ error: "This Gmail is already a master mailbox." }); return; }
+  if (existing.length >= 6) { res.status(400).json({ error: "Up to 6 master mailboxes." }); return; }
+  const result = await testLogin(user, pass);
+  if (!result.ok) { res.status(400).json({ error: result.error || "Login failed." }); return; }
+  const label = String(req.body?.label || "").trim().slice(0, 40) || `Master ${existing.length + 1}`;
+  await HouseholdCodeSettings.updateOne(
+    { key: "default" },
+    { $push: { extraMailboxes: { id: randomBytes(6).toString("hex"), label, user, passEnc: encrypt(pass), enabled: true, createdAt: new Date() } } },
+    { upsert: true },
+  );
+  clearMastersCache();
+  res.json({ ...result, ...(await mailboxFields()) });
+});
+
+router.patch("/admin/household-code/masters/:id", requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = String(req.params.id);
+  const b = req.body || {};
+  if (id === "primary") {
+    if (typeof b.label === "string") await HouseholdCodeSettings.updateOne({ key: "default" }, { $set: { mailboxLabel: b.label.trim().slice(0, 40) || "Master 1" } }, { upsert: true });
+    clearMastersCache();
+    res.json(await mailboxFields());
+    return;
+  }
+  const set: Record<string, unknown> = {};
+  if (typeof b.label === "string") set["extraMailboxes.$.label"] = b.label.trim().slice(0, 40);
+  if (typeof b.enabled === "boolean") set["extraMailboxes.$.enabled"] = b.enabled;
+  if (b.appPassword) {
+    const m = (await getMasters(true)).find(x => x.id === id);
+    if (!m) { res.status(404).json({ error: "Not found" }); return; }
+    const pass = String(b.appPassword).replace(/\s+/g, "");
+    const bad = checkCreds(m.user, pass);
+    if (bad) { res.status(400).json({ error: bad }); return; }
+    const t = await testLogin(m.user, pass);
+    if (!t.ok) { res.status(400).json({ error: t.error || "Login failed." }); return; }
+    set["extraMailboxes.$.passEnc"] = encrypt(pass);
+  }
+  const r = await HouseholdCodeSettings.updateOne({ key: "default", "extraMailboxes.id": id }, { $set: set });
+  if (!r.matchedCount) { res.status(404).json({ error: "Not found" }); return; }
+  clearMastersCache();
+  res.json(await mailboxFields());
+});
+
+router.delete("/admin/household-code/masters/:id", requireSuperAdmin, async (req, res): Promise<void> => {
+  const id = String(req.params.id);
+  await HouseholdCodeSettings.updateOne({ key: "default" }, { $pull: { extraMailboxes: { id } } });
+  await MailboxAccount.deleteMany({ masterId: id, source: "auto" });
+  clearMastersCache();
+  res.json(await mailboxFields());
+});
+
+// Set (or clear) which master a Netflix Gmail forwards to.
+router.put("/admin/household-code/account-master", async (req, res): Promise<void> => {
+  const account = String(req.body?.account || "").trim().toLowerCase();
+  const masterId = String(req.body?.masterId || "");
+  if (!account) { res.status(400).json({ error: "account required" }); return; }
+  if (!masterId) { await MailboxAccount.deleteOne({ account }); res.json({ ok: true }); return; }
+  await MailboxAccount.updateOne({ account }, { $set: { masterId, source: "manual", updatedAt: new Date() } }, { upsert: true });
+  res.json({ ok: true });
 });
 
 // Set / change the master mailbox from the admin page. The login is tested
@@ -173,7 +250,7 @@ router.get("/admin/household-code/forward-confirmations", async (req, res): Prom
     return;
   }
   try {
-    res.json({ confirmations: await forwardConfirmations(clampInt(req.query.days, 1, 30, 3)) });
+    res.json({ confirmations: await forwardConfirmations(clampInt(req.query.days, 1, 30, 3), String(req.query.master || "")) });
   } catch (err: any) {
     res.status(502).json({ error: `Mailbox error: ${err?.message || "unknown"}` });
   }
@@ -272,7 +349,7 @@ router.get("/admin/household-code/accounts", async (req, res): Promise<void> => 
   }
   const days = clampInt(req.query.days, 1, 90, 30);
   try {
-    const [{ total, accounts }, subs] = await Promise.all([
+    const [{ total, accounts, masters }, subs] = await Promise.all([
       forwardedAccounts(days),
       getSubscriptionModel((req as any).tenantDb)
         .find({ product: { $regex: /netflix/i }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, gmail: { $nin: ["", null] } })
@@ -297,17 +374,26 @@ router.get("/admin/household-code/accounts", async (req, res): Promise<void> => 
       : [];
     const invStatus = new Map<string, "dead" | "inventory">();
     for (const i of inv) invStatus.set(String(i.loginEmail).toLowerCase(), i.isDead ? "dead" : "inventory");
-    const master = (await mailboxInfo()).user.toLowerCase();
+    const masterUsers = new Set((await getMasters(true)).map(m => m.user));
+    const manual = new Map(((await MailboxAccount.find({ source: "manual" }).lean()) as any[]).map(r => [r.account, r.masterId]));
+    const forwarding = accounts.map(a => ({
+      ...a,
+      inSubscriptions: byGmail.has(a.account),
+      customers: byGmail.get(a.account)?.customers || 0,
+      manualMasterId: manual.get(a.account) || "",
+      otherReason: byGmail.has(a.account) ? "" : masterUsers.has(a.account) ? "master" : invStatus.get(a.account) || "unknown",
+    }));
+    // Your Netflix Gmails per master (capacity guide: 40-60 per master).
+    const perMaster = masters.map(m => ({
+      ...m,
+      yourAccounts: forwarding.filter(f => f.inSubscriptions && f.masterId === m.id).length,
+    }));
     res.json({
       days,
       totalMails: total,
-      forwarding: accounts.map(a => ({
-        ...a,
-        inSubscriptions: byGmail.has(a.account),
-        customers: byGmail.get(a.account)?.customers || 0,
-        otherReason: byGmail.has(a.account) ? "" : a.account === master ? "master" : invStatus.get(a.account) || "unknown",
-      })),
-      missing: [...byGmail.values()].filter(g => !seen.has(g.gmail)).sort((a, b) => b.active - a.active),
+      masters: perMaster,
+      forwarding,
+      missing: [...byGmail.values()].filter(g => !seen.has(g.gmail)).map(g => ({ ...g, manualMasterId: manual.get(g.gmail) || "" })).sort((a, b) => b.active - a.active),
       netflixAccountsTotal: byGmail.size,
     });
   } catch (err: any) {
