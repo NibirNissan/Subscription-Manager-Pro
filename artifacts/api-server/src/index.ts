@@ -4,6 +4,7 @@ import { connectDB } from "./models/db";
 import { Seller } from "./models/Seller";
 import { Employee } from "./models/Employee";
 import { startSellerReminderLoop } from "./lib/sellerReminders";
+import { startKeepAlive } from "./lib/keepAlive";
 
 const rawPort = process.env["PORT"];
 
@@ -57,6 +58,7 @@ async function start() {
     }
     logger.info({ port }, "Server listening");
     startSellerReminderLoop();
+    startKeepAlive();
     if (process.env.RESEND_API_KEY) {
       console.log("[Resend] ✅ RESEND_API_KEY detected — mailer ready for OTP delivery.");
     } else {
