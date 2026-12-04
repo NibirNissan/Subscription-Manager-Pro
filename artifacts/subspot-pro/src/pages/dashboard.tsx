@@ -20,6 +20,7 @@ import {
 import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { DeviceTypeBadge, deviceKind } from "@/components/device-type-badge";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
 import { useQueryClient } from "@tanstack/react-query";
@@ -748,6 +749,7 @@ export default function Dashboard() {
       WhatsApp: s.whatsappNumber,
       Gmail: s.gmail || "",
       Profile: s.profileName || "",
+      "Device Type": deviceKind(s),
       Device: s.deviceName || "",
       "Start Date": format(new Date(s.startDate), "yyyy-MM-dd"),
       "Expiry Date": format(new Date(s.expiryDate), "yyyy-MM-dd"),
@@ -814,11 +816,13 @@ export default function Dashboard() {
                 <Badge variant="secondary" className="text-[10px] px-1.5 py-0 max-w-full truncate" title={sub.product}>{sub.product}</Badge>
               </div>
             )}
-            <div className={col("sm:w-28")}>
-              <p className={label}>{sub.profileName ? 'Profile' : 'Info'}</p>
+            <div className={col("sm:w-40")}>
+              <p className={label}>{sub.profileName ? 'Profile' : 'Device'}</p>
               {sub.profileName && <p className="text-xs font-medium truncate" title={sub.profileName}>{sub.profileName}</p>}
-              {sub.deviceName && <p className="text-[11px] text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</p>}
-              {!sub.profileName && !sub.deviceName && <p className="text-[11px] text-muted-foreground">—</p>}
+              <div className="flex items-center gap-1 min-w-0 mt-0.5">
+                <DeviceTypeBadge sub={sub} />
+                {sub.deviceName && <span className="text-[11px] text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</span>}
+              </div>
             </div>
             {showProduct && sub.gmail && (
               <div className={col("col-span-2 sm:w-48")}>
@@ -985,9 +989,31 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={16} />
-          <Input placeholder="Search by name, phone number, or Gmail…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
+        <div>
+          <div className="relative group">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground group-focus-within:text-primary transition-colors pointer-events-none" size={17} />
+            <Input
+              type="text"
+              inputMode="search"
+              placeholder="Search by name, phone number, or Gmail…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape" && searchQuery) { e.preventDefault(); setSearchQuery(""); } }}
+              className="h-11 pl-10 pr-10 rounded-xl bg-slate-900/60 border-slate-700/70 text-[15px] placeholder:text-slate-500 focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:border-primary/60"
+              aria-label="Search customers"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                className="absolute right-2 top-1/2 -translate-y-1/2 h-7 w-7 inline-flex items-center justify-center rounded-full text-slate-400 hover:text-white hover:bg-slate-700/70 transition-colors"
+                title="Clear search (Esc)"
+                aria-label="Clear search"
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
           {q && !searchHasResults && (
             <p className="text-xs text-slate-500 mt-1.5 pl-1">No results found for "<span className="text-slate-300">{searchQuery}</span>".</p>
           )}
@@ -1268,7 +1294,10 @@ export default function Dashboard() {
                             {/* Device */}
                             <div className="min-w-0 w-28 shrink-0">
                               <p className="text-[10px] uppercase tracking-wider text-muted-foreground font-semibold mb-1">Device</p>
-                              <p className="text-xs text-muted-foreground truncate">{sub.deviceName || "—"}</p>
+                              <div className="flex items-center gap-1 min-w-0">
+                                <DeviceTypeBadge sub={sub} />
+                                {sub.deviceName && <span className="text-xs text-muted-foreground truncate" title={sub.deviceName}>{sub.deviceName}</span>}
+                              </div>
                             </div>
                           </div>
 
