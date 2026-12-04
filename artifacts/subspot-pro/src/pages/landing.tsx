@@ -45,17 +45,27 @@ const THEMES: Record<ThemeName, Record<string, string>> = {
     "--c2-rgb": "139,92,246",
     "--c3-rgb": "6,182,212",
     "--soft": "#a5b4fc",
+    "--surface-a": "rgba(24,26,48,.97)",
+    "--surface-b": "rgba(12,13,28,.97)",
+    "--header": "rgba(8,8,20,.72)",
+    "--menu": "rgba(8,8,20,.96)",
   },
+  // 60/30/10: warm brown-black base (60), warm copper surfaces (30),
+  // orange → amber accent (10). No blue left anywhere.
   orange: {
-    "--bg": "#0d0704",
-    "--bg2": "#1a0c05",
+    "--bg": "#130904",
+    "--bg2": "#211007",
     "--c1": "#f97316",
-    "--c2": "#f43f5e",
+    "--c2": "#ea580c",
     "--c3": "#fbbf24",
     "--c1-rgb": "249,115,22",
-    "--c2-rgb": "244,63,94",
+    "--c2-rgb": "234,88,12",
     "--c3-rgb": "251,191,36",
     "--soft": "#fdba74",
+    "--surface-a": "rgba(52,27,13,.97)",
+    "--surface-b": "rgba(27,13,6,.97)",
+    "--header": "rgba(22,11,5,.78)",
+    "--menu": "rgba(22,11,5,.97)",
   },
 };
 
@@ -175,7 +185,13 @@ function useScrollVar<T extends HTMLElement>(name = "--p", mode: "through" | "le
 }
 
 const CSS = `
-.lp { background: linear-gradient(180deg, var(--bg) 0%, var(--bg2) 45%, var(--bg) 100%); color:#e2e8f0; }
+.lp { background: radial-gradient(1100px 650px at 78% -6%, rgba(var(--c1-rgb),.16), transparent 62%),
+                  linear-gradient(180deg, var(--bg) 0%, var(--bg2) 45%, var(--bg) 100%); color:#e2e8f0; }
+.lp[data-tone="orange"] { color:#f3e7dc; }
+.lp[data-tone="orange"] .text-slate-300 { color:#ead9c8; }
+.lp[data-tone="orange"] .text-slate-400 { color:#c4ab95; }
+.lp[data-tone="orange"] .text-slate-500 { color:#937a66; }
+.lp[data-tone="orange"] .lp-ghost { background: rgba(var(--c1-rgb),.06); border-color: rgba(var(--c1-rgb),.22); color:#f3e7dc; }
 .lp ::selection { background: rgba(var(--c1-rgb),.45); }
 .lp-grid { background-image: linear-gradient(rgba(var(--c1-rgb),.07) 1px,transparent 1px),
                              linear-gradient(90deg,rgba(var(--c1-rgb),.07) 1px,transparent 1px);
@@ -193,7 +209,7 @@ const CSS = `
 .lp-glass { background: linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02));
             border:1px solid rgba(255,255,255,.09); backdrop-filter: blur(18px);
             box-shadow: 0 30px 60px -30px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.07); }
-.lp-plate { background: linear-gradient(160deg, rgba(24,26,48,.97), rgba(12,13,28,.97)); border:1px solid rgba(255,255,255,.09);
+.lp-plate { background: linear-gradient(160deg, var(--surface-a), var(--surface-b)); border:1px solid rgba(255,255,255,.09);
             box-shadow: 0 40px 80px -30px rgba(0,0,0,.9), inset 0 1px 0 rgba(255,255,255,.07); }
 .lp-orb { position:absolute; border-radius:9999px; filter: blur(70px); pointer-events:none; }
 .lp-kicker { font-size:12px; font-weight:700; letter-spacing:.18em; text-transform:uppercase; color: var(--c3); }
@@ -311,6 +327,14 @@ export default function Landing() {
     const sync = () => setTheme(systemTheme());
     sync();
     window.addEventListener("system-theme", sync);
+    // Logged-out visitors: ask the server for the main admin's theme directly,
+    // so the page is right even before the global theme sync runs.
+    fetch(`${BASE}/api/public/theme`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.theme) setTheme(d.theme === "orange" ? "orange" : "blue");
+      })
+      .catch(() => {});
     return () => window.removeEventListener("system-theme", sync);
   }, []);
 
@@ -376,7 +400,7 @@ export default function Landing() {
   ];
 
   return (
-    <div ref={rootRef} className="lp min-h-screen relative overflow-x-clip" style={THEMES[theme] as CSSProperties}>
+    <div ref={rootRef} className="lp min-h-screen relative overflow-x-clip" data-tone={theme} style={THEMES[theme] as CSSProperties}>
       <style>{CSS}</style>
       <div className="fixed top-0 inset-x-0 h-[2px] z-[60] lp-progress" />
 
@@ -384,7 +408,7 @@ export default function Landing() {
       <header
         className="fixed top-0 inset-x-0 z-50 transition-all duration-300"
         style={{
-          background: scrolled ? "rgba(8,8,20,.72)" : "transparent",
+          background: scrolled ? "var(--header)" : "transparent",
           backdropFilter: scrolled ? "blur(16px) saturate(140%)" : "none",
           borderBottom: scrolled ? "1px solid rgba(255,255,255,.06)" : "1px solid transparent",
         }}
@@ -425,7 +449,7 @@ export default function Landing() {
         </div>
 
         {menuOpen && (
-          <div className="md:hidden px-4 pb-4 pt-1 space-y-2" style={{ background: "rgba(8,8,20,.96)" }}>
+          <div className="md:hidden px-4 pb-4 pt-1 space-y-2" style={{ background: "var(--menu)" }}>
             {NAV.map((n) => (
               <button key={n.id} onClick={() => jump(n.id)} className="block w-full text-left py-2 text-slate-300">{n.label}</button>
             ))}
