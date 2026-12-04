@@ -1,3 +1,4 @@
+import { recordMatches } from "@/lib/search";
 import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense, useDeleteFinanceRecord } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
@@ -755,8 +756,7 @@ export default function Finance() {
       if (dateFilter === "last_month" && (rDate < lastMonthStart || rDate >= lastMonthEnd)) return false;
       if (productFilter !== "all" && (r.product || "Netflix") !== productFilter) return false;
       if (searchQuery) {
-        const q = searchQuery.toLowerCase();
-        return r.customerName.toLowerCase().includes(q) || (r.gmail || "").toLowerCase().includes(q) || (r.product || "").toLowerCase().includes(q);
+        return recordMatches(searchQuery, { name: r.customerName, phone: r.whatsappNumber, other: [r.gmail, r.product] });
       }
       return true;
     });

@@ -3,7 +3,7 @@ import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
 import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations } from "../lib/codeMailbox";
 import { encrypt } from "../lib/crypto";
-import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
+import { corePhoneDigits, phoneEndRegex, looseNameRegex } from "../lib/rateLimit";
 import { getSubscriptionModel, getAccountInventoryModel } from "../lib/tenantDb";
 
 // Admin controls for the customer-portal Netflix code feature (super admin only).
@@ -146,7 +146,7 @@ router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
     } else if (/^[+\d\s-]+$/.test(q) && digits.length >= 6) {
       filter = { whatsappNumber: { $regex: phoneEndRegex(digits) } };
     } else {
-      filter = { customerName: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } };
+      filter = { customerName: { $regex: looseNameRegex(q) } };
     }
     // Same set as the dashboard: no deleted, no cancelled entries.
     const subs = await Sub.find({ ...filter, isDeleted: { $ne: true }, isCancelled: { $ne: true } })

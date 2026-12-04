@@ -2,6 +2,7 @@ import type mongoose from "mongoose";
 import { Seller } from "../models/Seller";
 import { getSubscriptionModel, getFinanceRecordModel, getCustomerModel, getPaymentSettingsModel } from "./tenantDb";
 import { sendInvoiceEmail, portalUrlForSeller } from "./mailer";
+import { corePhoneDigits, phoneEndRegex } from "./rateLimit";
 
 export interface PaymentMethod { type: string; number: string; accountType: string; note: string }
 export type DeviceKey = "mobile" | "tv" | "tvall";
@@ -195,7 +196,12 @@ export async function renewSubscription(
 
 export async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerName: string, product: string, customerEmail?: string) {
   const Customer = getCustomerModel(tenantDb);
-  const existing = await Customer.findOne({ whatsappNumber });
+  // Same number written differently ("+880 1711-439846" vs "+8801711439846")
+  // is the same customer.
+  const core = corePhoneDigits(whatsappNumber || "");
+  const existing = core.length >= 10
+    ? await Customer.findOne({ whatsappNumber: { $regex: phoneEndRegex(core) } })
+    : await Customer.findOne({ whatsappNumber });
 
   const emailUpdate = customerEmail ? { email: customerEmail } : {};
 
@@ -212,8 +218,9 @@ export async function upsertCustomer(tenantDb: any, whatsappNumber: string, cust
     });
   } else {
     await Customer.updateOne(
-      { whatsappNumber },
+      { _id: (existing as any)._id },
       {
+        whatsappNumber,
         isActive: true,
         name: customerName,
         status: "active",

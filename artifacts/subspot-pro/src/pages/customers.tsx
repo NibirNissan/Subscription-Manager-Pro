@@ -1,3 +1,4 @@
+import { recordMatches } from "@/lib/search";
 import { useGetCustomers, getGetCustomersQueryKey, useDeleteCustomer } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
@@ -85,11 +86,7 @@ export default function Customers() {
       }
       // Search filter — name, phone, product
       if (searchQuery.trim()) {
-        const q = searchQuery.trim().toLowerCase();
-        const name = (c.name || "").toLowerCase();
-        const phone = (c.whatsappNumber || "").replace(/\s+/g, "").toLowerCase();
-        const product = (c.lastProduct || "").toLowerCase();
-        if (!name.includes(q) && !phone.includes(q.replace(/\s+/g, "")) && !product.includes(q)) return false;
+        if (!recordMatches(searchQuery, { name: c.name, phone: c.whatsappNumber, other: [c.lastProduct, c.email] })) return false;
       }
       return true;
     });
