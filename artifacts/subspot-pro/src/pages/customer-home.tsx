@@ -4,6 +4,7 @@ import { format } from "date-fns";
 import {
   Loader2, Phone, ArrowRight, Copy, Check, Eye, EyeOff, RefreshCw,
   KeyRound, ShoppingBag, ChevronDown, LogOut, Tv, AlertCircle, HelpCircle,
+  MessageCircle, Sparkles, ShieldCheck, Zap, Lock, CalendarDays,
 } from "lucide-react";
 import { useCurrency } from "@/contexts/currency-context";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
@@ -180,6 +181,9 @@ export default function CustomerHome() {
 
   const name = seller?.publicBrandName || seller?.businessName || seller?.displayName || "Customer Portal";
   const wa = normalizeWa(seller?.phone || "");
+  const [category, setCategory] = useState("all");
+  const categories = [...new Set(products.map(p => p.category).filter(Boolean))];
+  const shownProducts = category === "all" ? products : products.filter(p => p.category === category);
 
   if (booting) {
     return (
@@ -201,121 +205,196 @@ export default function CustomerHome() {
     );
   }
 
+  const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
+  const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900" style={{ colorScheme: "light" }}>
-      {/* Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-md mx-auto px-4 h-14 flex items-center justify-between gap-3">
+    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased" style={{ colorScheme: "light", fontFamily: "'Hind Siliguri', Inter, system-ui, sans-serif" }}>
+      {/* Hero */}
+      <div className="relative overflow-hidden bg-[#0b0b1a] text-white">
+        <div aria-hidden className="absolute inset-0 opacity-90"
+             style={{ background: "radial-gradient(60rem 30rem at 10% -10%, rgba(99,102,241,.55), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(229,9,20,.35), transparent 60%)" }} />
+        <header className="relative max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <img
               src={seller.logoUrl || logoImg}
               alt=""
-              className="w-8 h-8 rounded-lg object-contain"
+              className="w-9 h-9 rounded-xl object-contain bg-white/10 p-0.5"
               onError={e => { (e.currentTarget as HTMLImageElement).src = logoImg; }}
             />
-            <span className="font-bold truncate">{name}</span>
+            <span className="font-bold text-lg truncate">{name}</span>
           </div>
           {subs ? (
-            <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-slate-600 hover:text-slate-900 px-2 py-1.5 rounded-lg hover:bg-slate-100">
+            <button onClick={signOut} className="flex items-center gap-1.5 text-sm text-white/80 hover:text-white px-3 py-1.5 rounded-full border border-white/15 hover:bg-white/10">
               <LogOut size={15} /> অন্য নাম্বার
             </button>
           ) : wa ? (
             <a href={waLink(wa, `Hi ${name}, I need help.`)} target="_blank" rel="noopener noreferrer"
-               className="text-sm font-medium text-emerald-700 bg-emerald-50 hover:bg-emerald-100 px-3 py-1.5 rounded-lg">
-              সাহায্য
+               className="flex items-center gap-1.5 text-sm font-medium text-white bg-emerald-500/90 hover:bg-emerald-500 px-3.5 py-1.5 rounded-full">
+              <MessageCircle size={15} /> সাহায্য
             </a>
           ) : null}
-        </div>
-      </header>
+        </header>
 
-      <main className="max-w-md mx-auto px-4 pb-28">
-        {!subs ? (
-          <LookupCard
-            phone={phone}
-            setPhone={setPhone}
-            onSubmit={() => lookup(phone)}
-            searching={searching}
-            error={error}
-          />
-        ) : (
-          <section className="pt-6">
-            <p className="text-slate-500 text-sm">স্বাগতম</p>
-            <h1 className="text-2xl font-bold">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
-            <p className="text-slate-500 text-sm mt-1">
-              {subs.length}টি সাবস্ক্রিপশন পাওয়া গেছে
-            </p>
-            <div className="mt-5 space-y-4">
-              {subs.map((s, i) => (
-                <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
-              ))}
+        <div className="relative max-w-5xl mx-auto px-4 pt-6 pb-24 sm:pt-12 sm:pb-28">
+          {!subs ? (
+            <div className="grid md:grid-cols-2 gap-8 items-center">
+              <div>
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/10 border border-white/15 rounded-full px-3 py-1">
+                  <Sparkles size={13} className="text-amber-300" /> কাস্টমার পোর্টাল
+                </span>
+                <h1 className="mt-4 text-3xl sm:text-4xl font-bold leading-tight">
+                  আপনার সব সাবস্ক্রিপশন<br className="hidden sm:block" /> এক জায়গায়
+                </h1>
+                <p className="mt-3 text-white/70 text-base sm:text-lg max-w-md">
+                  যে ফোন নাম্বার দিয়ে কিনেছেন সেটা দিন। একাউন্ট, পাসওয়ার্ড, মেয়াদ আর রিনিউ, সব এখানেই।
+                </p>
+                <div className="mt-6 hidden md:flex flex-wrap gap-2 text-sm text-white/80">
+                  <Perk icon={<ShieldCheck size={15} />} text="নিরাপদ" />
+                  <Perk icon={<Zap size={15} />} text="সাথে সাথে তথ্য" />
+                  <Perk icon={<MessageCircle size={15} />} text="WhatsApp সাপোর্ট" />
+                </div>
+              </div>
+              <LookupCard
+                phone={phone}
+                setPhone={setPhone}
+                onSubmit={() => lookup(phone)}
+                searching={searching}
+                error={error}
+              />
             </div>
+          ) : (
+            <div>
+              <p className="text-white/60 text-sm">স্বাগতম 👋</p>
+              <h1 className="text-3xl font-bold mt-1">{subs[0]?.customerName || "আপনার সাবস্ক্রিপশন"}</h1>
+              <div className="mt-5 grid grid-cols-3 gap-2 sm:gap-3 max-w-xl">
+                <Stat label="মোট" value={String(subs.length)} />
+                <Stat label="চালু আছে" value={String(active.length)} tone="good" />
+                <Stat label="পরের মেয়াদ" value={nextExpiry ? `${nextExpiry.daysLeft} দিন` : "—"} tone={nextExpiry && nextExpiry.daysLeft <= 5 ? "warn" : undefined} />
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <main className="relative max-w-5xl mx-auto px-4 -mt-16 pb-28">
+        {subs && (
+          <section className="grid md:grid-cols-2 gap-4 items-start">
+            {subs.map((s, i) => (
+              <SubscriptionCard key={i} sub={s} slug={slug} phone={safeGet(phoneKey) || phone} wa={wa} shop={name} />
+            ))}
+          </section>
+        )}
+
+        {!subs && (
+          <section className="grid sm:grid-cols-3 gap-3">
+            <HowStep n={1} title="নাম্বার দিন" text="যে নাম্বার দিয়ে অর্ডার করেছিলেন" />
+            <HowStep n={2} title="একাউন্ট দেখুন" text="ইমেইল, পাসওয়ার্ড, প্রোফাইল ও মেয়াদ" />
+            <HowStep n={3} title="রিনিউ বা কোড" text="এক ক্লিকে রিনিউ, Netflix কোড সাহায্য" />
           </section>
         )}
 
         {/* Shop Manager products */}
         {products.length > 0 && (
-          <section className="mt-10">
-            <h2 className="text-lg font-bold flex items-center gap-2"><ShoppingBag size={18} className="text-indigo-600" /> আমাদের প্যাকেজ</h2>
-            <div className="mt-3 space-y-3">
-              {products.map(p => (
-                <div key={p.id} className="bg-white border border-slate-200 rounded-2xl p-4 flex items-start gap-3">
-                  <div className="w-10 h-10 rounded-xl shrink-0 flex items-center justify-center text-white font-bold"
-                       style={{ background: brandColor(p.productName) }}>
-                    {p.productName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold leading-snug">{p.productName}</p>
-                      <p className="font-bold text-indigo-700 whitespace-nowrap">{formatPrice(p.price)}</p>
+          <section className="mt-12">
+            <div className="flex items-end justify-between gap-3 flex-wrap">
+              <div>
+                <h2 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><ShoppingBag size={20} className="text-indigo-600" /> আমাদের প্যাকেজ</h2>
+                <p className="text-slate-500 text-sm mt-1">পছন্দের প্যাকেজ বেছে WhatsApp এ অর্ডার করুন</p>
+              </div>
+            </div>
+            {categories.length > 1 && (
+              <div className="mt-4 flex gap-2 overflow-x-auto pb-1 -mx-4 px-4 sm:mx-0 sm:px-0">
+                {["all", ...categories].map(c => (
+                  <button key={c} onClick={() => setCategory(c)}
+                          className={`shrink-0 text-sm px-3.5 py-1.5 rounded-full border transition-colors ${category === c ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:border-slate-400"}`}>
+                    {c === "all" ? "সব" : c}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {shownProducts.map(p => {
+                const c = brandColor(p.productName);
+                return (
+                  <div key={p.id} className="group bg-white border border-slate-200 rounded-2xl p-4 flex flex-col hover:shadow-lg hover:-translate-y-0.5 transition-all">
+                    <div className="flex items-start gap-3">
+                      <div className="w-11 h-11 rounded-xl shrink-0 flex items-center justify-center text-white font-black text-lg shadow-sm"
+                           style={{ background: `linear-gradient(135deg, ${c}, ${c}bb)` }}>
+                        {p.productName.charAt(0).toUpperCase()}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-semibold leading-snug">{p.productName}</p>
+                        {p.category && <p className="text-xs text-slate-400 mt-0.5">{p.category}</p>}
+                      </div>
                     </div>
-                    {p.description && <p className="text-sm text-slate-500 mt-1 whitespace-pre-line">{p.description}</p>}
-                    {wa && (
-                      <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
-                         target="_blank" rel="noopener noreferrer"
-                         className="inline-flex mt-3 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 px-4 py-2 rounded-xl">
-                        অর্ডার করুন
-                      </a>
-                    )}
+                    {p.description && <p className="text-sm text-slate-600 mt-3 whitespace-pre-line line-clamp-4">{p.description}</p>}
+                    <div className="mt-auto pt-4 flex items-center justify-between gap-2">
+                      <p className="text-xl font-bold">{formatPrice(p.price)}</p>
+                      {wa && (
+                        <a href={waLink(wa, `Hello ${name}, I want to order ${p.productName} (${formatPrice(p.price)}).`)}
+                           target="_blank" rel="noopener noreferrer"
+                           className="inline-flex items-center gap-1.5 text-sm font-semibold text-white bg-slate-900 group-hover:bg-indigo-600 px-4 py-2 rounded-xl transition-colors">
+                          অর্ডার <ArrowRight size={15} />
+                        </a>
+                      )}
+                    </div>
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
 
-        {/* Price list */}
-        {prices.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-lg font-bold">প্রাইস লিস্ট</h2>
-            <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-              {prices.map(p => (
-                <div key={p.id} className="p-4 flex items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-medium">{p.productName}</p>
-                    {p.details && <p className="text-sm text-slate-500 mt-0.5 whitespace-pre-line">{p.details}</p>}
+        <div className="mt-12 grid md:grid-cols-2 gap-6 items-start">
+          {/* Price list */}
+          {prices.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold">প্রাইস লিস্ট</h2>
+              <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {prices.map(p => (
+                  <div key={p.id} className="p-4 flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-medium">{p.productName}</p>
+                      {p.details && <p className="text-sm text-slate-500 mt-0.5 whitespace-pre-line">{p.details}</p>}
+                    </div>
+                    <p className="font-semibold whitespace-nowrap">{formatPrice(p.price)}</p>
                   </div>
-                  <p className="font-semibold whitespace-nowrap">{formatPrice(p.price)}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                ))}
+              </div>
+            </section>
+          )}
 
-        {/* FAQ from Knowledge Base */}
-        {kb.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className="text-indigo-600" /> সাধারণ প্রশ্ন</h2>
-            <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
-              {kb.slice(0, 12).map(k => (
-                <details key={k.id} className="group p-4">
-                  <summary className="flex items-center justify-between gap-3 cursor-pointer list-none font-medium">
-                    {k.question}
-                    <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" />
-                  </summary>
-                  <p className="text-sm text-slate-600 mt-2 whitespace-pre-line">{k.answer}</p>
-                </details>
-              ))}
+          {/* FAQ from Knowledge Base */}
+          {kb.length > 0 && (
+            <section>
+              <h2 className="text-lg font-bold flex items-center gap-2"><HelpCircle size={18} className="text-indigo-600" /> সাধারণ প্রশ্ন</h2>
+              <div className="mt-3 bg-white border border-slate-200 rounded-2xl divide-y divide-slate-100">
+                {kb.slice(0, 12).map(k => (
+                  <details key={k.id} className="group p-4">
+                    <summary className="flex items-center justify-between gap-3 cursor-pointer list-none font-medium">
+                      {k.question}
+                      <ChevronDown size={16} className="shrink-0 text-slate-400 group-open:rotate-180 transition-transform" />
+                    </summary>
+                    <p className="text-sm text-slate-600 mt-2 whitespace-pre-line">{k.answer}</p>
+                  </details>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Help banner */}
+        {wa && (
+          <section className="mt-12 rounded-3xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white p-6 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-xl font-bold">কোনো সমস্যা? আমরা আছি।</p>
+              <p className="text-white/85 text-sm mt-1">WhatsApp এ মেসেজ দিন, দ্রুত উত্তর পাবেন।</p>
             </div>
+            <a href={waLink(wa, `Hi ${name}, I need help.`)} target="_blank" rel="noopener noreferrer"
+               className="inline-flex items-center justify-center gap-2 bg-white text-emerald-700 font-semibold px-5 h-11 rounded-xl hover:bg-emerald-50">
+              <MessageCircle size={17} /> WhatsApp করুন
+            </a>
           </section>
         )}
 
@@ -327,43 +406,68 @@ export default function CustomerHome() {
   );
 }
 
+function Perk({ icon, text }: { icon: React.ReactNode; text: string }) {
+  return <span className="inline-flex items-center gap-1.5 bg-white/10 border border-white/10 rounded-full px-3 py-1.5">{icon}{text}</span>;
+}
+
+function Stat({ label, value, tone }: { label: string; value: string; tone?: "good" | "warn" }) {
+  const color = tone === "good" ? "text-emerald-300" : tone === "warn" ? "text-amber-300" : "text-white";
+  return (
+    <div className="rounded-2xl bg-white/10 border border-white/10 backdrop-blur px-3 py-3">
+      <p className={`text-xl sm:text-2xl font-bold ${color}`}>{value}</p>
+      <p className="text-xs text-white/60 mt-0.5">{label}</p>
+    </div>
+  );
+}
+
+function HowStep({ n, title, text }: { n: number; title: string; text: string }) {
+  return (
+    <div className="bg-white border border-slate-200 rounded-2xl p-4 shadow-sm flex gap-3">
+      <div className="w-8 h-8 rounded-full bg-indigo-50 text-indigo-700 font-bold text-sm flex items-center justify-center shrink-0">{n}</div>
+      <div>
+        <p className="font-semibold">{title}</p>
+        <p className="text-sm text-slate-500 mt-0.5">{text}</p>
+      </div>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------------------
 
 function LookupCard({ phone, setPhone, onSubmit, searching, error }: {
   phone: string; setPhone: (v: string) => void; onSubmit: () => void; searching: boolean; error: string;
 }) {
   return (
-    <section className="pt-10">
-      <h1 className="text-2xl font-bold leading-tight">আপনার সাবস্ক্রিপশন দেখুন</h1>
-      <p className="text-slate-500 mt-2">যে ফোন নাম্বার দিয়ে কিনেছেন সেটা দিন। আপনার একাউন্ট, পাসওয়ার্ড আর মেয়াদ সব এখানে দেখতে পাবেন।</p>
-      <form
-        className="mt-6 bg-white border border-slate-200 rounded-2xl p-4 shadow-sm"
-        onSubmit={e => { e.preventDefault(); onSubmit(); }}
+    <form
+      className="bg-white text-slate-900 rounded-3xl p-5 sm:p-6 shadow-2xl shadow-indigo-950/40"
+      onSubmit={e => { e.preventDefault(); onSubmit(); }}
+    >
+      <p className="font-bold text-lg">সাবস্ক্রিপশন খুঁজুন</p>
+      <label htmlFor="phone" className="block text-sm text-slate-500 mt-1">ফোন নাম্বার</label>
+      <div className="mt-3 flex items-center gap-2 border-2 border-slate-200 rounded-2xl px-3 focus-within:border-indigo-500 focus-within:ring-4 focus-within:ring-indigo-100 transition">
+        <Phone size={18} className="text-slate-400 shrink-0" />
+        <input
+          id="phone"
+          type="tel"
+          inputMode="tel"
+          autoComplete="tel"
+          placeholder="01XXXXXXXXX"
+          value={phone}
+          onChange={e => setPhone(e.target.value)}
+          className="w-full h-12 text-lg outline-none bg-transparent tracking-wider font-medium"
+          style={{ fontFamily: "Inter, system-ui, sans-serif" }}
+        />
+      </div>
+      {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      <button
+        type="submit"
+        disabled={searching}
+        className="mt-4 w-full h-12 rounded-2xl bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-indigo-600/30"
       >
-        <label htmlFor="phone" className="text-sm font-medium text-slate-700">ফোন নাম্বার</label>
-        <div className="mt-2 flex items-center gap-2 border border-slate-300 rounded-xl px-3 focus-within:border-indigo-500 focus-within:ring-2 focus-within:ring-indigo-100">
-          <Phone size={18} className="text-slate-400 shrink-0" />
-          <input
-            id="phone"
-            type="tel"
-            inputMode="tel"
-            autoComplete="tel"
-            placeholder="01XXXXXXXXX"
-            value={phone}
-            onChange={e => setPhone(e.target.value)}
-            className="w-full h-12 text-lg outline-none bg-transparent tracking-wide"
-          />
-        </div>
-        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-        <button
-          type="submit"
-          disabled={searching}
-          className="mt-4 w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-semibold flex items-center justify-center gap-2"
-        >
-          {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
-        </button>
-      </form>
-    </section>
+        {searching ? <Loader2 size={18} className="animate-spin" /> : <>দেখুন <ArrowRight size={18} /></>}
+      </button>
+      <p className="text-xs text-slate-400 mt-3 flex items-center gap-1.5"><Lock size={12} /> শুধু আপনার নাম্বারের তথ্যই দেখানো হয়</p>
+    </form>
   );
 }
 
@@ -426,34 +530,45 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
     }
   }
 
+  const totalDays = Math.max(1, Math.round((new Date(sub.expiryDate).getTime() - new Date(sub.startDate).getTime()) / 86400000));
+  const pct = sub.isOneTime ? 100 : sub.isExpired ? 0 : Math.max(4, Math.min(100, Math.round((sub.daysLeft / totalDays) * 100)));
+  const barColor = sub.isExpired ? "#ef4444" : sub.daysLeft <= 5 ? "#f59e0b" : "#10b981";
+
   return (
-    <article className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-      <div className="h-1" style={{ background: color }} />
-      <div className="p-4">
+    <article className="bg-white border border-slate-200 rounded-3xl overflow-hidden shadow-sm hover:shadow-md transition-shadow">
+      <div className="p-4 pb-3" style={{ background: `linear-gradient(135deg, ${color}14, transparent 70%)` }}>
         {/* Title row */}
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-black text-lg shrink-0" style={{ background: color }}>
+            <div className="w-12 h-12 rounded-2xl flex items-center justify-center text-white font-black text-xl shrink-0 shadow-sm"
+                 style={{ background: `linear-gradient(135deg, ${color}, ${color}bb)` }}>
               {sub.product.charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0">
-              <p className="font-bold truncate">{sub.product}</p>
-              {sub.profileName && <p className="text-sm text-slate-500 truncate">প্রোফাইল: {sub.profileName}</p>}
+              <p className="font-bold text-lg leading-tight truncate">{sub.product}</p>
+              {sub.profileName && <p className="text-sm text-slate-500 truncate">প্রোফাইল: <span className="font-medium text-slate-700">{sub.profileName}</span></p>}
             </div>
           </div>
           <span className={`text-xs font-semibold px-2.5 py-1 rounded-full whitespace-nowrap ${status.cls}`}>{status.text}</span>
         </div>
 
-        {/* Expiry */}
+        {/* Expiry + progress */}
         {!sub.isOneTime && (
-          <p className="text-sm text-slate-600 mt-3">
-            মেয়াদ {sub.isExpired ? "শেষ হয়েছে" : "শেষ হবে"}: <span className="font-semibold text-slate-900">{format(new Date(sub.expiryDate), "d MMM yyyy")}</span>
-          </p>
+          <div className="mt-4">
+            <div className="flex items-center justify-between text-sm">
+              <span className="text-slate-500 flex items-center gap-1.5"><CalendarDays size={14} /> মেয়াদ {sub.isExpired ? "শেষ হয়েছে" : "শেষ হবে"}</span>
+              <span className="font-semibold">{format(new Date(sub.expiryDate), "d MMM yyyy")}</span>
+            </div>
+            <div className="mt-2 h-2 rounded-full bg-slate-100 overflow-hidden">
+              <div className="h-full rounded-full transition-all" style={{ width: `${pct}%`, background: barColor }} />
+            </div>
+          </div>
         )}
-
+      </div>
+      <div className="p-4 pt-1">
         {/* Credentials */}
         {(sub.gmail || sub.accountPassword || sub.pin) && (
-          <div className="mt-4 rounded-xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
+          <div className="mt-3 rounded-2xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
             {sub.gmail && <Field label="ইমেইল" value={sub.gmail} />}
             {sub.accountPassword && (
               <Field
@@ -480,14 +595,14 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
         <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: canGetCode ? "1fr 1fr" : "1fr" }}>
           {wa && (
             <a href={waLink(wa, renewText)} target="_blank" rel="noopener noreferrer"
-               className={`h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
+               className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? "bg-indigo-600 text-white hover:bg-indigo-700" : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
               <RefreshCw size={15} /> রিনিউ করুন
             </a>
           )}
           {canGetCode && (
             <button
               onClick={() => setCode(c => (c ? null : { stage: "choose" }))}
-              className="h-11 rounded-xl font-semibold text-sm flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100"
+              className="h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 bg-red-50 text-red-700 hover:bg-red-100"
             >
               <KeyRound size={15} /> কোড নিন
             </button>
@@ -496,7 +611,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop }: { sub: Sub; slug: stri
 
         {/* Household / sign-in code panel */}
         {canGetCode && code && (
-          <div className="mt-3 rounded-xl border border-slate-200 p-4">
+          <div className="mt-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
             {code.stage === "choose" && (
               <>
                 <p className="font-semibold text-sm">আপনার কোন সমস্যা?</p>
