@@ -36,9 +36,21 @@ router.patch("/sellers/branding", requireAuth, async (req, res): Promise<void> =
     }
   }
 
+  // Logo: a web link, or a small picture saved right in the database
+  // (Render has no file storage, so uploads are stored as data URLs).
+  const logo = typeof logoUrl === "string" ? logoUrl.trim() : "";
+  if (logo && !/^https?:\/\//i.test(logo) && !/^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(logo)) {
+    res.status(400).json({ error: "Logo must be an image link or an uploaded image" });
+    return;
+  }
+  if (logo.length > 300_000) {
+    res.status(400).json({ error: "Logo image is too large. Please use a smaller picture." });
+    return;
+  }
+
   const updateData: Record<string, any> = {
     businessName: businessName.trim(),
-    logoUrl: (logoUrl || "").trim(),
+    logoUrl: logo,
     phone: (phone || "").trim(),
   };
   if (email !== undefined) updateData.email = email.trim().toLowerCase();
@@ -419,13 +431,23 @@ router.put("/sellers/categories", requireAuth, async (req, res): Promise<void> =
 
 const SHARED_MONGO_URI = process.env.MONGO_URI || "";
 
+/** Same MongoDB server, different database: swaps the "/dbname" part of a connection link. */
+function withDatabaseName(uri: string, dbName: string): string {
+  const m = /^(mongodb(?:\+srv)?:\/\/[^/?]+)(\/[^?]*)?(\?.*)?$/i.exec(uri);
+  if (!m) return uri;
+  return `${m[1]}/${dbName}${m[3] || ""}`;
+}
+
 function serializeSeller(s: any, employeeCount: number) {
-  const dbType = s.tenantMongoUri === SHARED_MONGO_URI ? "shared" : "private";
+  const hostOf = (u: string) => (/^mongodb(?:\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i.exec(u || "")?.[1] || "").toLowerCase();
+  const usesMainDb = !s.isSuperAdmin && Boolean(SHARED_MONGO_URI) && s.tenantMongoUri === SHARED_MONGO_URI;
+  const dbType = usesMainDb || (SHARED_MONGO_URI && hostOf(s.tenantMongoUri) === hostOf(SHARED_MONGO_URI)) ? "shared" : "private";
   let planStatus = s.planStatus || "trial";
   if (planStatus !== "expired" && s.planEndsAt && new Date() > new Date(s.planEndsAt)) {
     planStatus = "expired";
   }
   return {
+    usesMainDb,
     id: s._id.toString(),
     username: s.username,
     displayName: s.displayName,
@@ -481,7 +503,10 @@ router.post("/saas/sellers", requireAuth, requireSuperPermission("saas"), async 
     return;
   }
 
-  let tenantMongoUri = SHARED_MONGO_URI;
+  // "Shared" = same database server as the platform, but its own database
+  // name. Before, shared sellers used the main database itself and could see
+  // the main account's customers.
+  let tenantMongoUri = withDatabaseName(SHARED_MONGO_URI, `tenant_${username.trim().toLowerCase().replace(/[^a-z0-9_]/g, "_").slice(0, 40)}`);
   if (dbType === "private") {
     if (!customMongoUri?.trim()) {
       res.status(400).json({ error: "A MongoDB URI is required for private database type" });

@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/load-error";
 import { recordMatches } from "@/lib/search";
 import { useGetFinanceRecords, getGetFinanceRecordsQueryKey, useCreateExpense, useDeleteExpense, useDeleteFinanceRecord } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
@@ -690,7 +691,7 @@ export default function Finance() {
     if (!isAuthLoading && user && user.role !== "admin" && !hasFinanceAccess) setLocation("/");
   }, [user, isAuthLoading, setLocation, hasFinanceAccess]);
 
-  const { data, isLoading } = useGetFinanceRecords({
+  const { data, isLoading, error: financeError, refetch: refetchFinance } = useGetFinanceRecords({
     query: { enabled: !!user && hasFinanceAccess, queryKey: getGetFinanceRecordsQueryKey() }
   });
 
@@ -956,6 +957,7 @@ export default function Finance() {
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-24">
+        <LoadError error={financeError} what="finance records" onRetry={() => refetchFinance()} />
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Finance</h1>

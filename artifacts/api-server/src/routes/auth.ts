@@ -190,6 +190,22 @@ router.post("/auth/register", async (req, res): Promise<void> => {
     return;
   }
 
+  // The database link must be a real MongoDB address on the internet, not a
+  // server-local one, and never the platform's own database.
+  {
+    const uri = typeof tenantMongoUri === "string" ? tenantMongoUri.trim() : "";
+    const m = /^mongodb(\+srv)?:\/\/(?:[^@/]+@)?([^/?]+)/i.exec(uri);
+    const hosts = m ? m[2].split(",").map(h => h.replace(/:\d+$/, "").toLowerCase()) : [];
+    const privateHost = (h: string) =>
+      h === "localhost" || h.endsWith(".local") || h.endsWith(".internal") || h === "0.0.0.0" || h === "[::1]" ||
+      /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(h);
+    const own = [process.env.MONGO_URI, process.env.SHARED_MONGO_URI].filter(Boolean).map(u => String(u).trim());
+    if (!m || uri.length > 600 || hosts.some(privateHost) || own.includes(uri)) {
+      res.status(400).json({ error: "Please enter your own MongoDB Atlas connection link (starts with mongodb+srv://)." });
+      return;
+    }
+  }
+
   try {
     await getTenantConnection(tenantMongoUri);
   } catch {

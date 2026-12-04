@@ -176,6 +176,8 @@ export default function BrandingSettings() {
     }
   }
 
+  // Render has no file storage, so the logo is shrunk in the browser
+  // (max 256 px) and saved with the settings as a small data URL.
   async function handleLogoUpload(file: File) {
     const ALLOWED = ["image/png", "image/jpeg", "image/webp", "image/gif"];
     if (!ALLOWED.includes(file.type)) {
@@ -187,32 +189,35 @@ export default function BrandingSettings() {
       return;
     }
     setUploading(true);
-    setUploadProgress(10);
+    setUploadProgress(20);
     try {
-      const metaRes = await fetch(`${getApiBase()}/api/storage/uploads/request-url`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
-        body: JSON.stringify({ name: file.name, size: file.size, contentType: file.type }),
+      const src = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result));
+        r.onerror = () => reject(new Error("Could not read the file"));
+        r.readAsDataURL(file);
       });
-      if (!metaRes.ok) {
-        const d = await metaRes.json().catch(() => ({}));
-        throw new Error(d.error || "Failed to get upload URL");
-      }
-      const { uploadURL, objectPath } = await metaRes.json();
-      setUploadProgress(30);
-
-      const putRes = await fetch(uploadURL, {
-        method: "PUT",
-        headers: { "Content-Type": file.type },
-        body: file,
+      setUploadProgress(50);
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const i = document.createElement("img");
+        i.onload = () => resolve(i);
+        i.onerror = () => reject(new Error("This picture could not be opened"));
+        i.src = src;
       });
-      if (!putRes.ok) throw new Error("Upload to storage failed");
-      setUploadProgress(90);
-
-      const serveUrl = `${getApiBase()}/api/storage${objectPath}`;
-      setLogoUrl(serveUrl);
+      const MAX = 256;
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Your browser could not process the picture");
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      let dataUrl = canvas.toDataURL("image/webp", 0.9);
+      if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvas.toDataURL("image/png");
+      if (dataUrl.length > 300_000) throw new Error("Picture is still too large after shrinking. Try a simpler logo.");
       setUploadProgress(100);
-      toast({ title: "Logo uploaded! Click Save Changes to apply." });
+      setLogoUrl(dataUrl);
+      toast({ title: "Logo ready! Click Save Changes to apply." });
     } catch (err: any) {
       toast({ title: err.message || "Upload failed", variant: "destructive" });
     } finally {
@@ -283,7 +288,8 @@ export default function BrandingSettings() {
     }
   }
 
-  const logoPreviewValid = logoUrl.trim().startsWith("http");
+  const logoIsUpload = logoUrl.startsWith("data:image/");
+  const logoPreviewValid = logoUrl.trim().startsWith("http") || logoIsUpload;
 
   const pwdStrength = newPassword.length >= 8 && /[A-Z]/.test(newPassword) && /\d/.test(newPassword)
     ? "strong" : newPassword.length >= 6 ? "medium" : newPassword.length > 0 ? "weak" : "";
@@ -437,7 +443,8 @@ export default function BrandingSettings() {
                 </Button>
                 <div className="relative flex-1">
                   <Input
-                    value={logoUrl}
+                    value={logoIsUpload ? "Uploaded picture" : logoUrl}
+                    readOnly={logoIsUpload}
                     onChange={(e) => setLogoUrl(e.target.value)}
                     placeholder="https://example.com/your-logo.png"
                     className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500 pr-8"
@@ -465,7 +472,7 @@ export default function BrandingSettings() {
               )}
 
               <p className="text-slate-600 text-xs">
-                Upload a PNG, JPG or WebP (max 5 MB), or paste a direct image URL. Leave blank for initial-based logo.
+                Upload a PNG, JPG or WebP (max 5 MB, shrunk to 256 px automatically), or paste a direct image URL. Leave blank for initial-based logo.
               </p>
 
               {/* Logo preview */}
@@ -479,7 +486,7 @@ export default function BrandingSettings() {
                   />
                   <div className="min-w-0">
                     <p className="text-slate-300 text-xs font-medium">Logo Preview</p>
-                    <p className="text-slate-600 text-[11px] truncate">{logoUrl}</p>
+                    <p className="text-slate-600 text-[11px] truncate">{logoIsUpload ? "Uploaded picture (saved with your settings)" : logoUrl}</p>
                   </div>
                 </div>
               )}

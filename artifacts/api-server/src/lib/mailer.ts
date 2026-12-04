@@ -61,7 +61,7 @@ export async function sendInvoiceEmail(to: string, data: InvoiceEmailData): Prom
     weekday: "long", year: "numeric", month: "long", day: "numeric",
   });
 
-  const logoHtml = logoUrl
+  const logoHtml = logoUrl && /^https?:\/\//i.test(logoUrl) // email apps block data: images
     ? `<img src="${logoUrl}" alt="${businessName}" style="max-height:52px;max-width:180px;object-fit:contain;display:block;margin:0 auto 20px;" />`
     : `<div style="display:inline-block;background:linear-gradient(135deg,rgba(99,102,241,0.2),rgba(139,92,246,0.15));border:1px solid rgba(139,92,246,0.35);border-radius:16px;padding:10px 22px;margin-bottom:20px;"><span style="font-size:20px;font-weight:900;color:#c4b5fd;letter-spacing:-0.5px;">${businessName}</span></div>`;
 

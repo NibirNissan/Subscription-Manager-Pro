@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/load-error";
 import { useState } from "react";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
@@ -192,12 +193,12 @@ export default function ManageEmployees() {
   const [logDate, setLogDate] = useState("");
   const [clearingLogs, setClearingLogs] = useState(false);
 
-  const { data: employees = [], isLoading } = useQuery<Employee[]>({
+  const { data: employees = [], isLoading, error: employeesError, refetch: refetchEmployees } = useQuery<Employee[]>({
     queryKey: ["employees"],
     queryFn: () => apiFetch("/employees"),
   });
 
-  const { data: activityLogs = [], isLoading: logsLoading, refetch: refetchLogs } = useQuery<ActivityLog[]>({
+  const { data: activityLogs = [], isLoading: logsLoading, refetch: refetchLogs, error: logsError } = useQuery<ActivityLog[]>({
     queryKey: ["activity-logs", logSearch, logDate],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -283,6 +284,7 @@ export default function ManageEmployees() {
   return (
     <Layout>
       <div className="p-4 sm:p-6 lg:p-8 max-w-3xl mx-auto space-y-4 pb-10">
+        <LoadError error={employeesError || logsError} what="employees" onRetry={() => { refetchEmployees(); refetchLogs(); }} />
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-indigo-500/15 border border-indigo-500/25 flex items-center justify-center">
             <Users size={20} className="text-indigo-400" />

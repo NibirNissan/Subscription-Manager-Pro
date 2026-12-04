@@ -1,3 +1,4 @@
+import { LoadError } from "@/components/load-error";
 import { recordMatches, corePhone } from "@/lib/search";
 import { customerPortalLink } from "@/lib/portal-link";
 import { useGetDashboardSummary, useGetSubscriptions, useRenewSubscription, useDeleteSubscription, useAddExtraDays, useShiftSubscription, getGetSubscriptionsQueryKey, getGetDashboardSummaryQueryKey, getGetFinanceRecordsQueryKey, getGetCustomersQueryKey } from "@workspace/api-client-react";
@@ -120,7 +121,7 @@ export default function Dashboard() {
     query: { queryKey: getGetDashboardSummaryQueryKey() }
   });
 
-  const { data: subsData, isLoading: isLoadingAccounts } = useGetSubscriptions({
+  const { data: subsData, isLoading: isLoadingAccounts, error: subsError, refetch: refetchSubs } = useGetSubscriptions({
     query: { queryKey: getGetSubscriptionsQueryKey() }
   });
 
@@ -1025,11 +1026,14 @@ export default function Dashboard() {
         </div>
         </div>
 
+        <LoadError error={subsError} what="customers" onRetry={() => refetchSubs()} />
+
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4">
           <Card className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40">
             <CardContent className="p-4 sm:p-6">
               <p className="text-xs sm:text-sm font-medium text-slate-400">Total Active</p>
               <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-400">{summary?.totalActive ?? 0}</h3>
+              <p className="text-[10px] text-slate-500 mt-1 leading-tight">Not expired yet</p>
             </CardContent>
           </Card>
           <Card role="button" tabIndex={0} title="Open Today's Reminders" onClick={() => openReminders(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReminders(false); } }} className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40 cursor-pointer transition-colors hover:border-amber-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40">
@@ -1039,12 +1043,14 @@ export default function Dashboard() {
                 <h3 className="text-2xl sm:text-3xl font-bold text-red-400">{summary?.totalExpired ?? 0}</h3>
                 {(summary?.totalExpired ?? 0) > 0 && <AlertCircle className="text-red-400" size={18} />}
               </div>
+              <p className="text-[10px] text-slate-500 mt-1 leading-tight">Expired, not renewed yet</p>
             </CardContent>
           </Card>
           <Card role="button" tabIndex={0} title="Open Today's Reminders" onClick={() => openReminders(false)} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openReminders(false); } }} className="border-slate-800 bg-gradient-to-br from-slate-900/80 to-slate-800/40 cursor-pointer transition-colors hover:border-amber-500/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500/40">
             <CardContent className="p-4 sm:p-6">
               <p className="text-xs sm:text-sm font-medium text-slate-400 flex items-center justify-between gap-1">Expiring in 3 Days <ChevronRight size={14} className="text-slate-600" /></p>
               <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-amber-400">{summary?.expiringIn3Days ?? 0}</h3>
+              <p className="text-[10px] text-slate-500 mt-1 leading-tight">Still active, ends within 3 days</p>
             </CardContent>
           </Card>
           {canView(user, "finance") ? (
@@ -1078,7 +1084,7 @@ export default function Dashboard() {
                     : "Everyone due today has been messaged"}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {reminderStats.expired} expired · {reminderStats.soon} expiring in 3 days · {reminderStats.handled} messaged or will renew
+                  {reminderStats.expired + reminderStats.soon} due ({reminderStats.expired} expired + {reminderStats.soon} ending in 3 days) · {reminderStats.handled} messaged or will renew{reminderStats.expired + reminderStats.soon - reminderStats.handled - reminderStats.pending > 0 ? ` · ${reminderStats.expired + reminderStats.soon - reminderStats.handled - reminderStats.pending} other status` : ""}
                 </p>
               </div>
             </div>
@@ -1098,6 +1104,7 @@ export default function Dashboard() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={() => openReminders(false)}
+            title="Everyone expired or ending within 3 days (all follow-up statuses)"
             className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm font-medium transition-colors ${
               activeTab === REMINDERS_TAB
                 ? "bg-amber-500/20 border-amber-500/60 text-amber-300"
