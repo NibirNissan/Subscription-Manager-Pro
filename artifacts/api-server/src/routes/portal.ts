@@ -179,7 +179,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
 
   const settings = await getCodeSettings();
   const seller = await getSellerBySlug(sellerUsername);
-  if (!seller || !(seller as any).isSuperAdmin || !settings.enabled || !mailboxConfigured()) {
+  if (!seller || !(seller as any).isSuperAdmin || !settings.enabled || !(await mailboxConfigured())) {
     res.status(503).json({ error: "CODE_SERVICE_NOT_READY" });
     return;
   }

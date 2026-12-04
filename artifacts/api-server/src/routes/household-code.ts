@@ -1,7 +1,8 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings } from "../models/HouseholdCode";
-import { mailboxConfigured, mailboxUser, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts } from "../lib/codeMailbox";
+import { mailboxConfigured, mailboxInfo, mailboxHealth, searchNetflixMails, mailMatchesKind, forwardedAccounts, testLogin, clearMailboxCache, forwardConfirmations } from "../lib/codeMailbox";
+import { encrypt } from "../lib/crypto";
 import { corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { getSubscriptionModel } from "../lib/tenantDb";
 
@@ -14,9 +15,14 @@ function clampInt(v: unknown, min: number, max: number, fallback: number): numbe
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
 }
 
+async function mailboxFields() {
+  const info = await mailboxInfo();
+  return { mailboxConfigured: Boolean(info.user), mailboxUser: info.user, mailboxSource: info.source, renderMailboxSet: info.renderSet };
+}
+
 router.get("/admin/household-code/settings", async (_req, res): Promise<void> => {
   const s = await getCodeSettings();
-  res.json({ ...s, mailboxConfigured: mailboxConfigured(), mailboxUser: mailboxUser() });
+  res.json({ ...s, ...(await mailboxFields()) });
 });
 
 router.put("/admin/household-code/settings", async (req, res): Promise<void> => {
@@ -35,11 +41,58 @@ router.put("/admin/household-code/settings", async (req, res): Promise<void> => 
     updatedAt: new Date(),
   };
   await HouseholdCodeSettings.updateOne({ key: "default" }, { $set: next }, { upsert: true });
-  res.json({ ...next, mailboxConfigured: mailboxConfigured(), mailboxUser: mailboxUser() });
+  res.json({ ...next, ...(await mailboxFields()) });
 });
 
 router.post("/admin/household-code/test", async (_req, res): Promise<void> => {
   res.json(await mailboxHealth());
+});
+
+// Set / change the master mailbox from the admin page. The login is tested
+// first; nothing is saved if Gmail refuses it. Stored encrypted.
+router.put("/admin/household-code/mailbox", async (req, res): Promise<void> => {
+  const user = String(req.body?.user || "").trim().toLowerCase();
+  const pass = String(req.body?.appPassword || "").replace(/\s+/g, "");
+  if (!/^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(user)) {
+    res.status(400).json({ error: "Enter a valid Gmail address." });
+    return;
+  }
+  if (!/^[a-z]{16}$/i.test(pass)) {
+    res.status(400).json({ error: "The app password is 16 letters (spaces are fine)." });
+    return;
+  }
+  const result = await testLogin(user, pass);
+  if (!result.ok) {
+    res.status(400).json({ error: result.error || "Login failed." });
+    return;
+  }
+  await HouseholdCodeSettings.updateOne(
+    { key: "default" },
+    { $set: { mailboxUser: user, mailboxPassEnc: encrypt(pass), updatedAt: new Date() } },
+    { upsert: true },
+  );
+  clearMailboxCache();
+  res.json({ ...result, ...(await mailboxFields()) });
+});
+
+// Remove the portal-saved mailbox (falls back to Render env if that is set).
+router.delete("/admin/household-code/mailbox", async (_req, res): Promise<void> => {
+  await HouseholdCodeSettings.updateOne({ key: "default" }, { $set: { mailboxUser: "", mailboxPassEnc: "" } });
+  clearMailboxCache();
+  res.json(await mailboxFields());
+});
+
+// Google forwarding confirmation codes that arrived in the master mailbox.
+router.get("/admin/household-code/forward-confirmations", async (req, res): Promise<void> => {
+  if (!(await mailboxConfigured())) {
+    res.status(503).json({ error: "Mailbox not set." });
+    return;
+  }
+  try {
+    res.json({ confirmations: await forwardConfirmations(clampInt(req.query.days, 1, 30, 3)) });
+  } catch (err: any) {
+    res.status(502).json({ error: `Mailbox error: ${err?.message || "unknown"}` });
+  }
 });
 
 router.get("/admin/household-code/logs", async (req, res): Promise<void> => {
@@ -75,7 +128,7 @@ router.get("/admin/household-code/logs", async (req, res): Promise<void> => {
 // empty (all recent mails). Returns matching subscriptions and the mails with
 // code and the original button links (Get code / Yes this was me / ...).
 router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
-  if (!mailboxConfigured()) {
+  if (!(await mailboxConfigured())) {
     res.status(503).json({ error: "Mailbox not set. Add CODE_MAILBOX_USER and CODE_MAILBOX_APP_PASSWORD in Render." });
     return;
   }
@@ -129,7 +182,7 @@ router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
 // Forwarding overview: accounts that send Netflix mail into the mailbox, and
 // Netflix accounts in active subscriptions that have sent nothing yet.
 router.get("/admin/household-code/accounts", async (req, res): Promise<void> => {
-  if (!mailboxConfigured()) {
+  if (!(await mailboxConfigured())) {
     res.status(503).json({ error: "Mailbox not set." });
     return;
   }
