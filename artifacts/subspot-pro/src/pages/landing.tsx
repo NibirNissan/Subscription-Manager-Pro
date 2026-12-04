@@ -26,8 +26,8 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Public front page for The Subspot Pro.
-// Two colour themes are built in. "blue" matches the current portal; "orange"
-// is the warmer alternative. Change LANDING_THEME to switch, or preview any
+// Two colour themes are built in and follow the portal theme picked in Settings
+// (Seller.portalTheme: "orange" -> orange, anything else -> blue). Preview any
 // theme with ?theme=orange / ?theme=blue in the URL.
 // ─────────────────────────────────────────────────────────────────────────────
 type ThemeName = "blue" | "orange";
@@ -58,15 +58,52 @@ const THEMES: Record<ThemeName, Record<string, string>> = {
   },
 };
 
-function pickTheme(): ThemeName {
+function urlTheme(): ThemeName | null {
   try {
     const q = new URLSearchParams(window.location.search).get("theme");
     if (q === "blue" || q === "orange") return q;
   } catch {
     /* ignore */
   }
-  return LANDING_THEME;
+  return null;
 }
+
+// Products and theme come from the main seller's public portal endpoints.
+const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
+
+interface ShopProduct {
+  id: string;
+  productName: string;
+  description?: string;
+  price: number;
+  category?: string;
+}
+
+const BRAND_COLORS: Array<[string[], string]> = [
+  [["netflix"], "#E50914"],
+  [["prime", "amazon"], "#00A8E1"],
+  [["spotify"], "#1DB954"],
+  [["youtube"], "#FF0000"],
+  [["hbo", "max"], "#9B5CFF"],
+  [["disney", "hotstar"], "#3B82F6"],
+  [["chatgpt", "gpt", "openai"], "#10A37F"],
+  [["canva"], "#00C4CC"],
+  [["vpn"], "#22C55E"],
+];
+
+function brandColor(name: string) {
+  const n = name.toLowerCase();
+  for (const [keys, c] of BRAND_COLORS) if (keys.some((k) => n.includes(k))) return c;
+  return "var(--c1)";
+}
+
+function normalizeWa(phone: string): string {
+  const d = (phone || "").replace(/\D/g, "");
+  if (d.startsWith("01") && d.length === 11) return "88" + d;
+  return d;
+}
+
+const taka = (n: number) => `৳${Number(n || 0).toLocaleString("en-US")}`;
 
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
@@ -177,7 +214,30 @@ const SERVICES = [
 
 export default function Landing() {
   const [, setLocation] = useLocation();
-  const [theme] = useState<ThemeName>(pickTheme);
+  const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? LANDING_THEME);
+  const [products, setProducts] = useState<ShopProduct[] | null>(null);
+  const [wa, setWa] = useState("");
+  const [category, setCategory] = useState("all");
+
+  useEffect(() => {
+    let alive = true;
+    const get = (path: string) =>
+      fetch(`${BASE}/api/portal/${DEFAULT_SLUG}/${path}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    Promise.all([get("info"), get("products")]).then(([info, prods]) => {
+      if (!alive) return;
+      if (info) {
+        setWa(normalizeWa(info.phone || ""));
+        if (!urlTheme()) setTheme(info.portalTheme === "orange" ? "orange" : "blue");
+      }
+      setProducts(Array.isArray(prods) ? prods : []);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const categories = [...new Set((products ?? []).map((p) => p.category).filter(Boolean))] as string[];
+  const shown = (products ?? []).filter((p) => category === "all" || p.category === category);
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
 
@@ -220,7 +280,7 @@ export default function Landing() {
           <nav className="hidden md:flex items-center gap-7 text-sm text-slate-400">
             <button onClick={() => jump("features")} className="hover:text-white transition-colors">Features</button>
             <button onClick={() => jump("how")} className="hover:text-white transition-colors">How it works</button>
-            <button onClick={() => jump("shop")} className="hover:text-white transition-colors">Shop</button>
+            <button onClick={() => jump("shop")} className="hover:text-white transition-colors">Products</button>
           </nav>
 
           <div className="hidden md:flex items-center gap-2.5">
@@ -241,7 +301,7 @@ export default function Landing() {
           <div className="md:hidden px-4 pb-4 pt-1 space-y-2" style={{ background: "rgba(8,8,20,.95)" }}>
             <button onClick={() => jump("features")} className="block w-full text-left py-2 text-slate-300">Features</button>
             <button onClick={() => jump("how")} className="block w-full text-left py-2 text-slate-300">How it works</button>
-            <button onClick={() => jump("shop")} className="block w-full text-left py-2 text-slate-300">Shop</button>
+            <button onClick={() => jump("shop")} className="block w-full text-left py-2 text-slate-300">Products</button>
             <a href={customerHref} className="lp-ghost rounded-xl px-4 py-2.5 text-sm font-semibold flex items-center justify-center gap-2">
               <Phone size={14} /> Are you a customer?
             </a>
@@ -403,13 +463,72 @@ export default function Landing() {
         </Reveal>
       </section>
 
-      {/* ── Shop (space for products later) ── */}
+      {/* ── Products (live from Shop Manager) ── */}
       <section id="shop" className="px-4 sm:px-6 py-24 scroll-mt-16">
         <div className="max-w-6xl mx-auto">
           <Reveal>
-            <SectionHead kicker="Shop" title={<>Plans & products <span className="lp-grad-text">coming soon</span></>}
-              sub="Soon you will be able to browse and buy subscriptions right here." />
+            <SectionHead kicker="Products" title={<>Pick your <span className="lp-grad-text">plan</span></>}
+              sub="Choose a package and order on WhatsApp. Already a customer? Check your subscription in the customer portal." />
           </Reveal>
+
+          {products && products.length > 0 ? (
+            <>
+              {categories.length > 1 && (
+                <div className="mt-10 flex gap-2 overflow-x-auto pb-1 justify-start sm:justify-center">
+                  {["all", ...categories].map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => setCategory(c)}
+                      className={`shrink-0 rounded-full px-4 py-1.5 text-sm font-semibold ${category === c ? "lp-btn" : "lp-ghost"}`}
+                    >
+                      {c === "all" ? "All" : c}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="mt-10 grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                {shown.map((p, i) => {
+                  const c = brandColor(p.productName);
+                  return (
+                    <Reveal key={p.id} delay={Math.min(i, 6) * 60}>
+                      <TiltCard className="p-6 h-full flex flex-col">
+                        <div className="flex items-start gap-3">
+                          <div
+                            className="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center text-white font-black text-lg"
+                            style={{ background: c, boxShadow: `0 12px 28px -10px ${c}`, transform: "translateZ(30px)" }}
+                          >
+                            {p.productName.charAt(0).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-bold text-white leading-snug">{p.productName}</h3>
+                            {p.category && <p className="text-xs text-slate-500 mt-0.5">{p.category}</p>}
+                          </div>
+                        </div>
+                        {p.description && (
+                          <p className="mt-4 text-sm text-slate-400 leading-relaxed whitespace-pre-line line-clamp-4">{p.description}</p>
+                        )}
+                        <div className="mt-auto pt-5 flex items-center justify-between gap-3">
+                          <span className="text-2xl font-extrabold lp-grad-text">{taka(p.price)}</span>
+                          {wa ? (
+                            <a
+                              href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hello, I want to order ${p.productName} (${taka(p.price)}).`)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="lp-btn rounded-xl px-4 py-2 text-sm font-bold flex items-center gap-1.5"
+                            >
+                              <ShoppingBag size={14} /> Order
+                            </a>
+                          ) : (
+                            <a href={customerHref} className="lp-ghost rounded-xl px-4 py-2 text-sm font-bold">Details</a>
+                          )}
+                        </div>
+                      </TiltCard>
+                    </Reveal>
+                  );
+                })}
+              </div>
+            </>
+          ) : (
           <div className="mt-14 grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {SERVICES.slice(0, 4).map((s, i) => (
               <Reveal key={s.name} delay={i * 70}>
@@ -423,12 +542,13 @@ export default function Landing() {
                     <div className="h-2.5 rounded-full bg-white/5 w-1/2" />
                   </div>
                   <div className="mt-5 flex items-center gap-2 text-xs font-semibold" style={{ color: "var(--soft)" }}>
-                    <ShoppingBag size={13} /> Coming soon
+                    <ShoppingBag size={13} /> {products === null ? "Loading…" : "Coming soon"}
                   </div>
                 </TiltCard>
               </Reveal>
             ))}
           </div>
+          )}
         </div>
       </section>
 
