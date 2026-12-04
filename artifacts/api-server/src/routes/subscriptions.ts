@@ -6,6 +6,7 @@ import { phoneLookupLimit } from "../lib/rateLimit";
 import { getSubscriptionModel, getCustomerModel, getFinanceRecordModel, getAccountInventoryModel } from "../lib/tenantDb";
 import { Seller } from "../models/Seller";
 import { sendInvoiceEmail, portalUrlForSeller } from "../lib/mailer";
+import { renewSubscription, upsertCustomer } from "../lib/customerPayments";
 
 const router: IRouter = Router();
 
@@ -118,41 +119,10 @@ function formatSubscription(sub: any) {
     customerEmail: sub.customerEmail || "",
     price: sub.price,
     durationMonths: sub.durationMonths || 1,
+    monthlyPrice: sub.monthlyPrice || 0,
   };
 }
 
-async function upsertCustomer(tenantDb: any, whatsappNumber: string, customerName: string, product: string, customerEmail?: string) {
-  const Customer = getCustomerModel(tenantDb);
-  const existing = await Customer.findOne({ whatsappNumber });
-
-  const emailUpdate = customerEmail ? { email: customerEmail } : {};
-
-  if (!existing) {
-    await Customer.create({
-      name: customerName,
-      whatsappNumber,
-      isActive: true,
-      status: "active",
-      lastSeen: new Date(),
-      purchaseCount: 1,
-      lastProduct: product,
-      ...emailUpdate,
-    });
-  } else {
-    await Customer.updateOne(
-      { whatsappNumber },
-      {
-        isActive: true,
-        name: customerName,
-        status: "active",
-        lastSeen: new Date(),
-        purchaseCount: (existing as any).purchaseCount + 1,
-        lastProduct: product,
-        ...emailUpdate,
-      }
-    );
-  }
-}
 
 router.get("/subscriptions/check-status", phoneLookupLimit, async (req, res): Promise<void> => {
   const phone = (req.query.phone as string || "").replace(/\s+/g, "");
@@ -533,69 +503,15 @@ router.patch("/subscriptions/:id/reminder-note", requireAuth, async (req, res): 
 
 router.post("/subscriptions/:id/renew", requireAuth, async (req, res): Promise<void> => {
   const db = (req as any).tenantDb;
-  const Sub = getSubscriptionModel(db);
-  const Finance = getFinanceRecordModel(db);
-
-  const id = req.params.id;
+  const id = String(req.params.id);
   if (!isValidId(id)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
 
   const { price, durationMonths } = req.body;
   if (price === undefined || price === null) { res.status(400).json({ error: "Price is required for renewal" }); return; }
 
-  const existing = await Sub.findById(id);
-  if (!existing) { res.status(404).json({ error: "Subscription not found" }); return; }
-
-  const months = durationMonths || 1;
-  const additionalDays = months * 30;
-
-  const currentExpiry = new Date((existing as any).expiryDate);
-  const newExpiry = new Date(currentExpiry);
-  newExpiry.setDate(newExpiry.getDate() + additionalDays);
-
-  const sub = await Sub.findByIdAndUpdate(
-    id,
-    { $set: { expiryDate: newExpiry, durationMonths: months, price, followUpStatus: "Pending" } },
-    { new: true }
-  );
-
-  await Finance.create({
-    customerName: (existing as any).customerName,
-    gmail: (existing as any).gmail,
-    profileName: (existing as any).profileName,
-    product: (existing as any).product,
-    price,
-    type: "renewal",
-    date: new Date(),
-    customerEmail: (existing as any).customerEmail || "",
-  });
-
-  await upsertCustomer(db, (existing as any).whatsappNumber, (existing as any).customerName, (existing as any).product);
-
-  const renewEmail = (existing as any).customerEmail || "";
-  if (renewEmail) {
-    try {
-      const sellerId = (req as any).currentUser.sellerId;
-      const seller = await Seller.findById(sellerId);
-      await sendInvoiceEmail(renewEmail, {
-        customerName: (existing as any).customerName,
-        product: (existing as any).product,
-        profileName: (existing as any).profileName || "",
-        expiryDate: newExpiry.toISOString(),
-        price,
-        businessName: (seller as any)?.businessName || "The Subspot Pro",
-        logoUrl: (seller as any)?.logoUrl || "",
-        accountEmail: (existing as any).gmail || "",
-        accountPassword: (existing as any).accountPassword || "",
-        isNewCustomer: false,
-        portalUrl: portalUrlForSeller(seller),
-      });
-      console.log(`[Invoice] ✅ Renewal invoice queued for ${renewEmail}`);
-    } catch (err) {
-      console.error("[Invoice] ❌ Failed to send renewal invoice:", err);
-    }
-  }
-
-  res.json(formatSubscription(sub));
+  const result = await renewSubscription(db, (req as any).currentUser.sellerId, id, { price, months: durationMonths || 1 });
+  if (!result) { res.status(404).json({ error: "Subscription not found" }); return; }
+  res.json(formatSubscription(result.after));
 });
 
 router.post("/subscriptions/:id/add-days", requireAuth, requireAdmin, async (req, res): Promise<void> => {

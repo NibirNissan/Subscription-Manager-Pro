@@ -161,7 +161,7 @@ export function PortalChatWidget({ sellerUsername, sellerBusinessName, customerP
         className={`fixed bottom-24 sm:bottom-6 right-4 sm:right-6 z-50 w-14 h-14 rounded-full shadow-2xl flex items-center justify-center transition-all duration-300 ${
           open ? "bg-slate-700 scale-95" : "bg-indigo-600 hover:bg-indigo-500 hover:scale-110"
         }`}
-        style={open ? undefined : { boxShadow: "0 0 28px 4px rgba(99,102,241,0.45)" }}
+        style={open ? undefined : { boxShadow: "0 0 28px 4px color-mix(in oklab, var(--color-indigo-500) 45%, transparent)" }}
         aria-label="Open support chat"
       >
         {open ? (
@@ -176,7 +176,7 @@ export function PortalChatWidget({ sellerUsername, sellerBusinessName, customerP
           className="fixed bottom-44 sm:bottom-24 right-4 sm:right-6 z-50 w-[calc(100vw-32px)] sm:w-[380px] rounded-2xl border border-slate-700/80 bg-slate-900/97 backdrop-blur-xl flex flex-col overflow-hidden"
           style={{
             maxHeight: "540px",
-            boxShadow: "0 28px 72px rgba(0,0,0,0.65), 0 0 0 1px rgba(99,102,241,0.25)",
+            boxShadow: "0 28px 72px rgba(0,0,0,0.65), 0 0 0 1px color-mix(in oklab, var(--color-indigo-500) 25%, transparent)",
           }}
         >
           <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800/80 bg-slate-900/70 shrink-0">

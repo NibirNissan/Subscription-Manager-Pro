@@ -12,7 +12,7 @@ export function PWAInstallBanner() {
     <div className="fixed bottom-24 right-4 z-40 max-w-[280px] animate-in slide-in-from-bottom-4 fade-in duration-300">
       <div
         className="relative rounded-2xl overflow-hidden border border-indigo-500/30 shadow-2xl"
-        style={{ background: "linear-gradient(135deg, #1e1b4b 0%, #0f172a 60%, #0B0F1A 100%)" }}
+        style={{ background: "linear-gradient(135deg, var(--color-indigo-950) 0%, #0f172a 60%, #0B0F1A 100%)" }}
       >
         {/* Top shimmer */}
         <div className="absolute top-0 left-0 right-0 h-[1.5px] bg-gradient-to-r from-indigo-500 via-violet-400 to-transparent" />
@@ -32,7 +32,7 @@ export function PWAInstallBanner() {
           <div className="flex items-center gap-3 mb-3">
             <div
               className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-              style={{ background: "linear-gradient(135deg, #6366F1, #4F46E5)", boxShadow: "0 0 16px 0 rgba(99,102,241,0.4)" }}
+              style={{ background: "linear-gradient(135deg, var(--color-indigo-500), var(--color-indigo-600))", boxShadow: "0 0 16px 0 color-mix(in oklab, var(--color-indigo-500) 40%, transparent)" }}
             >
               <Smartphone size={18} className="text-white" />
             </div>
@@ -45,7 +45,7 @@ export function PWAInstallBanner() {
           <button
             onClick={triggerInstall}
             className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl text-sm font-semibold text-white transition-all duration-200 hover:opacity-90 active:scale-95"
-            style={{ background: "linear-gradient(135deg, #6366F1 0%, #4F46E5 100%)", boxShadow: "0 4px 14px 0 rgba(99,102,241,0.4)" }}
+            style={{ background: "linear-gradient(135deg, var(--color-indigo-500) 0%, var(--color-indigo-600) 100%)", boxShadow: "0 4px 14px 0 color-mix(in oklab, var(--color-indigo-500) 40%, transparent)" }}
           >
             <Download size={15} />
             Download Official App

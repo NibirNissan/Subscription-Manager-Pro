@@ -20,6 +20,7 @@ import settingsRouter from "./settings";
 import activityLogsRouter from "./activity-logs";
 import inventoryRouter from "./inventory";
 import householdCodeRouter from "./household-code";
+import customerPaymentsRouter from "./customer-payments";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -54,5 +55,6 @@ router.use(settingsRouter);
 router.use(activityLogsRouter);
 router.use(inventoryRouter);
 router.use(householdCodeRouter);
+router.use(customerPaymentsRouter);
 
 export default router;
