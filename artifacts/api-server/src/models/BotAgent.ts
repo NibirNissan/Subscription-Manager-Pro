@@ -12,6 +12,10 @@ const botAgentSchema = new mongoose.Schema({
   waCheckedAt: { type: Date, default: null },
   busy: { type: Boolean, default: false },
   version: { type: String, default: "" },
+  // Sending pace set by the owner on the WhatsApp Bot page; the bot reads it with every job.
+  gapMin: { type: Number, default: 30 },
+  gapMax: { type: Number, default: 90 },
+  dailyCap: { type: Number, default: 40 },
 });
 
 export const BotAgent = mongoose.models.BotAgent || mongoose.model("BotAgent", botAgentSchema);

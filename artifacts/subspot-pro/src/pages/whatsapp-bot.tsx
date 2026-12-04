@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { format, formatDistanceToNow } from "date-fns";
-import { Bot, Loader2, RefreshCw, Send, Square, Copy, Check, KeyRound, QrCode, CircleCheck, CircleAlert, ListChecks, MessageSquareReply, CalendarDays, Repeat } from "lucide-react";
+import { Bot, Loader2, RefreshCw, Send, Square, Copy, Check, KeyRound, QrCode, CircleCheck, CircleAlert, ListChecks, MessageSquareReply, CalendarDays, Repeat, Timer } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { getAuthToken } from "@/lib/auth";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
@@ -14,7 +15,7 @@ import {
 
 // WhatsApp bot control: the bot runs on the owner's PC and takes its work from here.
 
-interface Agent { hasToken: boolean; online: boolean; lastSeen: string | null; waState: string; waCheckedAt: string | null; busy: boolean; version: string }
+interface Agent { hasToken: boolean; online: boolean; lastSeen: string | null; waState: string; waCheckedAt: string | null; busy: boolean; version: string; pace?: { gapMin: number; gapMax: number; dailyCap: number } }
 interface PlanCustomer { name: string; phone: string; products?: { product: string; expiry: string; left: number }[]; sentDay?: string }
 interface Plan { generatedAt?: string; send?: PlanCustomer[]; followups?: PlanCustomer[]; skipped?: { name: string; phone?: string; product?: string; reason: string }[]; cap?: number; sentToday?: number }
 interface Job {
@@ -109,6 +110,8 @@ export default function WhatsAppBot() {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const timer = useRef<number | null>(null);
+  const [pace, setPace] = useState<{ gapMin: string; gapMax: string; dailyCap: string } | null>(null);
+  const [savingPace, setSavingPace] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -151,6 +154,29 @@ export default function WhatsAppBot() {
     await api(`/bot/jobs/${id}/cancel`, { method: "POST" });
     toast({ title: "Stopping. The bot stops before the next customer." });
     load();
+  };
+
+  // Fill the pace form once from the server; after that it holds what the owner types.
+  useEffect(() => {
+    const p = data?.agent?.pace;
+    if (p && !pace) setPace({ gapMin: String(p.gapMin), gapMax: String(p.gapMax), dailyCap: String(p.dailyCap) });
+  }, [data, pace]);
+
+  const savePace = async () => {
+    if (!pace) return;
+    setSavingPace(true);
+    try {
+      const res = await api("/bot/settings", { method: "POST", body: JSON.stringify({ gapMin: Number(pace.gapMin), gapMax: Number(pace.gapMax), dailyCap: Number(pace.dailyCap) }) });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || "Failed");
+      setPace({ gapMin: String(out.pace.gapMin), gapMax: String(out.pace.gapMax), dailyCap: String(out.pace.dailyCap) });
+      toast({ title: "Saved", description: `${out.pace.gapMin}-${out.pace.gapMax} seconds between messages, at most ${out.pace.dailyCap} a day. Used from the next run.` });
+      load();
+    } catch (e: any) {
+      toast({ title: "Could not save", description: e.message, variant: "destructive" });
+    } finally {
+      setSavingPace(false);
+    }
   };
 
   const makeToken = async () => {
@@ -219,6 +245,32 @@ export default function WhatsAppBot() {
               </div>
             </div>
           )}
+        </Card>
+
+        {/* Sending pace */}
+        <Card>
+          <CardHeader className="pb-2"><CardTitle className="text-base flex items-center gap-2"><Timer size={16} /> Sending speed</CardTitle></CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="text-xs text-muted-foreground space-y-1">
+                <span>Wait at least (seconds)</span>
+                <Input type="number" min={15} max={600} className="w-28" value={pace?.gapMin ?? ""} onChange={(e) => setPace((p) => p && { ...p, gapMin: e.target.value })} />
+              </label>
+              <label className="text-xs text-muted-foreground space-y-1">
+                <span>Wait at most (seconds)</span>
+                <Input type="number" min={15} max={600} className="w-28" value={pace?.gapMax ?? ""} onChange={(e) => setPace((p) => p && { ...p, gapMax: e.target.value })} />
+              </label>
+              <label className="text-xs text-muted-foreground space-y-1">
+                <span>Most messages a day</span>
+                <Input type="number" min={1} max={100} className="w-28" value={pace?.dailyCap ?? ""} onChange={(e) => setPace((p) => p && { ...p, dailyCap: e.target.value })} />
+              </label>
+              <Button size="sm" onClick={savePace} disabled={!pace || savingPace}>{savingPace ? <Loader2 size={14} className="animate-spin" /> : "Save"}</Button>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              The bot waits a random time between these two numbers before each message, so it looks less like a machine. Shorter waits or more
+              messages a day raise the risk of a WhatsApp ban. Smallest wait allowed: 15 seconds. Default: 30-90 seconds, 40 a day.
+            </p>
+          </CardContent>
         </Card>
 
         {/* Running work */}

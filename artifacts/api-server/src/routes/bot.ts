@@ -20,6 +20,14 @@ const hash = (t: string) => crypto.createHash("sha256").update(t).digest("hex");
 const dhakaDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dhaka", year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 const str = (v: unknown, max = 300) => (typeof v === "string" ? v.slice(0, max) : "");
 
+export const PACE_LIMITS = { gapMin: 15, gapMax: 600, capMin: 1, capMax: 100 };
+function paceOf(a: any) {
+  const gapMin = Math.min(PACE_LIMITS.gapMax, Math.max(PACE_LIMITS.gapMin, Math.round(Number(a?.gapMin ?? 30)) || 30));
+  const gapMax = Math.min(PACE_LIMITS.gapMax, Math.max(gapMin, Math.round(Number(a?.gapMax ?? 90)) || 90));
+  const dailyCap = Math.min(PACE_LIMITS.capMax, Math.max(PACE_LIMITS.capMin, Math.round(Number(a?.dailyCap ?? 40)) || 40));
+  return { gapMin, gapMax, dailyCap };
+}
+
 function agentView(a: any) {
   const online = Boolean(a?.lastSeen && Date.now() - new Date(a.lastSeen).getTime() < ONLINE_MS);
   return {
@@ -31,6 +39,7 @@ function agentView(a: any) {
     waCheckedAt: a?.waCheckedAt ?? null,
     busy: online ? Boolean(a?.busy) : false,
     version: a?.version || "",
+    pace: paceOf(a),
   };
 }
 
@@ -157,6 +166,13 @@ router.post("/bot/jobs/:id/cancel", async (req, res): Promise<void> => {
   res.json({ job: jobView(j.toObject()) });
 });
 
+router.post("/bot/settings", async (req, res): Promise<void> => {
+  const sellerId = (req as any).currentUser.sellerId;
+  const pace = paceOf(req.body || {});
+  await BotAgent.updateOne({ sellerId }, { $set: pace }, { upsert: true });
+  res.json({ pace });
+});
+
 // A new token replaces the old one, so a lost or leaked token can be cut off here.
 router.post("/bot/token", async (req, res): Promise<void> => {
   const sellerId = (req as any).currentUser.sellerId;
@@ -226,7 +242,7 @@ router.post("/bot/agent/claim", async (req, res): Promise<void> => {
     { sort: { createdAt: 1 }, new: true },
   ).lean();
   await BotAgent.updateOne({ _id: (req as any).botAgent._id }, { $set: { lastSeen: new Date() } });
-  res.json({ job: jobView(j) });
+  res.json({ job: jobView(j), pace: paceOf((req as any).botAgent) });
 });
 
 router.post("/bot/agent/jobs/:id", async (req, res): Promise<void> => {
