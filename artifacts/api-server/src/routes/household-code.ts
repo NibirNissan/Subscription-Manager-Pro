@@ -95,7 +95,9 @@ router.get("/admin/household-code/mails", async (req, res): Promise<void> => {
     } else {
       filter = { customerName: { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" } };
     }
-    const subs = await Sub.find({ ...filter, isDeleted: { $ne: true } }).limit(30).lean() as any[];
+    // Same set as the dashboard: no deleted, no cancelled entries.
+    const subs = await Sub.find({ ...filter, isDeleted: { $ne: true }, isCancelled: { $ne: true } })
+      .sort({ expiryDate: -1 }).limit(30).lean() as any[];
     matches = subs.map(s => ({
       customerName: s.customerName,
       phone: s.whatsappNumber,
