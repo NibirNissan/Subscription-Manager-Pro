@@ -18,6 +18,7 @@ import ManageEmployees from "@/pages/manage-employees";
 import SaasNetwork from "@/pages/saas-network";
 import DynamicPortal from "@/pages/dynamic-portal";
 import CustomerHome from "@/pages/customer-home";
+import HouseholdCodeSettings from "@/pages/household-code-settings";
 import BrandingSettings from "@/pages/branding-settings";
 import ImportSubscriptions from "@/pages/import-subscriptions";
 import CategoryManager from "@/pages/category-manager";
@@ -72,6 +73,7 @@ function Router() {
       <Route path="/admin/import" component={ImportSubscriptions} />
       <Route path="/admin/categories" component={CategoryManager} />
       <Route path="/admin/trash" component={Trash} />
+      <Route path="/admin/netflix-code" component={HouseholdCodeSettings} />
       <Route path="/admin/knowledge-base" component={KnowledgeBase} />
       <Route path="/pricing" component={Pricing} />
       <Route path="/feature-requests" component={FeatureRequests} />

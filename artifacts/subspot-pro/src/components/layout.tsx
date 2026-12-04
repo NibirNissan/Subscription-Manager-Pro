@@ -3,7 +3,7 @@ import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken, setAuthToken, getAuthToken } from "@/lib/auth";
 import {
   LayoutDashboard, Users, CircleDollarSign, LogOut, Menu, X, Tag,
-  ShoppingBag, UserCog, Globe, Settings, LayoutGrid, Trash2, BookOpen,
+  ShoppingBag, UserCog, Globe, KeyRound, Settings, LayoutGrid, Trash2, BookOpen,
   ShieldCheck, Lock, Zap, Star, MessageSquarePlus, Clock, Receipt,
 } from "lucide-react";
 import { useLogout } from "@workspace/api-client-react";
@@ -57,19 +57,21 @@ export function Layout({ children }: LayoutProps) {
     window.location.href = "/login";
   };
 
-  if (!user) return null;
-
-  const isSuperAdmin = (user as any).isSuperAdmin;
-  const planStatus = (user as any).planStatus || "trial";
-  const planType = (user as any).planType || "trial";
-  const isPro = planStatus === "active" || isSuperAdmin;
-
+  // Hooks must run before any early return (otherwise React error #310
+  // when the user finishes loading after the first render).
+  const isSuperAdmin = Boolean((user as any)?.isSuperAdmin);
   const { data: frUnread } = useQuery<{ count: number }>({
     queryKey: ["fr-unread-count"],
     queryFn: fetchUnreadFR,
-    enabled: !!isSuperAdmin,
+    enabled: isSuperAdmin,
     refetchInterval: 60000,
   });
+
+  if (!user) return null;
+
+  const planStatus = (user as any).planStatus || "trial";
+  const planType = (user as any).planType || "trial";
+  const isPro = planStatus === "active" || isSuperAdmin;
   const frUnreadCount = frUnread?.count ?? 0;
   const businessName = user.businessName || "Subspot Pro";
   const logoUrl = user.logoUrl || "";
@@ -96,6 +98,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/shop-manager", label: "Shop Manager", icon: ShoppingBag, roles: ["admin"], pro: true, permission: "shop" },
     { href: "/manage-employees", label: "Employees", icon: UserCog, roles: ["admin"], pro: true, permission: null },
     ...(isSuperAdmin ? [{ href: "/saas-network", label: "SaaS Network", icon: Globe, roles: ["admin"], pro: false, permission: null }] : []),
+    ...(isSuperAdmin ? [{ href: "/admin/netflix-code", label: "Netflix Code", icon: KeyRound, roles: ["admin"], pro: false, permission: null }] : []),
     { href: "/branding-settings", label: "Branding Settings", icon: Settings, roles: ["admin"], pro: false, permission: "settings" },
     { href: "/admin/knowledge-base", label: "AI Support", icon: BookOpen, roles: ["admin"], pro: true, permission: null },
     { href: "/feature-requests", label: "Feature Requests", icon: MessageSquarePlus, roles: ["admin"], pro: true, permission: null },
