@@ -31,6 +31,7 @@ import FeatureRequests from "@/pages/feature-requests";
 import Payment from "@/pages/payment";
 import BillingHistory from "@/pages/billing-history";
 import NotFound from "@/pages/not-found";
+import Landing from "@/pages/landing";
 
 setAuthTokenGetter(() => getAuthToken());
 
@@ -43,6 +44,11 @@ function PortalBySlug({ params }: { params: { brandSlug: string } }) {
   return params.brandSlug.toLowerCase() === DEFAULT_PORTAL_SLUG.toLowerCase()
     ? <CustomerHome />
     : <DynamicPortal />;
+}
+
+// Visitors who are not signed in see the public front page at "/".
+function Home() {
+  return getAuthToken() ? <Dashboard /> : <Landing />;
 }
 
 function Router() {
@@ -61,7 +67,8 @@ function Router() {
       <Route path="/customer-portal" component={CustomerHome} />
       <Route path="/portal" component={CustomerHome} />
       <Route path="/portal/:brandSlug" component={PortalBySlug} />
-      <Route path="/" component={Dashboard} />
+      <Route path="/welcome" component={Landing} />
+      <Route path="/" component={Home} />
       <Route path="/finance" component={Finance} />
       <Route path="/customers" component={Customers} />
       <Route path="/manage-pricing" component={ManagePricing} />

@@ -17,8 +17,7 @@ import { useToast } from "@/hooks/use-toast";
 import { setAuthToken } from "@/lib/auth";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 import { PWAInstallBanner } from "@/components/pwa-install-banner";
-import { FeatureShowcase, FeatureShowcaseMobile } from "@/components/feature-showcase";
-import { KeyRound, ArrowRight, ExternalLink } from "lucide-react";
+import { KeyRound, ArrowRight, ArrowLeft, ExternalLink } from "lucide-react";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -153,9 +152,17 @@ export default function Login() {
       />
 
       {/* ── Left: Login Form panel ── */}
-      <div className="lg:w-[65%] lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto flex flex-col justify-center items-center px-6 sm:px-12 py-12 relative z-10 min-h-screen scrollbar-dark">
+      <div className="w-full flex flex-col justify-center items-center px-6 sm:px-12 py-12 relative z-10 min-h-screen">
 
         <div className="w-full max-w-sm">
+          <button
+            type="button"
+            onClick={() => setLocation("/")}
+            className="flex items-center gap-1.5 text-xs font-semibold mb-8 transition-colors text-slate-500 hover:text-indigo-300"
+          >
+            <ArrowLeft size={13} /> Back to home
+          </button>
+
           {/* Logo + branding */}
           <div className="flex flex-col items-center mb-10">
             <div
@@ -370,18 +377,10 @@ export default function Login() {
             </a>
           </div>
 
-          {/* Mobile feature showcase */}
-          <FeatureShowcaseMobile />
-
           <p className="text-center text-[10px] mt-6" style={{ color: "rgba(51,65,85,0.9)" }}>
             &copy; {new Date().getFullYear()} The Subspot Pro &middot; Powered by Nibir Nissan
           </p>
         </div>
-      </div>
-
-      {/* ── Right: Feature Showcase (desktop only) ── */}
-      <div className="hidden lg:block lg:w-[35%] relative z-10">
-        <FeatureShowcase />
       </div>
 
       <PWAInstallBanner />
