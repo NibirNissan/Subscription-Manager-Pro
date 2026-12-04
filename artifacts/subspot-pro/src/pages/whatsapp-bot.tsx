@@ -198,7 +198,7 @@ export default function WhatsAppBot() {
 
   return (
     <Layout>
-      <div className="space-y-6 max-w-6xl">
+      <div className="p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto space-y-6">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h1 className="text-xl sm:text-2xl font-bold flex items-center gap-2"><Bot size={22} /> WhatsApp Bot</h1>
