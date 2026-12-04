@@ -82,6 +82,9 @@ type CodeState =
   | { stage: "steps" }
   | { stage: "links"; links: { label: string; url: string }[]; code: string | null }
   | { stage: "get_code_link"; links: { label: string; url: string }[] }
+  | { stage: "tv_update_link"; links: { label: string; url: string }[] }
+  | { stage: "tv_update_pending"; id: string }
+  | { stage: "tv_update_done" }
   | { stage: "loading" }
   | { stage: "code"; code: string; secondsLeft: number; temporary?: boolean }
   | { stage: "not_ready" }
@@ -697,6 +700,32 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
   const color = brandColor(sub.product);
   const t = useTheme();
 
+  // TV Update Household waiting for the shop's approval: check every 8 seconds.
+  useEffect(() => {
+    if (code?.stage !== "tv_update_pending") return;
+    const id = code.id;
+    let stopped = false;
+    const started = Date.now();
+    const tick = async () => {
+      if (stopped) return;
+      try {
+        const res = await fetch(`${API}/api/portal/${slug}/tv-update-status`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
+          body: JSON.stringify({ phone, id }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (stopped) return;
+        if (d.status === "done") { setCode(d.links?.length ? { stage: "tv_update_link", links: d.links } : { stage: "tv_update_done" }); return; }
+        if (d.status === "rejected") { setCode({ stage: "error", message: "এই মুহূর্তে আপডেট দেওয়া যাচ্ছে না। TV তে \"I'm travelling\" চেপে টেম্পোরারি কোড নিন, অথবা WhatsApp এ মেসেজ দিন।" }); return; }
+        if (d.status === "expired" || Date.now() - started > 30 * 60_000) { setCode({ stage: "error", message: "সময় শেষ হয়ে গেছে। TV তে আবার \"Send Email\" চেপে নতুন করে চেষ্টা করুন, অথবা WhatsApp এ মেসেজ দিন।" }); return; }
+      } catch { /* try again */ }
+      timer = setTimeout(tick, 8000);
+    };
+    let timer = setTimeout(tick, 5000);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [code, slug, phone]);
+
   // countdown for a shown code
   useEffect(() => {
     if (code?.stage !== "code" || code.secondsLeft <= 0) return;
@@ -737,6 +766,10 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.type === "links") { setCode({ stage: "links", links: data.links || [], code: data.code || null }); return; }
+      if (res.ok && data.type === "tv_update_link") { setCode({ stage: "tv_update_link", links: data.links || [] }); return; }
+      if (res.ok && data.type === "tv_update_pending") { setCode({ stage: "tv_update_pending", id: data.requestId }); return; }
+      if (data.error === "TV_UPDATE_CONFLICT") { setCode({ stage: "error", message: "এই একাউন্টের আরেকটি TV সম্প্রতি হাউসহোল্ড আপডেট করেছে। এখন আপডেট দিলে ওই TV বন্ধ হয়ে যাবে, তাই অটো আপডেট দেওয়া হয়নি। আপাতত TV তে \"I'm travelling\" চেপে টেম্পোরারি কোড নিন, আর WhatsApp এ মেসেজ দিন। আমরা স্থায়ী সমাধান করে দেব।" }); return; }
+      if (data.error === "TV_UPDATE_LIMIT") { setCode({ stage: "error", message: "আজকে এই একাউন্টে হাউসহোল্ড আপডেটের লিমিট শেষ। আপাতত TV তে \"I'm travelling\" চেপে টেম্পোরারি কোড নিন, অথবা WhatsApp এ মেসেজ দিন।" }); return; }
       if (res.ok && data.type === "get_code_link") { setCode({ stage: "get_code_link", links: data.links || [] }); return; }
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60, temporary: data.mailKind === "temporary_access" }); return; }
       if (data.error === "TV_UPDATE_HOUSEHOLD") { setCode({ stage: "error", message: "আপনার TV তে \"Update Household\" এসেছে। একই একাউন্টে অন্য TV থাকলে এটা তাদের সমস্যা করে, তাই এটা আমরা দেখে ঠিক করে দিই। WhatsApp এ একটা মেসেজ দিন। তাড়া থাকলে TV তে \"I'm travelling\" / \"Watch temporarily\" চেপে টেম্পোরারি কোড নিন।" }); return; }
@@ -912,6 +945,44 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
                     </div>
                   </>
                 )}
+              </div>
+            )}
+            {code.stage === "tv_update_pending" && (
+              <div className="py-1 text-center">
+                <Loader2 size={22} className="animate-spin mx-auto text-slate-500" />
+                <p className="font-semibold text-sm mt-2">আপনার রিকোয়েস্ট পাঠানো হয়েছে</p>
+                <p className="text-sm text-slate-600 mt-1">একই একাউন্টের অন্য TV যেন বন্ধ না হয়, তাই আমরা একবার চেক করে অনুমতি দিই। এই পেজটা খোলা রাখুন, অনুমতি পেলেই এখানে বাটন চলে আসবে।</p>
+                {wa && (
+                  <a href={waLink(wa, codeHelpText)} target="_blank" rel="noopener noreferrer"
+                     className="mt-3 w-full h-10 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm flex items-center justify-center">
+                    তাড়া থাকলে WhatsApp এ জানান
+                  </a>
+                )}
+              </div>
+            )}
+            {code.stage === "tv_update_link" && (
+              <div className="py-1">
+                <p className="font-semibold text-sm">হাউসহোল্ড আপডেট করুন ✅</p>
+                <ol className="text-sm text-slate-600 mt-2 space-y-1.5 list-decimal pl-5">
+                  <li>নিচের লাল বাটনে চাপুন।</li>
+                  <li>Netflix এর পেজে কনফার্ম করুন।</li>
+                  <li>TV তে ফিরে গিয়ে Netflix আবার চালু করুন।</li>
+                </ol>
+                <div className="mt-3 grid gap-2">
+                  {code.links.map((l, i) => (
+                    <a key={i} href={l.url} target="_blank" rel="noopener noreferrer"
+                       className="h-11 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-sm flex items-center justify-center">
+                      {l.label || "Update Household"}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+            {code.stage === "tv_update_done" && (
+              <div className="py-2 text-center">
+                <CheckCircle2 size={26} className="mx-auto text-emerald-600" />
+                <p className="font-semibold text-sm mt-2">আপনার TV এর হাউসহোল্ড আপডেট হয়ে গেছে</p>
+                <p className="text-sm text-slate-600 mt-1">TV তে Netflix বন্ধ করে আবার চালু করুন।</p>
               </div>
             )}
             {code.stage === "get_code_link" && (

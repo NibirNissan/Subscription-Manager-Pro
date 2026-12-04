@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { format } from "date-fns";
-import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle, Search, Copy, Check, ExternalLink, Activity, MailPlus, Users, Inbox, ScrollText } from "lucide-react";
+import { KeyRound, Loader2, RefreshCw, PlugZap, Save, ShieldOff, CheckCircle2, AlertTriangle, Search, Copy, Check, ExternalLink, Activity, MailPlus, Users, Inbox, ScrollText, Tv, XCircle, ArrowRightLeft } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { Layout } from "@/components/layout";
 import { useAuth, getAuthToken } from "@/lib/auth";
@@ -25,6 +25,12 @@ interface Settings {
   allowTv: boolean;
   shareHouseholdLinks: boolean;
   blockedPhones: string[];
+  tvUpdateEnabled: boolean;
+  tvUpdateMode: "approval" | "direct";
+  tvUpdateMaxPerAccountPerDay: number;
+  tvUpdateCooldownDays: number;
+  tvLoopDays: number;
+  tvLoopUsers: number;
   mailboxConfigured: boolean;
   mailboxUser: string;
   mailboxSource?: "portal" | "render" | "";
@@ -55,6 +61,8 @@ const RESULT_LABEL: Record<string, { text: string; cls: string }> = {
   blocked: { text: "Blocked", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
   expired: { text: "Expired", cls: "bg-slate-500/15 text-slate-400 border-slate-500/30" },
   tv: { text: "TV", cls: "bg-slate-500/15 text-slate-400 border-slate-500/30" },
+  tv_pending: { text: "TV update asked", cls: "bg-sky-500/15 text-sky-400 border-sky-500/30" },
+  tv_blocked: { text: "TV update blocked", cls: "bg-orange-500/15 text-orange-400 border-orange-500/30" },
   not_found: { text: "Not found", cls: "bg-slate-500/15 text-slate-400 border-slate-500/30" },
   error: { text: "Error", cls: "bg-red-500/15 text-red-400 border-red-500/30" },
 };
@@ -73,6 +81,7 @@ const TABS = [
   { id: "forwarding", label: "Forwarding status", icon: Activity },
   { id: "add", label: "Add Gmail", icon: MailPlus },
   { id: "customers", label: "Customer access", icon: Users },
+  { id: "tv", label: "TV Household", icon: Tv },
   { id: "mailbox", label: "Master mailbox", icon: Inbox },
   { id: "logs", label: "Request log", icon: ScrollText },
 ] as const;
@@ -210,6 +219,7 @@ export default function HouseholdCodeSettings() {
         {tab === "find" && <CodeFinder mailboxReady={Boolean(s?.mailboxConfigured)} />}
         {tab === "forwarding" && <ForwardingStatus mailboxReady={Boolean(s?.mailboxConfigured)} />}
         {tab === "add" && <AddAccount master={s?.mailboxUser || ""} />}
+        {tab === "tv" && (s ? <TvHouseholdTab s={s} setS={setS} save={save} saving={saving} /> : <Loader2 className="animate-spin text-indigo-400" />)}
 
         {(tab === "customers" || tab === "mailbox") && (!s ? (
           <Loader2 className="animate-spin text-indigo-400" />
@@ -924,5 +934,261 @@ function MasterMailbox({ s, onChange }: { s: Settings; onChange: (d: Partial<Set
         </div>
       </CardContent>
     </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// TV Update Household: only one TV per Netflix account can be in its
+// household. Settings, requests waiting for approval, who updated when,
+// and accounts where TV customers keep kicking each other out (loops).
+// ---------------------------------------------------------------------------
+
+interface TvWarning { kind: "limit" | "other_user"; text: string }
+interface TvRow {
+  id: string; accountEmail: string; product: string; phone: string; customerName: string; profileName: string;
+  status: string; reason: string; source: string; linkUrl: string; linkLabel: string; createdAt: string; decidedAt: string; decidedBy: string;
+  warnings?: TvWarning[];
+}
+interface TvLoop {
+  accountEmail: string; product: string;
+  users: { phone: string; customerName: string; profileName: string; updates: number; blocked: number; lastAt: string }[];
+  suggestions: { loginEmail: string; usedSlots: number; totalSlots: number; tvUsers: number }[];
+}
+
+const TV_STATUS: Record<string, string> = {
+  pending: "bg-sky-500/15 text-sky-400 border-sky-500/30",
+  done: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  rejected: "bg-red-500/15 text-red-400 border-red-500/30",
+  blocked: "bg-orange-500/15 text-orange-400 border-orange-500/30",
+  expired: "bg-slate-500/15 text-slate-400 border-slate-500/30",
+};
+
+function TvHouseholdTab({ s, setS, save, saving }: { s: Settings; setS: (s: Settings) => void; save: (p?: Partial<Settings>) => Promise<void>; saving: boolean }) {
+  const { toast } = useToast();
+  const [data, setData] = useState<{ pending: TvRow[]; history: TvRow[]; loops: TvLoop[] } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState("");
+  const [logPhone, setLogPhone] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await api("/admin/household-code/tv-updates");
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Could not load");
+      setData(d);
+    } catch (e: any) {
+      toast({ title: "Could not load TV updates", description: e.message, variant: "destructive" });
+    } finally {
+      setLoading(false);
+    }
+  }, [toast]);
+  useEffect(() => { load(); }, [load]);
+  // New requests show up without a refresh while the tab is open.
+  useEffect(() => { const t = setInterval(load, 30_000); return () => clearInterval(t); }, [load]);
+
+  async function act(row: TvRow, action: "approve" | "done" | "reject") {
+    if (action === "done" && row.linkUrl) window.open(row.linkUrl, "_blank", "noopener,noreferrer");
+    setBusy(row.id + action);
+    try {
+      const r = await api(`/admin/household-code/tv-updates/${row.id}/${action}`, { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      toast({ title: action === "reject" ? "Rejected" : action === "done" ? "Marked as updated" : "Approved, customer gets the button" });
+      load();
+    } catch (e: any) {
+      toast({ title: "Could not update", description: e.message, variant: "destructive" });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function logManual() {
+    setBusy("log");
+    try {
+      const r = await api("/admin/household-code/tv-updates/log", { method: "POST", body: JSON.stringify({ phone: logPhone }) });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      toast({ title: `Logged for ${d.row.customerName || d.row.phone}`, description: d.warnings?.length ? d.warnings.map((w: TvWarning) => w.text).join(" ") : undefined });
+      setLogPhone("");
+      load();
+    } catch (e: any) {
+      toast({ title: "Could not log", description: e.message, variant: "destructive" });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <Card className="border-slate-800">
+        <CardHeader><CardTitle className="text-base flex items-center gap-2"><Tv size={16} /> TV Update Household from the portal</CardTitle></CardHeader>
+        <CardContent className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Only for TV customers whose TV shows "Update Household" (no code). Codes for sign-in, Watch temporarily and I'm travelling are not affected.
+            One Netflix account keeps only one TV in its household, so updating one TV kicks the other TV on that account out.
+          </p>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <p className="font-medium">Allow TV Update Household requests</p>
+              <p className="text-sm text-muted-foreground">{s.tvUpdateEnabled ? "ON." : "OFF. TV customers are told to message you on WhatsApp."}</p>
+            </div>
+            <Switch checked={s.tvUpdateEnabled} disabled={saving} onCheckedChange={v => save({ tvUpdateEnabled: v })} />
+          </div>
+          <div>
+            <p className="font-medium mb-2">Mode</p>
+            <div className="grid sm:grid-cols-2 gap-2">
+              {([
+                ["approval", "You approve each one (recommended)", "The customer's request waits here with any warnings. You approve, reject, or open the link yourself."],
+                ["direct", "Customer updates directly", "The customer gets the Netflix button at once, unless a limit below blocks it."],
+              ] as const).map(([v, title, text]) => (
+                <button key={v} type="button" onClick={() => save({ tvUpdateMode: v })} disabled={saving}
+                  className={`text-left rounded-lg border p-3 transition-colors ${s.tvUpdateMode === v ? "border-indigo-500 bg-indigo-500/10" : "border-slate-800 hover:border-slate-600"}`}>
+                  <p className="font-medium text-sm">{title}</p>
+                  <p className="text-xs text-muted-foreground mt-1">{text}</p>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <NumberField label="Max updates per account per day" value={s.tvUpdateMaxPerAccountPerDay} onChange={v => setS({ ...s, tvUpdateMaxPerAccountPerDay: v })} />
+            <NumberField label="Block if another TV user updated in the last (days)" value={s.tvUpdateCooldownDays} onChange={v => setS({ ...s, tvUpdateCooldownDays: v })} />
+            <NumberField label="Loop check window (days)" value={s.tvLoopDays} onChange={v => setS({ ...s, tvLoopDays: v })} />
+            <NumberField label="Loop = different TV users on one account" value={s.tvLoopUsers} onChange={v => setS({ ...s, tvLoopUsers: v })} />
+          </div>
+          <p className="text-xs text-muted-foreground">In approval mode these rules show as warnings on the request. In direct mode they block the update, and the customer is told to use a temporary code and message you.</p>
+          <Button onClick={() => save()} disabled={saving} className="gap-1.5">
+            {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />} Save limits
+          </Button>
+        </CardContent>
+      </Card>
+
+      <Card className="border-sky-500/30">
+        <CardHeader className="flex flex-row items-center justify-between gap-2">
+          <CardTitle className="text-base">Waiting for you {data && data.pending.length > 0 && <Badge className="ml-1">{data.pending.length}</Badge>}</CardTitle>
+          <Button size="sm" variant="outline" onClick={load} disabled={loading} className="gap-1.5">
+            {loading ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />} Refresh
+          </Button>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {data && data.pending.length === 0 && <p className="text-sm text-muted-foreground">No TV update requests right now. Requests expire after 30 minutes because Netflix links stop working.</p>}
+          {data?.pending.map(r => (
+            <div key={r.id} className="rounded-xl border border-slate-800 p-4 space-y-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-medium">{r.customerName || r.phone} {r.profileName && <span className="text-muted-foreground text-sm">· {r.profileName}</span>}</p>
+                  <p className="text-xs text-muted-foreground font-mono">{r.accountEmail} · {r.phone}</p>
+                </div>
+                <span className="text-xs text-muted-foreground">{formatDistanceToNow(new Date(r.createdAt), { addSuffix: true })}</span>
+              </div>
+              {(r.warnings || []).map((w, i) => (
+                <p key={i} className="text-sm rounded-lg bg-orange-500/10 border border-orange-500/30 text-orange-300 px-3 py-2 flex gap-2">
+                  <AlertTriangle size={15} className="shrink-0 mt-0.5" /> {w.text}
+                </p>
+              ))}
+              {!r.warnings?.length && <p className="text-sm text-emerald-400 flex items-center gap-1.5"><CheckCircle2 size={14} /> No other TV customer on this account updated recently.</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" onClick={() => act(r, "approve")} disabled={Boolean(busy)} className="gap-1.5">
+                  <CheckCircle2 size={14} /> Approve (customer presses the button)
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => act(r, "done")} disabled={Boolean(busy) || !r.linkUrl} className="gap-1.5">
+                  <ExternalLink size={14} /> Open link and update myself
+                </Button>
+                <Button size="sm" variant="ghost" onClick={() => act(r, "reject")} disabled={Boolean(busy)} className="gap-1.5 text-red-400">
+                  <XCircle size={14} /> Reject
+                </Button>
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+
+      {data && data.loops.length > 0 && (
+        <Card className="border-red-500/40">
+          <CardHeader><CardTitle className="text-base flex items-center gap-2 text-red-400"><AlertTriangle size={16} /> Loop: TV customers kicking each other out</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <p className="text-sm text-muted-foreground">These accounts had {s.tvLoopUsers}+ different TV customers updating household in the last {s.tvLoopDays} days. Move one of them to another account (Dashboard, Change category / Shift). Nothing is moved automatically.</p>
+            {data.loops.map(l => (
+              <div key={l.accountEmail} className="rounded-xl border border-slate-800 p-4 space-y-3">
+                <p className="font-mono text-sm">{l.accountEmail} <span className="text-muted-foreground font-sans">· {l.product}</span></p>
+                <div className="flex flex-wrap gap-2">
+                  {l.users.map(u => (
+                    <div key={u.phone} className="rounded-lg border border-slate-800 px-3 py-2 text-xs">
+                      <span className="font-medium text-sm">{u.customerName || u.phone}</span>{u.profileName && <span className="text-muted-foreground"> · {u.profileName}</span>}
+                      <div className="text-muted-foreground">{u.updates} update(s){u.blocked ? `, ${u.blocked} blocked` : ""} · last {formatDistanceToNow(new Date(u.lastAt), { addSuffix: true })}</div>
+                    </div>
+                  ))}
+                </div>
+                <div>
+                  <p className="text-sm font-medium flex items-center gap-1.5"><ArrowRightLeft size={14} /> Suggested accounts to move one customer to</p>
+                  {l.suggestions.length === 0 ? (
+                    <p className="text-xs text-muted-foreground mt-1">No {l.product} account with a free slot found in Inventory.</p>
+                  ) : (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {l.suggestions.map(x => (
+                        <div key={x.loginEmail} className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2 text-xs">
+                          <span className="font-mono">{x.loginEmail}</span>
+                          <div className="text-muted-foreground">{x.tvUsers === 0 ? "no TV user" : `${x.tvUsers} TV user(s)`} · {x.usedSlots}/{x.totalSlots} slots used</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
+      <Card className="border-slate-800">
+        <CardHeader><CardTitle className="text-base">Log an update you did yourself</CardTitle></CardHeader>
+        <CardContent className="space-y-2">
+          <p className="text-sm text-muted-foreground">Updated a TV household from WhatsApp? Log it here so the limits and loop warnings know.</p>
+          <form className="flex flex-col sm:flex-row gap-2" onSubmit={e => { e.preventDefault(); logManual(); }}>
+            <Input value={logPhone} onChange={e => setLogPhone(e.target.value)} placeholder="Customer phone number" className="flex-1" />
+            <Button type="submit" disabled={busy === "log" || logPhone.replace(/\D/g, "").length < 10} className="gap-1.5">
+              {busy === "log" ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Log update
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card className="border-slate-800">
+        <CardHeader><CardTitle className="text-base">Who updated when (last {s.tvLoopDays} days)</CardTitle></CardHeader>
+        <CardContent>
+          {!data || data.history.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nothing yet.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>When</TableHead>
+                    <TableHead>Customer</TableHead>
+                    <TableHead>Account</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Note</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {data.history.map(r => (
+                    <TableRow key={r.id}>
+                      <TableCell className="whitespace-nowrap text-xs">{format(new Date(r.createdAt), "d MMM, h:mm a")}</TableCell>
+                      <TableCell className="text-sm">{r.customerName || r.phone}<div className="text-xs text-muted-foreground">{r.phone}{r.profileName ? ` · ${r.profileName}` : ""}</div></TableCell>
+                      <TableCell className="font-mono text-xs">{r.accountEmail}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline" className={TV_STATUS[r.status] || ""}>{r.status}</Badge>
+                        <div className="text-[10px] text-muted-foreground mt-0.5">{r.source === "admin" ? "logged by admin" : r.decidedBy && r.decidedBy !== "auto" ? `by ${r.decidedBy}` : r.decidedBy === "auto" ? "direct" : ""}</div>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground max-w-xs">{r.reason && r.reason !== "direct" ? r.reason.replace(/(limit|other_user): /g, "") : ""}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+    </div>
   );
 }
