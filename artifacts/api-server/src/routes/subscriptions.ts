@@ -118,6 +118,7 @@ function formatSubscription(sub: any) {
     isOneTime,
     followUpStatus: sub.followUpStatus || "Pending",
     reminderNote: sub.reminderNote || "",
+    botQueuedAt: sub.botQueuedAt ? new Date(sub.botQueuedAt).toISOString() : null,
     customerEmail: sub.customerEmail || "",
     price: sub.price,
     durationMonths: sub.durationMonths || 1,
@@ -829,13 +830,27 @@ router.post("/subscriptions/bulk-action", requireAuth, requireAdmin, async (req,
       break;
     }
     case "mark-messaged": {
-      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Messaged" } });
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Messaged", botQueuedAt: null } });
       res.json({ affected: validIds.length });
       break;
     }
     case "hide": {
-      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Cancelled" } });
+      await Sub.updateMany({ _id: { $in: validIds } }, { $set: { followUpStatus: "Cancelled", botQueuedAt: null } });
       res.json({ affected: validIds.length });
+      break;
+    }
+    case "queue-bot": {
+      // Only live, Pending, recurring subscriptions go to the WhatsApp bot queue.
+      const r = await Sub.updateMany(
+        { _id: { $in: validIds }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, isOneTime: { $ne: true }, followUpStatus: { $in: ["Pending", null] } },
+        { $set: { botQueuedAt: new Date() } },
+      );
+      res.json({ affected: r.modifiedCount ?? 0, skipped: validIds.length - (r.matchedCount ?? 0) });
+      break;
+    }
+    case "unqueue-bot": {
+      const r = await Sub.updateMany({ _id: { $in: validIds } }, { $set: { botQueuedAt: null } });
+      res.json({ affected: r.modifiedCount ?? 0 });
       break;
     }
     default:

@@ -35,6 +35,8 @@ const subscriptionSchema = new mongoose.Schema({
   monthlyPrice: { type: Number, default: 0 },
   isOneTime: { type: Boolean, default: false },
   followUpStatus: { type: String, default: "Pending", enum: ["Pending", "Messaged", "Will Renew", "Cancelled"] },
+  // Set when the admin picks this reminder for the WhatsApp bot on their PC; the bot clears it after handling.
+  botQueuedAt: { type: Date, default: null },
   isCancelled: { type: Boolean, default: false },
   cancelledAt: { type: Date, default: null },
   isDeleted: { type: Boolean, default: false },
