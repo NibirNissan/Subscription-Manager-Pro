@@ -261,6 +261,21 @@ const CSS = `
 @keyframes lp-spin { to { transform: rotate(360deg); } }
 .lp-ring { background: conic-gradient(from 0deg, transparent, rgba(var(--c1-rgb),.75), transparent 40%); animation: lp-spin 9s linear infinite; }
 
+/* scroll-following 3D membership card */
+.lp > section, .lp > footer { position: relative; z-index: 1; }
+.lp-fly { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; will-change: transform, opacity; opacity: 0; }
+.lp-fly-card { width: 230px; height: 145px; position: relative; transform-style: preserve-3d; }
+.lp-fly-face { position: absolute; inset: 0; border-radius: 16px; backface-visibility: hidden; -webkit-backface-visibility: hidden; overflow: hidden; }
+.lp-fly-front { background: linear-gradient(135deg, var(--c3) -10%, var(--c1) 45%, var(--c2) 110%);
+                box-shadow: inset 0 1px 0 rgba(255,255,255,.45), inset 0 -1px 0 rgba(0,0,0,.25); }
+.lp-fly-front::after { content:""; position:absolute; inset:-40% -60%; background: linear-gradient(105deg, transparent 40%, rgba(255,255,255,.38) 50%, transparent 60%);
+                       transform: translateX(var(--shine, -30%)); }
+.lp-fly-back { transform: rotateY(180deg); background: linear-gradient(160deg, var(--surface-a, #1b1b2e), var(--surface-b, #0c0c18)); border: 1px solid rgba(var(--c1-rgb),.35); }
+.lp-fly-edge { position: absolute; inset: 0; border-radius: 16px; background: rgba(var(--c2-rgb), .9); }
+.lp-fly-shadow { position:absolute; left: 10%; right: 10%; top: 115%; height: 30px; border-radius: 50%; background: rgba(var(--c1-rgb),.45); filter: blur(22px); }
+@media (max-width: 767px) { .lp-fly-card { width: 150px; height: 95px; } .lp-fly-face, .lp-fly-edge { border-radius: 11px; } }
+@media (prefers-reduced-motion: reduce) { .lp-fly { display: none; } }
+
 @media (prefers-reduced-motion: reduce) {
   .lp-reveal { opacity:1; transform:none; filter:none; transition:none; }
   .lp-marquee-track, .lp-float, .lp-blink, .lp-ring, .lp-shimmer { animation:none; }
@@ -404,6 +419,7 @@ export default function Landing() {
     <div ref={rootRef} className="lp min-h-screen relative overflow-x-clip" data-tone={theme} style={THEMES[theme] as CSSProperties}>
       <style>{CSS}</style>
       <div className="fixed top-0 inset-x-0 h-[2px] z-[60] lp-progress" />
+      <ScrollCard />
 
       {/* ── Nav ── */}
       <header
@@ -595,6 +611,93 @@ export default function Landing() {
           </div>
         </div>
       </footer>
+    </div>
+  );
+}
+
+// ─── 3D membership card that drifts top-right → bottom-left as you scroll ──
+function ScrollCard() {
+  const ref = useRef<HTMLDivElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    const card = cardRef.current;
+    if (!el || !card || reducedMotion()) return;
+    let target = 0;
+    let cur = 0;
+    let raf = 0;
+    const measure = () => {
+      const hero = document.getElementById("top");
+      const start = hero ? hero.offsetHeight * 0.55 : window.innerHeight * 0.6;
+      const end = document.documentElement.scrollHeight - window.innerHeight;
+      target = Math.max(0, Math.min(1, (window.scrollY - start) / Math.max(1, end - start)));
+    };
+    const tick = () => {
+      // ease toward the scroll position so the card glides with a little inertia
+      cur += (target - cur) * 0.08;
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const w = card.offsetWidth;
+      const h = card.offsetHeight;
+      const x = (vw - w - vw * 0.04) + (vw * 0.04 - (vw - w - vw * 0.08)) * cur; // right → left
+      const y = vh * 0.14 + (vh * 0.86 - h - vh * 0.14) * cur; // top → bottom
+      const arc = Math.sin(cur * Math.PI) * vw * 0.06; // slight curve so the path isn't a straight line
+      const fade = Math.min(1, target * 12) * (vw < 768 ? 0.55 : 0.95);
+      el.style.opacity = String(fade);
+      el.style.transform = `translate3d(${(x - arc).toFixed(1)}px, ${y.toFixed(1)}px, 0)`;
+      // sway in 3D but never turn edge-on, so it reads well wherever the scroll stops
+      const sway = Math.sin(cur * Math.PI * 3);
+      card.style.transform = `perspective(900px) rotateX(${(22 - cur * 14 + sway * 8).toFixed(2)}deg) rotateY(${(-28 + sway * 38).toFixed(2)}deg) rotateZ(${(-14 + cur * 26).toFixed(2)}deg)`;
+      card.style.setProperty("--shine", `${(-60 + ((cur * 900) % 120)).toFixed(1)}%`);
+      if (Math.abs(target - cur) > 0.0005) raf = requestAnimationFrame(tick);
+      else raf = 0;
+    };
+    const kick = () => {
+      measure();
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    kick();
+    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("resize", kick);
+    return () => {
+      window.removeEventListener("scroll", kick);
+      window.removeEventListener("resize", kick);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  return (
+    <div ref={ref} className="lp-fly" aria-hidden="true">
+      <div ref={cardRef} className="lp-fly-card">
+        {/* thickness */}
+        {[1, 2, 3, 4, 5].map((z) => (
+          <div key={z} className="lp-fly-edge" style={{ transform: `translateZ(${-z}px)` }} />
+        ))}
+        <div className="lp-fly-face lp-fly-front p-4 md:p-5 flex flex-col text-white">
+          <div className="flex items-center justify-between">
+            <span className="text-[9px] md:text-[11px] font-black tracking-[0.25em]">PREMIUM</span>
+            <PlayCircle className="w-4 h-4 md:w-5 md:h-5" />
+          </div>
+          <div className="mt-2 md:mt-3 w-7 h-5 md:w-9 md:h-7 rounded-md" style={{ background: "linear-gradient(135deg, #fde68a, #d97706)", boxShadow: "inset 0 0 0 1px rgba(0,0,0,.2)" }} />
+          <p className="mt-auto font-mono text-[10px] md:text-sm tracking-[0.2em] opacity-95">•••• •••• 4827</p>
+          <div className="flex items-center justify-between text-[8px] md:text-[10px] font-semibold opacity-90">
+            <span>4K · 4 SCREENS</span>
+            <span>30 DAYS</span>
+          </div>
+        </div>
+        <div className="lp-fly-face lp-fly-back flex flex-col">
+          <div className="mt-4 md:mt-5 h-6 md:h-8" style={{ background: "rgba(0,0,0,.55)" }} />
+          <div className="px-4 md:px-5 mt-auto mb-3 md:mb-4 flex items-center justify-between">
+            <span className="text-[9px] md:text-[11px] font-bold text-white/80">The Subspot <span style={{ color: "var(--c1)" }}>Pro</span></span>
+            <span className="flex gap-1">
+              <Tv className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: "#e50914" }} />
+              <PlayCircle className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: "#00a8e1" }} />
+              <Music2 className="w-3 h-3 md:w-3.5 md:h-3.5" style={{ color: "#1db954" }} />
+            </span>
+          </div>
+        </div>
+        <div className="lp-fly-shadow" />
+      </div>
     </div>
   );
 }
