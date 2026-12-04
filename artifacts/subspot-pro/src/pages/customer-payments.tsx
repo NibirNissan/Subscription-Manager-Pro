@@ -2,8 +2,9 @@ import { useEffect, useMemo, useState, useCallback } from "react";
 import { format, formatDistanceToNow } from "date-fns";
 import {
   Wallet, Loader2, Search, Check, Copy, X, CheckCircle2, AlertTriangle, Settings2, Tags, Plus, Trash2,
-  MessageCircle, RefreshCw, Inbox, Tv, Smartphone, Save, KeyRound, Lock,
+  MessageCircle, RefreshCw, Inbox, Tv, Smartphone, Save, KeyRound, Lock, Users, Download, Unlock, Mail,
 } from "lucide-react";
+import { AvatarSvg } from "@/components/portal-avatars";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { getAuthToken } from "@/lib/auth";
@@ -61,6 +62,7 @@ const TABS = [
   { id: "settings", label: "Payment settings", icon: Settings2 },
   { id: "prices", label: "Customer prices", icon: Tags },
   { id: "pins", label: "Portal PIN", icon: KeyRound },
+  { id: "profiles", label: "Customer profiles", icon: Users },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -127,6 +129,7 @@ export default function CustomerPayments() {
         {tab === "settings" && <SettingsTab />}
         {tab === "prices" && <PricesTab />}
         {tab === "pins" && <PinsTab />}
+        {tab === "profiles" && <ProfilesTab />}
       </div>
     </Layout>
   );
@@ -767,7 +770,7 @@ function PinsTab() {
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Save failed");
       setSettings(d);
-      toast({ title: v ? "PIN is now required in the portal" : "PIN turned off" });
+      toast({ title: v ? "Login is now required in the portal" : "Login required turned off" });
     } catch (e: any) {
       toast({ title: "Could not save", description: e.message, variant: "destructive" });
     } finally {
@@ -797,9 +800,9 @@ function PinsTab() {
       <Card>
         <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <p className="font-semibold flex items-center gap-2"><Lock size={16} /> Require PIN in the customer portal</p>
+            <p className="font-semibold flex items-center gap-2"><Lock size={16} /> Customers must log in to the portal</p>
             <p className="text-sm text-muted-foreground">
-              When on, customers need their number and their PIN to see accounts, get codes or pay. Send everyone their PIN before turning this on.
+              When on, the portal opens with a login screen (number + PIN) and number search is off. Customers stay logged in for 30 days and get a profile page. When off, number search works as before and customers with a PIN can still log in. Send everyone their PIN before turning this on.
             </p>
             {data && !on && data.missing > 0 && (
               <p className="text-xs text-amber-300 mt-1">{data.missing} of {data.total} customers have no PIN yet.</p>
@@ -913,6 +916,180 @@ function PinRowEditor({ r }: { r: PinRow }) {
           </a>
         )}
       </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Customer profiles (portal logins)
+// ---------------------------------------------------------------------------
+interface ProfileRow {
+  phone: string; whatsappNumber: string; subscriptionName: string; products: string[]; active: boolean;
+  name: string; email: string; altPhone: string; avatar: string; consentMarketing: boolean; completed: boolean;
+  firstLoginAt: string | null; lastLoginAt: string | null; loginCount: number;
+  hasPin: boolean; locked: boolean; hardLocked: boolean;
+}
+interface ProfileList {
+  loginRequired: boolean; shown: number; rows: ProfileRow[];
+  counts: { total: number; loggedIn: number; neverLoggedIn: number; noEmail: number; consent: number; locked: number; noPin: number };
+}
+const PROFILE_FILTERS = [
+  { id: "", label: "All" },
+  { id: "loggedIn", label: "Logged in" },
+  { id: "neverLoggedIn", label: "Never logged in" },
+  { id: "noEmail", label: "No email" },
+  { id: "consent", label: "Wants offers" },
+  { id: "locked", label: "Locked" },
+] as const;
+
+function csvCell(v: unknown) {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function ProfilesTab() {
+  const { toast } = useToast();
+  const chipRowRef = useWheelScrollX<HTMLDivElement>();
+  const [data, setData] = useState<ProfileList | null>(null);
+  const [q, setQ] = useState("");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
+  const [exporting, setExporting] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await api(`/customer-profiles?q=${encodeURIComponent(query)}&filter=${filter}`);
+    if (r.ok) setData(await r.json());
+    else toast({ title: "Could not load profiles", variant: "destructive" });
+  }, [query, filter, toast]);
+  useEffect(() => { load(); }, [load]);
+
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const r = await api(`/customer-profiles?q=${encodeURIComponent(query)}&filter=${filter}&all=1`);
+      const d: ProfileList = await r.json();
+      const head = ["Phone", "Name (profile)", "Name (subscription)", "Email", "Alt phone", "Wants offers", "Products", "Active", "Logins", "Last login"];
+      const lines = d.rows.map(r => [
+        `0${r.phone}`, r.name, r.subscriptionName, r.email, r.altPhone, r.consentMarketing ? "yes" : "no",
+        r.products.join(" | "), r.active ? "yes" : "no", r.loginCount, r.lastLoginAt ? format(new Date(r.lastLoginAt), "yyyy-MM-dd HH:mm") : "",
+      ].map(csvCell).join(","));
+      const blob = new Blob(["\ufeff" + [head.join(","), ...lines].join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `customer-profiles-${format(new Date(), "yyyy-MM-dd")}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch {
+      toast({ title: "Export failed", variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  const c = data?.counts;
+  return (
+    <div className="space-y-5">
+      <p className="text-sm text-muted-foreground">
+        Customers who log in to the portal with their number and PIN. Their profile (name, email, avatar) is filled from their subscriptions the first time, and they can change it. Editing a profile does not change your subscriptions.
+        {data && !data.loginRequired && <> Login is optional right now; turn on <span className="text-foreground">Customers must log in</span> in the Portal PIN tab when everyone has their PIN.</>}
+      </p>
+
+      {c && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <StatBox label="Customers" value={String(c.total)} />
+          <StatBox label="Logged in at least once" value={String(c.loggedIn)} sub={c.total ? `${Math.round((c.loggedIn / c.total) * 100)}%` : undefined} />
+          <StatBox label="No email yet" value={String(c.noEmail)} tone={c.noEmail ? "warn" : undefined} />
+          <StatBox label="Want offers" value={String(c.consent)} />
+        </div>
+      )}
+
+      <div className="flex flex-col sm:flex-row gap-2">
+        <form className="flex-1 flex gap-2" onSubmit={e => { e.preventDefault(); setQuery(q.trim()); }}>
+          <div className="relative flex-1">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+            <Input value={q} onChange={e => setQ(e.target.value)} placeholder="Search name, number or email" className="pl-9" />
+          </div>
+          <Button type="submit" variant="secondary">Search</Button>
+        </form>
+        <Button variant="outline" onClick={exportCsv} disabled={exporting || !data}>
+          {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />} Export CSV
+        </Button>
+      </div>
+
+      <div ref={chipRowRef} className="flex gap-1.5 overflow-x-auto sm:flex-wrap sm:overflow-visible no-scrollbar">
+        {PROFILE_FILTERS.map(f => {
+          const n = !c ? undefined : f.id === "" ? c.total : f.id === "loggedIn" ? c.loggedIn : f.id === "neverLoggedIn" ? c.neverLoggedIn : f.id === "noEmail" ? c.noEmail : f.id === "consent" ? c.consent : c.locked;
+          return (
+            <button key={f.id || "all"} type="button" onClick={() => setFilter(f.id)}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-sm border transition-colors ${filter === f.id ? "bg-indigo-600 border-indigo-500 text-white" : "border-slate-700 text-muted-foreground hover:text-foreground"}`}>
+              {f.label}{n !== undefined && <span className="ml-1.5 opacity-70">{n}</span>}
+            </button>
+          );
+        })}
+      </div>
+
+      {data === null ? (
+        <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-muted-foreground" /></div>
+      ) : data.rows.length === 0 ? (
+        <p className="py-10 text-center text-muted-foreground">No customers found.</p>
+      ) : (
+        <div className="rounded-xl border border-slate-800 divide-y divide-slate-800">
+          {data.rows.map(r => <ProfileRowView key={r.phone} r={r} onChanged={load} />)}
+        </div>
+      )}
+      {data && data.shown > data.rows.length && <p className="text-xs text-muted-foreground">Showing {data.rows.length} of {data.shown}. Search or export to see all.</p>}
+    </div>
+  );
+}
+
+function ProfileRowView({ r, onChanged }: { r: ProfileRow; onChanged: () => void }) {
+  const { toast } = useToast();
+  const [busy, setBusy] = useState(false);
+
+  async function unlock() {
+    setBusy(true);
+    try {
+      const res = await api(`/customer-profiles/${r.phone}/unlock`, { method: "POST" });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Failed");
+      toast({ title: "Unlocked", description: `0${r.phone} can log in again.` });
+      onChanged();
+    } catch (e: any) {
+      toast({ title: "Could not unlock", description: e.message, variant: "destructive" });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const displayName = r.name || r.subscriptionName;
+  const nameDiffers = r.name && r.subscriptionName && r.name.trim().toLowerCase() !== r.subscriptionName.trim().toLowerCase();
+  return (
+    <div className="p-3 flex items-start gap-3">
+      <AvatarSvg id={r.avatar} size={40} className="rounded-xl shrink-0 mt-0.5" />
+      <div className="flex-1 min-w-0">
+        <p className="font-medium flex items-center gap-2 flex-wrap">
+          <span className="truncate">{displayName}</span>
+          {nameDiffers && <span className="text-xs text-muted-foreground font-normal">(subscription: {r.subscriptionName})</span>}
+          {!r.active && <Badge variant="outline" className="text-[10px] text-muted-foreground">expired</Badge>}
+          {r.hardLocked ? <Badge variant="outline" className="text-[10px] border-red-500/40 text-red-300">locked by security</Badge>
+            : r.locked ? <Badge variant="outline" className="text-[10px] border-amber-500/40 text-amber-300">locked 30 min</Badge> : null}
+          {r.consentMarketing && <Badge variant="outline" className="text-[10px] border-emerald-500/40 text-emerald-300">wants offers</Badge>}
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5">
+          <span>0{r.phone}{r.altPhone ? ` · alt ${r.altPhone}` : ""}</span>
+          {r.email ? <span className="flex items-center gap-1"><Mail size={11} /> {r.email}</span> : <span className="text-amber-300/80">no email</span>}
+          <span className="truncate">{r.products.join(", ")}</span>
+        </p>
+        <p className="text-xs text-muted-foreground mt-0.5">
+          {r.lastLoginAt
+            ? <>Last login {formatDistanceToNow(new Date(r.lastLoginAt), { addSuffix: true })} · {r.loginCount} login{r.loginCount === 1 ? "" : "s"}{!r.completed && " · profile not saved yet"}</>
+            : r.hasPin ? "Never logged in" : <span className="text-amber-300/80">No PIN yet (create one in the Portal PIN tab)</span>}
+        </p>
+      </div>
+      {r.locked && (
+        <Button size="sm" variant="outline" onClick={unlock} disabled={busy}>
+          {busy ? <Loader2 size={14} className="animate-spin" /> : <Unlock size={14} />} Unlock
+        </Button>
+      )}
     </div>
   );
 }

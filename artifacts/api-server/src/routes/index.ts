@@ -23,6 +23,7 @@ import activityLogsRouter from "./activity-logs";
 import inventoryRouter from "./inventory";
 import householdCodeRouter from "./household-code";
 import customerPaymentsRouter from "./customer-payments";
+import customerAccountRouter from "./customer-account";
 import botRouter from "./bot";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
@@ -61,6 +62,7 @@ router.use(activityLogsRouter);
 router.use(inventoryRouter);
 router.use(householdCodeRouter);
 router.use(customerPaymentsRouter);
+router.use(customerAccountRouter);
 router.use(botRouter);
 
 export default router;

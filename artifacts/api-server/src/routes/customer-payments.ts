@@ -5,7 +5,7 @@ import { ActivityLog } from "../models/ActivityLog";
 import { requireAuth, requireAdmin, requirePermission } from "../middlewares/requireAuth";
 import { getTenantConnection, getSubscriptionModel, getCustomerPaymentModel, getPaymentSettingsModel, getPortalPinModel } from "../lib/tenantDb";
 import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex, phoneContainsRegex, looseNameRegex } from "../lib/rateLimit";
-import { checkPortalPin, readPin, getPin, setPin, randomPin } from "../lib/portalPin";
+import { portalAuth, getPin, setPin, randomPin, endAllSessions } from "../lib/portalPin";
 import { applyCombos, comboRows, deviceKey } from "../lib/customerPayments";
 import { getPaymentSettings, expectedPrice, isTvSub, renewSubscription, METHOD_TYPES, type PaymentSettings } from "../lib/customerPayments";
 
@@ -112,7 +112,7 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
   if (!Number.isFinite(amountSent) || amountSent <= 0 || amountSent > 200000) { res.status(400).json({ error: "কত টাকা পাঠিয়েছেন সেটা লিখুন।" }); return; }
   if (!rawItems.length) { res.status(400).json({ error: "অন্তত একটি সাবস্ক্রিপশন বেছে নিন।" }); return; }
 
-  const pinCheck = await checkPortalPin(db, phone, readPin(req));
+  const pinCheck = await portalAuth(db, phone, req);
   if (!pinCheck.ok) { res.status(pinCheck.status).json({ error: "PIN মেলেনি। পেজ রিফ্রেশ করে নাম্বার আর PIN আবার দিন।" }); return; }
 
   const Pay = getCustomerPaymentModel(db);
@@ -451,7 +451,7 @@ router.patch("/customer-payments/customer-prices/:id", async (req, res): Promise
 
 // Portal PINs ---------------------------------------------------------------
 // One PIN per customer phone number (core digits).
-async function customerList(db: mongoose.Connection) {
+export async function customerList(db: mongoose.Connection) {
   const Sub = getSubscriptionModel(db);
   const subs = (await Sub.find({ isDeleted: { $ne: true }, isCancelled: { $ne: true } })
     .select("customerName whatsappNumber product expiryDate").lean()) as any[];
@@ -503,6 +503,8 @@ router.post("/customer-payments/pins/:phone", async (req, res): Promise<void> =>
   if (given && (given.length < 4 || given.length > 6)) { res.status(400).json({ error: "PIN must be 4 to 6 digits" }); return; }
   const pin = given || randomPin();
   await setPin(db, phone, pin);
+  // A new PIN from the admin logs the customer out everywhere (lost phone etc.).
+  await endAllSessions(db, phone);
   res.json({ ok: true, phone, pin });
 });
 
