@@ -105,6 +105,7 @@ function formatSubscription(sub: any) {
     gmail: sub.gmail || "",
     profileName: sub.profileName || "",
     deviceName: sub.deviceName || "",
+    deviceType: sub.deviceType || "Mobile/PC",
     accountPassword: sub.accountPassword || "",
     pin: sub.pin || "",
     customerName: sub.customerName,
@@ -852,7 +853,7 @@ router.post("/subscriptions/backfill-device-types", requireAuth, requireAdmin, a
     {
       isDeleted: { $ne: true },
       isCancelled: { $ne: true },
-      deviceType: { $ne: "TV" },
+      deviceType: { $nin: ["TV", "TV+All"] },
       deviceName: { $regex: /tv/i },
     },
     { $set: { deviceType: "TV", updatedAt: new Date() } }

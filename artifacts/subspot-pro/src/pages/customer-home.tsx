@@ -26,6 +26,7 @@ interface Sub {
   monthlyPrice: number;
   priceSource: string;
   priceOptions: { months: number; amount: number }[];
+  device?: DeviceKey;
   history: HistoryRow[];
   product: string;
   profileName: string;
@@ -44,7 +45,9 @@ interface Sub {
 }
 
 interface PayMethod { type: string; number: string; accountType: string; note: string }
-interface PayInfo { enabled: boolean; methods: PayMethod[]; instructions: string; maxMonths: number }
+type DeviceKey = "mobile" | "tv" | "tvall";
+interface PriceRow { product: string; device: "any" | DeviceKey; months: number; price: number }
+interface PayInfo { enabled: boolean; methods: PayMethod[]; instructions: string; maxMonths: number; combos?: PriceRow[] }
 interface PortalPayment {
   id: string; createdAt: string; status: "pending" | "approved" | "rejected"; method: string; trxId: string;
   amountSent: number; expectedTotal: number; approvedTotal: number; rejectReason: string;
@@ -1089,7 +1092,10 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
 
   const chosen = subs.filter(s => months[s.id]);
   const priceFor = (s: Sub, m: number) => s.priceOptions.find(o => o.months === m)?.amount || 0;
-  const total = chosen.reduce((a, s) => a + priceFor(s, months[s.id]), 0);
+  const priced = applyCombos(chosen.map(s => ({ id: s.id, product: s.product, device: s.device || "mobile", personal: s.priceSource === "personal", months: months[s.id], amount: priceFor(s, months[s.id]), combo: undefined as string | undefined })), info.combos || []);
+  const total = priced.reduce((a, s) => a + s.amount, 0);
+  const comboNote = [...new Set(priced.map(p => p.combo).filter(Boolean))] as string[];
+  const single = chosen.reduce((a, s) => a + priceFor(s, months[s.id]), 0);
   const unknownPrice = chosen.some(s => !priceFor(s, months[s.id]));
   const m = info.methods.find(x => x.type === method) || info.methods[0];
   const monthChoices = Array.from({ length: info.maxMonths }, (_, i) => i + 1);
@@ -1159,7 +1165,7 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
                     <span className="flex-1 min-w-0">
                       <span className="font-semibold text-sm flex items-center gap-1.5">
                         {s.product}{s.profileName ? ` · ${s.profileName}` : ""}
-                        {s.isTvDevice && <span className="text-[10px] font-semibold bg-slate-200 text-slate-700 rounded px-1.5 py-0.5">TV</span>}
+                        {s.isTvDevice && <span className="text-[10px] font-semibold bg-slate-200 text-slate-700 rounded px-1.5 py-0.5">{s.device === "tvall" ? "TV + All" : "TV"}</span>}
                       </span>
                       <span className="block text-xs text-slate-500">
                         মেয়াদ {format(new Date(s.expiryDate), "d MMM yyyy")} {s.isExpired ? "(শেষ)" : ""}
@@ -1186,6 +1192,9 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
               );
             })}
 
+            {comboNote.length > 0 && total < single && (
+              <p className="text-xs text-emerald-700 bg-emerald-50 rounded-xl px-3 py-2">🎉 কম্বো দাম ({comboNote.join(", ")}) প্রযোজ্য, আপনি বাঁচাচ্ছেন {taka(single - total)}</p>
+            )}
             <div className="rounded-2xl bg-slate-900 text-white p-4 flex items-center justify-between">
               <div>
                 <p className="text-xs text-white/60">মোট</p>
@@ -1286,4 +1295,51 @@ function PayField({ label, value, onChange, placeholder, inputMode, mono }: {
       </div>
     </label>
   );
+}
+
+// Same rule as the server: a combo row like "Netflix + Prime Video" prices one
+// subscription of each product together when both renew for the same months.
+const RANK: Record<DeviceKey, number> = { mobile: 0, tv: 1, tvall: 2 };
+const FALLBACK: Record<DeviceKey, string[]> = { tvall: ["tvall", "tv", "any"], tv: ["tv", "any"], mobile: ["mobile", "any"] };
+const nrm = (s: string) => (s || "").trim().toLowerCase();
+function comboPrice(rows: PriceRow[], name: string, device: DeviceKey, months: number): number | null {
+  const find = (m: number) => {
+    const list = rows.filter(r => nrm(r.product) === nrm(name) && r.months === m);
+    for (const d of FALLBACK[device]) { const hit = list.find(r => r.device === d); if (hit) return hit.price; }
+    return null;
+  };
+  const exact = find(months);
+  if (exact !== null) return exact;
+  const one = find(1);
+  return one !== null ? one * months : null;
+}
+function applyCombos<T extends { product: string; device: DeviceKey; personal: boolean; months: number; amount: number; combo?: string }>(items: T[], rows: PriceRow[]): T[] {
+  const out = items.map(i => ({ ...i }));
+  for (const name of [...new Set(rows.map(r => r.product))]) {
+    const parts = name.split("+").map(nrm).filter(Boolean);
+    if (parts.length < 2) continue;
+    for (;;) {
+      const free = out.filter(i => !i.combo && !i.personal && i.months > 0);
+      const first = free.find(i => nrm(i.product) === parts[0]);
+      if (!first) break;
+      const group: T[] = [first];
+      for (const part of parts.slice(1)) {
+        const m = free.find(i => !group.includes(i) && nrm(i.product) === part && i.months === first.months);
+        if (m) group.push(m);
+      }
+      if (group.length !== parts.length) break;
+      const device = group.reduce<DeviceKey>((d, i) => (RANK[i.device] > RANK[d] ? i.device : d), "mobile");
+      const price = comboPrice(rows, name, device, first.months);
+      if (price === null) break;
+      const sum = group.reduce((a, i) => a + i.amount, 0);
+      let left = price;
+      group.forEach((i, k) => {
+        const share = k === group.length - 1 ? left : Math.round(sum > 0 ? (price * i.amount) / sum : price / group.length);
+        left -= share;
+        i.amount = share;
+        i.combo = name;
+      });
+    }
+  }
+  return out;
 }

@@ -6,6 +6,7 @@ import { requireAuth, requireAdmin } from "../middlewares/requireAuth";
 import { getTenantConnection, getSubscriptionModel, getCustomerPaymentModel, getPaymentSettingsModel, getPortalPinModel } from "../lib/tenantDb";
 import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex } from "../lib/rateLimit";
 import { checkPortalPin, readPin, getPin, setPin, randomPin } from "../lib/portalPin";
+import { applyCombos, comboRows, deviceKey } from "../lib/customerPayments";
 import { getPaymentSettings, expectedPrice, isTvSub, renewSubscription, METHOD_TYPES, type PaymentSettings } from "../lib/customerPayments";
 
 const router: IRouter = Router();
@@ -59,10 +60,10 @@ export async function portalPaymentData(db: mongoose.Connection, subs: any[], ph
   const settings = await getPaymentSettings(db);
   const Pay = getCustomerPaymentModel(db);
   const payments = (await Pay.find({ phone }).sort({ createdAt: -1 }).limit(10).lean()) as any[];
-  const perSub = new Map<string, { monthlyPrice: number; priceSource: string; priceOptions: Array<{ months: number; amount: number }> }>();
+  const perSub = new Map<string, { monthlyPrice: number; priceSource: string; priceOptions: Array<{ months: number; amount: number }>; device: string }>();
   for (const s of subs) {
     const one = expectedPrice(s, 1, settings);
-    perSub.set(String(s._id), { monthlyPrice: one.amount, priceSource: one.source, priceOptions: priceOptions(s, settings) });
+    perSub.set(String(s._id), { monthlyPrice: one.amount, priceSource: one.source, priceOptions: priceOptions(s, settings), device: deviceKey(s) });
   }
   return {
     perSub,
@@ -71,6 +72,7 @@ export async function portalPaymentData(db: mongoose.Connection, subs: any[], ph
       methods: settings.methods.filter(m => m.number),
       instructions: settings.instructions,
       maxMonths: settings.maxMonths,
+      combos: comboRows(settings.prices),
     },
     payments: payments.map(publicPayment),
   };
@@ -138,9 +140,14 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
     return;
   }
 
-  const items = subs.map(s => {
+  const base = subs.map(s => {
     const raw = rawItems.find(i => String(i.subscriptionId) === String(s._id));
     const months = clampInt(raw?.months, 1, settings.maxMonths, 1);
+    const price = expectedPrice(s, months, settings);
+    return { s, months, product: s.product as string, device: deviceKey(s), personal: price.source === "personal", amount: price.amount };
+  });
+  const priced = applyCombos(base, settings.prices);
+  const items = priced.map(({ s, months, amount }) => {
     return {
       subscriptionId: String(s._id),
       product: s.product,
@@ -148,7 +155,7 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
       gmail: s.gmail || "",
       isTv: isTvSub(s),
       months,
-      expectedAmount: expectedPrice(s, months, settings).amount,
+      expectedAmount: amount,
       expiryBefore: s.expiryDate,
     };
   });
@@ -199,7 +206,7 @@ router.put("/customer-payments/settings", async (req, res): Promise<void> => {
   const prices = Array.isArray(b.prices)
     ? b.prices.slice(0, 200).map((p: any) => ({
         product: String(p?.product || "").trim().slice(0, 80),
-        device: ["any", "mobile", "tv"].includes(p?.device) ? p.device : "any",
+        device: ["any", "mobile", "tv", "tvall"].includes(p?.device) ? p.device : "any",
         months: clampInt(p?.months, 1, 12, 1),
         price: Math.max(0, Math.round(Number(p?.price) || 0)),
       })).filter((p: any) => p.product && p.price > 0)
@@ -453,6 +460,8 @@ router.get("/customer-payments/pins", async (req, res): Promise<void> => {
   const withPin = new Set(pinDocs.map(d => d.phone));
   if (q) list = list.filter(c => c.customerName.toLowerCase().includes(q) || (digits.length >= 4 && c.phone.includes(digits)));
   if (req.query.missing === "1") list = list.filter(c => !withPin.has(c.phone));
+  const product = String(req.query.product || "").trim().toLowerCase();
+  if (product) list = list.filter(c => c.products.some(p => p.toLowerCase() === product));
   list.sort((a, b) => b.latestExpiry - a.latestExpiry);
   const page = list.slice(0, 100);
   const rows = await Promise.all(page.map(async c => ({
@@ -464,7 +473,8 @@ router.get("/customer-payments/pins", async (req, res): Promise<void> => {
     pin: withPin.has(c.phone) ? await getPin(db, c.phone) : null,
   })));
   const missing = all.filter(c => !withPin.has(c.phone)).length;
-  res.json({ total: all.length, withPin: all.length - missing, missing, rows });
+  const products = [...new Set(all.flatMap(c => c.products))].sort();
+  res.json({ total: all.length, withPin: all.length - missing, missing, products, shown: list.length, rows });
 });
 
 router.post("/customer-payments/pins/:phone", async (req, res): Promise<void> => {

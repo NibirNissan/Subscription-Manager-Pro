@@ -4,7 +4,8 @@ import { getSubscriptionModel, getFinanceRecordModel, getCustomerModel, getPayme
 import { sendInvoiceEmail, portalUrlForSeller } from "./mailer";
 
 export interface PaymentMethod { type: string; number: string; accountType: string; note: string }
-export interface PriceRow { product: string; device: "any" | "mobile" | "tv"; months: number; price: number }
+export type DeviceKey = "mobile" | "tv" | "tvall";
+export interface PriceRow { product: string; device: "any" | DeviceKey; months: number; price: number }
 export interface PaymentSettings {
   enabled: boolean;
   methods: PaymentMethod[];
@@ -29,19 +30,80 @@ export async function getPaymentSettings(db: mongoose.Connection): Promise<Payme
   };
 }
 
+/** "tvall" = TV plus all other devices, "tv" = TV only, else phone/laptop. */
+export function deviceKey(sub: any): DeviceKey {
+  if (sub?.deviceType === "TV+All") return "tvall";
+  if (sub?.deviceType === "TV" || /tv/i.test(sub?.deviceName || "")) return "tv";
+  return "mobile";
+}
+
 export function isTvSub(sub: any): boolean {
-  return /tv/i.test(sub?.deviceName || "") || sub?.deviceType === "TV";
+  return deviceKey(sub) !== "mobile";
 }
 
 const norm = (s: string) => (s || "").trim().toLowerCase();
+const DEVICE_FALLBACK: Record<DeviceKey, string[]> = { tvall: ["tvall", "tv", "any"], tv: ["tv", "any"], mobile: ["mobile", "any"] };
 
 /** Standard table price for a product/device for exactly `months`, or null. */
-function tablePrice(rows: PriceRow[], product: string, tv: boolean, months: number): number | null {
+export function tablePrice(rows: PriceRow[], product: string, device: DeviceKey, months: number): number | null {
   const forProduct = rows.filter(r => norm(r.product) === norm(product) && r.months === months);
-  const exact = forProduct.find(r => r.device === (tv ? "tv" : "mobile"));
-  const any = forProduct.find(r => r.device === "any");
-  const hit = exact || any;
-  return hit ? hit.price : null;
+  for (const d of DEVICE_FALLBACK[device]) {
+    const hit = forProduct.find(r => r.device === d);
+    if (hit) return hit.price;
+  }
+  return null;
+}
+
+function tableOrPerMonth(rows: PriceRow[], product: string, device: DeviceKey, months: number): number | null {
+  const exact = tablePrice(rows, product, device, months);
+  if (exact !== null) return exact;
+  const one = tablePrice(rows, product, device, 1);
+  return one !== null ? one * months : null;
+}
+
+/** Combo rows are price rows whose product is written like "Netflix + Prime Video". */
+export function comboRows(rows: PriceRow[]): PriceRow[] {
+  return rows.filter(r => r.product.includes("+"));
+}
+
+const RANK: Record<DeviceKey, number> = { mobile: 0, tv: 1, tvall: 2 };
+
+/**
+ * Applies combo prices: when the same payment renews, for the same number of
+ * months, one subscription of each product in a combo (e.g. Netflix + Prime
+ * Video), the pair is charged the combo price, split between the two.
+ * Subscriptions with the customer's own price are left alone.
+ */
+export function applyCombos<T extends { product: string; device: DeviceKey; personal: boolean; months: number; amount: number; combo?: string }>(items: T[], rows: PriceRow[]): T[] {
+  const out = items.map(i => ({ ...i }));
+  const names = [...new Set(comboRows(rows).map(r => r.product))];
+  for (const name of names) {
+    const parts = name.split("+").map(norm).filter(Boolean);
+    if (parts.length < 2) continue;
+    for (;;) {
+      const free = out.filter(i => !i.combo && !i.personal && i.months > 0);
+      const first = free.find(i => norm(i.product) === parts[0]);
+      if (!first) break;
+      const group: T[] = [first];
+      for (const part of parts.slice(1)) {
+        const m = free.find(i => !group.includes(i) && norm(i.product) === part && i.months === first.months);
+        if (m) group.push(m);
+      }
+      if (group.length !== parts.length) break;
+      const device = group.reduce<DeviceKey>((d, i) => (RANK[i.device] > RANK[d] ? i.device : d), "mobile");
+      const price = tableOrPerMonth(rows, name, device, first.months);
+      if (price === null) break;
+      const sum = group.reduce((a, i) => a + i.amount, 0);
+      let left = price;
+      group.forEach((i, k) => {
+        const share = k === group.length - 1 ? left : Math.round(sum > 0 ? (price * i.amount) / sum : price / group.length);
+        left -= share;
+        i.amount = share;
+        i.combo = name;
+      });
+    }
+  }
+  return out;
 }
 
 export type PriceSource = "personal" | "table" | "last" | "none";
@@ -54,11 +116,8 @@ export type PriceSource = "personal" | "table" | "last" | "none";
 export function expectedPrice(sub: any, months: number, settings: PaymentSettings): { amount: number; source: PriceSource } {
   const personal = Number(sub?.monthlyPrice) || 0;
   if (personal > 0) return { amount: Math.round(personal * months), source: "personal" };
-  const tv = isTvSub(sub);
-  const exact = tablePrice(settings.prices, sub?.product, tv, months);
-  if (exact !== null) return { amount: exact, source: "table" };
-  const one = tablePrice(settings.prices, sub?.product, tv, 1);
-  if (one !== null) return { amount: one * months, source: "table" };
+  const fromTable = tableOrPerMonth(settings.prices, sub?.product, deviceKey(sub), months);
+  if (fromTable !== null) return { amount: fromTable, source: "table" };
   const last = Number(sub?.price) || 0;
   if (last > 0) {
     const perMonth = Math.round(last / Math.max(1, Number(sub?.durationMonths) || 1));

@@ -50,7 +50,7 @@ async function enrichWithSlots(accounts: any[], Sub: any) {
               $cond: {
                 if: {
                   $or: [
-                    { $eq: ["$deviceType", "TV"] },
+                    { $in: ["$deviceType", ["TV", "TV+All"]] },
                     {
                       $regexMatch: {
                         input: { $ifNull: ["$deviceName", ""] },

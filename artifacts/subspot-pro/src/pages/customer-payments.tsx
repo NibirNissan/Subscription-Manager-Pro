@@ -44,7 +44,7 @@ interface Payment {
 }
 interface Summary { pending: number; today: { total: number; count: number }; month: { total: number; count: number } }
 interface Method { type: string; number: string; accountType: string; note: string }
-interface PriceRow { product: string; device: "any" | "mobile" | "tv"; months: number; price: number }
+interface PriceRow { product: string; device: "any" | "mobile" | "tv" | "tvall"; months: number; price: number }
 interface PaySettings { pinRequired?: boolean; enabled: boolean; methods: Method[]; instructions: string; maxMonths: number; prices: PriceRow[] }
 
 const METHOD_LABEL: Record<string, string> = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", upay: "Upay" };
@@ -459,7 +459,7 @@ function PaymentCard({ p, onDone }: { p: Payment; onDone: () => void }) {
 // ---------------------------------------------------------------------------
 // Settings: methods, instructions, price table
 // ---------------------------------------------------------------------------
-interface GridRow { product: string; device: "any" | "mobile" | "tv"; prices: Record<number, string> }
+interface GridRow { product: string; device: "any" | "mobile" | "tv" | "tvall"; prices: Record<number, string> }
 
 function toGrid(rows: PriceRow[]): GridRow[] {
   const map = new Map<string, GridRow>();
@@ -573,6 +573,7 @@ function SettingsTab() {
         <CardHeader>
           <CardTitle className="text-base">Standard prices</CardTitle>
           <p className="text-sm text-muted-foreground">The price for 1, 2 or 3 months by product and device. Product names must match the product on the subscription. A blank cell uses the 1-month price times the months. Customers with their own price (Customer prices tab) pay that instead.</p>
+          <p className="text-sm text-muted-foreground mt-1"><b className="text-foreground">Combo:</b> write the product as <span className="font-mono">Netflix + Prime Video</span>. When a customer renews both together for the same months, the pair costs the combo price. The device is taken from the TV-most account in the pair.</p>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex items-center gap-2 text-sm">
@@ -601,7 +602,8 @@ function SettingsTab() {
                       <select value={g.device} onChange={e => setGrid(grid.map((x, k) => k === i ? { ...x, device: e.target.value as GridRow["device"] } : x))} className="h-9 rounded-md border border-slate-700 bg-slate-900 px-2">
                         <option value="any">Any</option>
                         <option value="mobile">Mobile/PC</option>
-                        <option value="tv">TV</option>
+                        <option value="tv">TV only</option>
+                        <option value="tvall">TV + All devices</option>
                       </select>
                     </td>
                     {months.map(m => (
@@ -734,7 +736,7 @@ function PriceRowEditor({ r }: { r: PriceSub }) {
 // Portal PIN: number + PIN login for the customer portal
 // ---------------------------------------------------------------------------
 interface PinRow { phone: string; whatsappNumber: string; customerName: string; products: string[]; active: boolean; pin: string | null }
-interface PinList { total: number; withPin: number; missing: number; rows: PinRow[] }
+interface PinList { total: number; withPin: number; missing: number; products?: string[]; shown?: number; rows: PinRow[] }
 
 function PinsTab() {
   const { toast } = useToast();
@@ -743,12 +745,13 @@ function PinsTab() {
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
   const [missingOnly, setMissingOnly] = useState(false);
+  const [product, setProduct] = useState("");
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async () => {
-    const r = await api(`/customer-payments/pins?q=${encodeURIComponent(query)}${missingOnly ? "&missing=1" : ""}`);
+    const r = await api(`/customer-payments/pins?q=${encodeURIComponent(query)}${missingOnly ? "&missing=1" : ""}${product ? `&product=${encodeURIComponent(product)}` : ""}`);
     if (r.ok) setData(await r.json());
-  }, [query, missingOnly]);
+  }, [query, missingOnly, product]);
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => { api("/customer-payments/settings").then(r => r.ok ? r.json() : null).then(setSettings); }, []);
@@ -831,6 +834,18 @@ function PinsTab() {
           )}
         </div>
       </div>
+
+      {data?.products && data.products.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+          {["", ...data.products].map(p => (
+            <button key={p || "all"} type="button" onClick={() => setProduct(p)}
+              className={`shrink-0 px-3 py-1.5 rounded-full text-sm border transition-colors ${product === p ? "bg-indigo-600 border-indigo-500 text-white" : "border-slate-700 text-muted-foreground hover:text-foreground"}`}>
+              {p || "All products"}
+            </button>
+          ))}
+          {data.shown !== undefined && <span className="shrink-0 self-center text-xs text-muted-foreground ml-2">{data.shown} customers</span>}
+        </div>
+      )}
 
       {data === null ? (
         <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-muted-foreground" /></div>
