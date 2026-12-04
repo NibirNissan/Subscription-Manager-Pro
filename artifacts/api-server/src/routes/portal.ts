@@ -83,12 +83,13 @@ router.get("/portal/:sellerUsername/check-status", phoneLookupLimit, async (req,
     const isOneTime = Boolean(sub.isOneTime);
     const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
     const deviceName = sub.deviceName || "";
-    const isTvDevice = /tv/i.test(deviceName) || sub.deviceType === "TV";
+    const isTvDevice = /tv/i.test(deviceName) || sub.deviceType === "TV" || sub.deviceType === "TV+All";
     return {
       id,
       monthlyPrice: price?.monthlyPrice || 0,
       priceSource: price?.priceSource || "none",
       priceOptions: price?.priceOptions || [],
+      device: price?.device || "mobile",
       history: history.get(id) || [],
       product: sub.product || "Unknown",
       profileName: sub.profileName || "",
@@ -257,7 +258,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
     return;
   }
 
-  const isTv = /tv/i.test(sub.deviceName || "") || sub.deviceType === "TV";
+  const isTv = /tv/i.test(sub.deviceName || "") || sub.deviceType === "TV" || sub.deviceType === "TV+All";
   if (isTv && !settings.allowTv) {
     await log("tv", base);
     res.status(403).json({ error: "TV_DEVICE" });

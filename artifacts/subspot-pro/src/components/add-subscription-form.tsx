@@ -174,7 +174,7 @@ const formSchema = z.object({
   gmail: z.string().optional(),
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
-  deviceType: z.enum(["TV", "Mobile/PC"]).default("Mobile/PC"),
+  deviceType: z.enum(["TV", "TV+All", "Mobile/PC"]).default("Mobile/PC"),
   accountPassword: z.string().optional(),
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
@@ -301,7 +301,7 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
     }
 
     // Smart TV validation: warn if this account already has 2+ TVs
-    if (data.deviceType === "TV" && isShared && selectedAccountTvCount >= 2) {
+    if ((data.deviceType === "TV" || data.deviceType === "TV+All") && isShared && selectedAccountTvCount >= 2) {
       setPendingSubmitData(data);
       setTvWarningOpen(true);
       return;
@@ -546,13 +546,20 @@ export function AddSubscriptionForm({ onSuccess }: AddSubscriptionFormProps) {
                 <FormItem>
                   <FormLabel>Device Type</FormLabel>
                   <FormControl>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
                         onClick={() => field.onChange("TV")}
                         className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
                       >
-                        <Tv size={14} /> TV
+                        <Tv size={14} /> TV only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("TV+All")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV+All" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Tv size={14} /> TV + All
                       </button>
                       <button
                         type="button"

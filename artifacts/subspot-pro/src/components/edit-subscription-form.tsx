@@ -136,7 +136,7 @@ function GmailSuggestInput({
 const formSchema = z.object({
   profileName: z.string().optional(),
   deviceName: z.string().optional(),
-  deviceType: z.enum(["TV", "Mobile/PC"]).default("Mobile/PC"),
+  deviceType: z.enum(["TV", "TV+All", "Mobile/PC"]).default("Mobile/PC"),
   accountPassword: z.string().optional(),
   pin: z.string().optional(),
   customerName: z.string().min(1, "Customer name is required"),
@@ -203,7 +203,7 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
     defaultValues: {
       profileName: subscription.profileName || "",
       deviceName: subscription.deviceName || "",
-      deviceType: (subscription.deviceType as "TV" | "Mobile/PC") || "Mobile/PC",
+      deviceType: (subscription.deviceType as "TV" | "TV+All" | "Mobile/PC") || "Mobile/PC",
       accountPassword: subscription.accountPassword || "",
       pin: subscription.pin || "",
       customerName: subscription.customerName,
@@ -379,13 +379,20 @@ export function EditSubscriptionForm({ subscription, onSuccess }: EditSubscripti
                 <FormItem>
                   <FormLabel>Device Type</FormLabel>
                   <FormControl>
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-3 gap-2">
                       <button
                         type="button"
                         onClick={() => field.onChange("TV")}
                         className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
                       >
-                        <Tv size={14} /> TV
+                        <Tv size={14} /> TV only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange("TV+All")}
+                        className={`flex items-center gap-2 px-4 py-2 rounded-lg border text-sm font-medium transition-all flex-1 justify-center ${field.value === "TV+All" ? "bg-indigo-600 border-indigo-500 text-white" : "bg-slate-800/60 border-slate-700 text-slate-400 hover:text-white hover:border-slate-600"}`}
+                      >
+                        <Tv size={14} /> TV + All
                       </button>
                       <button
                         type="button"

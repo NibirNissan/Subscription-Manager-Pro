@@ -21,7 +21,7 @@ const subscriptionSchema = new mongoose.Schema({
   gmail: { type: String, default: "" },
   profileName: { type: String, default: "" },
   deviceName: { type: String, default: "" },
-  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "Mobile/PC"] },
+  deviceType: { type: String, default: "Mobile/PC", enum: ["TV", "TV+All", "Mobile/PC"] },
   accountPassword: { type: String, default: "" },
   pin: { type: String, default: "" },
   customerName: { type: String, required: true },
@@ -206,7 +206,7 @@ const paymentMethodSchema = new mongoose.Schema({
 
 const priceRowSchema = new mongoose.Schema({
   product: { type: String, required: true },
-  device: { type: String, enum: ["any", "mobile", "tv"], default: "any" },
+  device: { type: String, enum: ["any", "mobile", "tv", "tvall"], default: "any" },
   months: { type: Number, required: true, min: 1 },
   price: { type: Number, required: true, min: 0 },
 }, { _id: false });
