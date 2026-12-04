@@ -4,6 +4,7 @@ import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, getAuthToken } from "@/lib/auth";
+import { SystemThemeSync } from "@/lib/theme";
 import { CurrencyProvider } from "@/contexts/currency-context";
 
 import Dashboard from "@/pages/dashboard";
@@ -44,7 +45,7 @@ const DEFAULT_PORTAL_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot"
 function PortalBySlug({ params }: { params: { brandSlug: string } }) {
   return params.brandSlug.toLowerCase() === DEFAULT_PORTAL_SLUG.toLowerCase()
     ? <CustomerHome />
-    : <DynamicPortal />;
+    : <div data-theme="indigo"><DynamicPortal /></div>; // tenants keep their own blue portal
 }
 
 // Visitors who are not signed in see the public front page at "/".
@@ -98,6 +99,7 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <AuthProvider>
+              <SystemThemeSync />
               <Router />
             </AuthProvider>
           </WouterRouter>

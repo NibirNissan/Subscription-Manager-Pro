@@ -16,6 +16,7 @@ import { useLocation } from "wouter";
 import { Switch } from "@/components/ui/switch";
 import { useQueryClient } from "@tanstack/react-query";
 import { getGetMeQueryKey } from "@workspace/api-client-react";
+import { applySystemTheme } from "@/lib/theme";
 
 function getApiBase() {
   return import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -511,6 +512,7 @@ export default function BrandingSettings() {
           </CardContent>
         </Card>
 
+        {user?.role === "admin" && <SystemThemeCard isSuperAdmin={Boolean(user?.isSuperAdmin)} />}
         {user?.role === "admin" && <PortalThemeCard />}
 
         {/* Email Notifications */}
@@ -890,6 +892,93 @@ function PortalThemeCard() {
         </div>
         <p className="text-slate-500 text-xs">
           Changes the colours of your customer portal. To preview without saving, add <span className="font-mono">?theme=orange</span> or <span className="font-mono">?theme=indigo</span> to the portal link.
+        </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Whole-system theme (admin panel; the main admin's choice also colours the
+// public front page and sign-in page).
+// ---------------------------------------------------------------------------
+function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
+  const { toast } = useToast();
+  const [theme, setTheme] = useState<string>("");
+  const [saving, setSaving] = useState("");
+
+  useEffect(() => {
+    fetch(`${getApiBase()}/api/sellers/portal-theme`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setTheme(d?.adminTheme || "indigo"))
+      .catch(() => setTheme("indigo"));
+  }, []);
+
+  async function choose(id: string) {
+    setSaving(id);
+    applySystemTheme(id); // preview instantly
+    try {
+      const r = await fetch(`${getApiBase()}/api/sellers/admin-theme`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ theme: id }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      setTheme(d.adminTheme);
+      toast({ title: "System theme saved" });
+    } catch (e: any) {
+      applySystemTheme(theme || "indigo");
+      toast({ title: "Could not save", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving("");
+    }
+  }
+
+  return (
+    <Card className="border-slate-800">
+      <CardHeader>
+        <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
+          <Palette size={16} className="text-indigo-400" /> System Theme
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <div className="grid sm:grid-cols-2 gap-3">
+          {PORTAL_THEME_OPTIONS.map(o => {
+            const active = theme === o.id;
+            return (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => choose(o.id)}
+                disabled={!theme || saving !== ""}
+                className={`text-left rounded-xl border-2 overflow-hidden transition ${active ? "border-white" : "border-slate-800 hover:border-slate-600"}`}
+              >
+                <div className="relative h-24 flex" style={{ background: "#0b0f1a" }}>
+                  <div className="w-1/4 h-full border-r border-white/5 p-2 space-y-1.5" style={{ background: "#0f1424" }}>
+                    <div className="h-1.5 w-full rounded bg-white/20" />
+                    <div className="h-1.5 w-full rounded" style={{ background: o.btn }} />
+                    <div className="h-1.5 w-full rounded bg-white/10" />
+                    <div className="h-1.5 w-full rounded bg-white/10" />
+                  </div>
+                  <div className="flex-1 p-3 relative">
+                    <div className="absolute inset-0 opacity-60" style={{ background: o.glow }} />
+                    <div className="relative h-2 w-16 rounded bg-white/70" />
+                    <div className="relative mt-2 h-2 w-24 rounded bg-white/30" />
+                    <div className="absolute right-3 bottom-3 h-6 w-16 rounded-lg" style={{ background: o.btn }} />
+                  </div>
+                </div>
+                <div className="px-3 py-2 flex items-center justify-between text-sm">
+                  <span className="text-white font-medium">{o.name}</span>
+                  {saving === o.id ? <RefreshCw size={14} className="animate-spin text-slate-400" />
+                    : active ? <CheckCircle2 size={16} className="text-emerald-400" /> : null}
+                </div>
+              </button>
+            );
+          })}
+        </div>
+        <p className="text-slate-500 text-xs">
+          Colours of the whole admin panel{isSuperAdmin ? ", the front page and the sign-in page" : ""}. The customer portal has its own setting below.
         </p>
       </CardContent>
     </Card>
