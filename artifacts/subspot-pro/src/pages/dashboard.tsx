@@ -349,8 +349,17 @@ export default function Dashboard() {
     openWhatsApp(sub.whatsappNumber, buildBengaliMsg(sub));
   };
 
+  // Every subscription of this number that is expired or ends within 7 days, so one message covers all accounts.
+  const siblingsOf = (sub: any): any[] => {
+    const key = formatWaNumber(sub.whatsappNumber || "");
+    const list = allProfiles.filter((p: any) =>
+      p.id !== sub.id && !p.isOneTime && p.whatsappNumber && formatWaNumber(p.whatsappNumber) === key &&
+      (p.daysLeft ?? 99) <= 7 && (p.followUpStatus || "Pending") !== "Cancelled");
+    return [sub, ...list].sort((a: any, b: any) => (a.daysLeft ?? 0) - (b.daysLeft ?? 0));
+  };
+
   const handleReminderWhatsApp = (sub: any) => {
-    openWhatsApp(sub.whatsappNumber, buildBengaliMsg(sub));
+    openWhatsApp(sub.whatsappNumber, buildGroupMsg(siblingsOf(sub)));
   };
 
   // One message per WhatsApp number, covering every selected product of that customer.
@@ -359,7 +368,8 @@ export default function Dashboard() {
     const lines = subs.map((s: any) => {
       const d = s.daysLeft ?? 0;
       const when = format(new Date(s.expiryDate), "dd/MM/yyyy");
-      return d <= 0 ? `${s.product}: শেষ হয়ে গেছে (${when})` : `${s.product}: ${d} দিন বাকি (${when})`;
+      const acc = (s.gmail ? ` | মেইল: ${s.gmail}` : "") + (s.profileName ? ` | প্রোফাইল: ${s.profileName}` : "");
+      return (d <= 0 ? `${s.product}: শেষ হয়ে গেছে (${when})` : `${s.product}: ${d} দিন বাকি (${when})`) + acc;
     });
     return `আশা করি ভালো আছেন ❤\nআপনার সাবস্ক্রিপশনগুলো:\n${lines.join("\n")}\nআপনি যদি আবার রিনিউ করতে চান তাহলে আমাদেরকে বলে কনফার্ম করে রাখুন ✅\nBkash: 01887706971\nNagad: 01976816697\n(Send Money)`;
   };
@@ -378,6 +388,11 @@ export default function Dashboard() {
     if (groups.size === 0) {
       toast({ title: "No WhatsApp number in the selection", variant: "destructive" });
       return;
+    }
+    // Add the customer's other accounts that are due soon, so nobody gets a second message for another account.
+    for (const g of groups.values()) {
+      const have = new Set(g.subs.map((s: any) => s.id));
+      for (const x of siblingsOf(g.subs[0])) if (!have.has(x.id)) { g.subs.push(x); have.add(x.id); }
     }
     setStepper({ groups: [...groups.values()], index: 0, done: new Set() });
   };
