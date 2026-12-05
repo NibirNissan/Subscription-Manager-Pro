@@ -7,7 +7,7 @@ import { getTenantConnection, getSubscriptionModel, getCustomerPaymentModel, get
 import { createLimiter, clientIp, corePhoneDigits, phoneEndRegex, phoneContainsRegex, looseNameRegex } from "../lib/rateLimit";
 import { portalAuth, getPin, setPin, randomPin, endAllSessions } from "../lib/portalPin";
 import { applyCombos, comboRows, deviceKey } from "../lib/customerPayments";
-import { getPaymentSettings, expectedPrice, isTvSub, renewSubscription, METHOD_TYPES, type PaymentSettings } from "../lib/customerPayments";
+import { getPaymentSettings, expectedPrice, isTvSub, renewSubscription, METHOD_TYPES, WALLET_TYPES, methodUsable, type PaymentSettings } from "../lib/customerPayments";
 
 const router: IRouter = Router();
 
@@ -30,6 +30,7 @@ function publicPayment(p: any) {
     createdAt: new Date(p.createdAt).toISOString(),
     status: p.status === "processing" ? "pending" : p.status,
     method: p.method,
+    methodLabel: p.methodLabel || "",
     trxId: p.trxId,
     amountSent: p.amountSent,
     expectedTotal: p.expectedTotal,
@@ -68,8 +69,8 @@ export async function portalPaymentData(db: mongoose.Connection, subs: any[], ph
   return {
     perSub,
     payment: {
-      enabled: settings.enabled && settings.methods.some(m => m.number),
-      methods: settings.methods.filter(m => m.number),
+      enabled: settings.enabled && settings.methods.some(methodUsable),
+      methods: settings.methods.filter(methodUsable),
       instructions: settings.instructions,
       maxMonths: settings.maxMonths,
       combos: comboRows(settings.prices),
@@ -99,16 +100,33 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
   const b = req.body || {};
   const phone = corePhoneDigits(String(b.phone || ""));
   const senderNumber = corePhoneDigits(String(b.senderNumber || ""));
-  const trxId = String(b.trxId || "").trim().toUpperCase();
+  let trxId = String(b.trxId || "").trim().toUpperCase().replace(/\s+/g, "");
   const method = String(b.method || "");
+  const isWallet = WALLET_TYPES.includes(method);
+  const senderName = String(b.senderName || "").trim().slice(0, 80);
+  const customerNote = String(b.note || "").trim().slice(0, 500);
+  const receipt = typeof b.receipt === "string" ? b.receipt : "";
   const amountSent = Math.round(Number(b.amountSent));
   const rawItems: any[] = Array.isArray(b.items) ? b.items.slice(0, 10) : [];
 
   if (phone.length < 10) { res.status(400).json({ error: "সঠিক WhatsApp নাম্বার দিন।" }); return; }
-  if (senderNumber.length < 10) { res.status(400).json({ error: "যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা সঠিকভাবে দিন।" }); return; }
-  if (!/^[A-Z0-9]{6,20}$/.test(trxId)) { res.status(400).json({ error: "Transaction ID সঠিক নয়। মেসেজে থাকা TrxID হুবহু দিন।" }); return; }
-  const methodCfg = settings.methods.find(m => m.type === method && m.number);
+  const usable = settings.methods.filter(methodUsable);
+  const idx = Number.isInteger(b.methodIndex) ? b.methodIndex : -1;
+  const methodCfg = (idx >= 0 && usable[idx]?.type === method ? usable[idx] : undefined) || usable.find(m => m.type === method);
   if (!methodCfg) { res.status(400).json({ error: "পেমেন্ট মেথড বেছে নিন।" }); return; }
+  if (receipt && (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(receipt) || receipt.length > 900_000)) {
+    res.status(400).json({ error: "রিসিটের ছবিটা অনেক বড় বা ঠিক নেই। আরেকটা ছবি দিন।" }); return;
+  }
+  if (isWallet) {
+    if (senderNumber.length < 10) { res.status(400).json({ error: "যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা সঠিকভাবে দিন।" }); return; }
+    if (!/^[A-Z0-9]{6,20}$/.test(trxId)) { res.status(400).json({ error: "Transaction ID সঠিক নয়। মেসেজে থাকা TrxID হুবহু দিন।" }); return; }
+  } else {
+    // Bank / Taptap Send etc.: a reference number or a receipt photo, plus who sent it.
+    if (!senderName && senderNumber.length < 10) { res.status(400).json({ error: "যার নামে/যে একাউন্ট থেকে টাকা পাঠিয়েছেন সেটা লিখুন।" }); return; }
+    if (trxId && !/^[A-Z0-9\-_/#.]{4,40}$/.test(trxId)) { res.status(400).json({ error: "রেফারেন্স / ট্রানজেকশন নাম্বারটা ঠিকভাবে দিন।" }); return; }
+    if (!trxId && !receipt) { res.status(400).json({ error: "রেফারেন্স নাম্বার দিন অথবা রিসিট / ইনভয়েসের ছবি দিন।" }); return; }
+    if (!trxId) trxId = `NOREF-${Date.now().toString(36).toUpperCase()}${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  }
   if (!Number.isFinite(amountSent) || amountSent <= 0 || amountSent > 200000) { res.status(400).json({ error: "কত টাকা পাঠিয়েছেন সেটা লিখুন।" }); return; }
   if (!rawItems.length) { res.status(400).json({ error: "অন্তত একটি সাবস্ক্রিপশন বেছে নিন।" }); return; }
 
@@ -169,8 +187,13 @@ router.post("/portal/:sellerUsername/payments", async (req, res): Promise<void> 
       expectedTotal: items.reduce((a, i) => a + i.expectedAmount, 0),
       amountSent,
       method,
-      paidTo: methodCfg.number,
+      methodLabel: methodCfg.label || (methodCfg.type === "bank" ? methodCfg.bankName : ""),
+      paidTo: methodCfg.number || methodCfg.label,
       senderNumber,
+      senderName,
+      customerNote,
+      receipt,
+      hasReceipt: Boolean(receipt),
       trxId,
       ip,
     });
@@ -214,12 +237,22 @@ router.put("/customer-payments/settings", async (req, res): Promise<void> => {
   const cur = await getPaymentSettings(db);
   const b = req.body || {};
   const methods = Array.isArray(b.methods)
-    ? b.methods.slice(0, 6).map((m: any) => ({
-        type: METHOD_TYPES.includes(m?.type) ? m.type : "bkash",
-        number: String(m?.number || "").replace(/[^\d+]/g, "").slice(0, 16),
-        accountType: ["personal", "agent", "merchant"].includes(m?.accountType) ? m.accountType : "personal",
-        note: String(m?.note || "").slice(0, 200),
-      })).filter((m: any) => m.number)
+    ? b.methods.slice(0, 10).map((m: any) => {
+        const type = METHOD_TYPES.includes(m?.type) ? m.type : "bkash";
+        const wallet = WALLET_TYPES.includes(type);
+        return {
+          type,
+          // Wallets: digits only. Bank / other: account numbers can have letters (IBAN) or be an email.
+          number: wallet ? String(m?.number || "").replace(/[^\d+]/g, "").slice(0, 16) : String(m?.number || "").trim().slice(0, 60),
+          accountType: ["personal", "agent", "merchant"].includes(m?.accountType) ? m.accountType : "personal",
+          note: String(m?.note || "").slice(0, 200),
+          label: String(m?.label || "").trim().slice(0, 40),
+          bankName: String(m?.bankName || "").trim().slice(0, 80),
+          accountName: String(m?.accountName || "").trim().slice(0, 80),
+          branch: String(m?.branch || "").trim().slice(0, 80),
+          details: String(m?.details || "").slice(0, 1000),
+        };
+      }).filter(methodUsable)
     : cur.methods;
   const prices = Array.isArray(b.prices)
     ? b.prices.slice(0, 200).map((p: any) => ({
@@ -279,7 +312,7 @@ router.get("/customer-payments", async (req, res): Promise<void> => {
     const rx = new RegExp(escapeRx(q), "i");
     const digits = corePhoneDigits(q);
     filter.$or = [
-      { trxId: rx }, { customerName: looseNameRegex(q) }, { "items.gmail": rx }, { "items.product": rx },
+      { trxId: rx }, { customerName: looseNameRegex(q) }, { senderName: looseNameRegex(q) }, { "items.gmail": rx }, { "items.product": rx },
       ...(digits.length >= 4 ? [{ phone: { $regex: escapeRx(digits) } }, { senderNumber: { $regex: escapeRx(digits) } }] : []),
     ];
   }
@@ -299,6 +332,10 @@ router.get("/customer-payments", async (req, res): Promise<void> => {
     whatsappNumber: r.whatsappNumber,
     method: r.method,
     paidTo: r.paidTo,
+    methodLabel: r.methodLabel || "",
+    senderName: r.senderName || "",
+    customerNote: r.customerNote || "",
+    hasReceipt: Boolean(r.hasReceipt),
     senderNumber: r.senderNumber,
     trxId: r.trxId,
     amountSent: r.amountSent,
@@ -329,6 +366,13 @@ router.get("/customer-payments", async (req, res): Promise<void> => {
       };
     }),
   })));
+});
+
+router.get("/customer-payments/:id/receipt", async (req, res): Promise<void> => {
+  if (!isId(req.params.id)) { res.status(400).json({ error: "Bad id" }); return; }
+  const p = (await getCustomerPaymentModel((req as any).tenantDb).findById(req.params.id).select("+receipt").lean()) as any;
+  if (!p?.receipt) { res.status(404).json({ error: "No receipt" }); return; }
+  res.json({ dataUrl: p.receipt });
 });
 
 router.post("/customer-payments/:id/approve", async (req, res): Promise<void> => {

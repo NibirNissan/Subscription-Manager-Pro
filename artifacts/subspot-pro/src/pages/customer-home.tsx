@@ -47,12 +47,12 @@ interface Sub {
   isExpired: boolean;
 }
 
-interface PayMethod { type: string; number: string; accountType: string; note: string }
+interface PayMethod { type: string; number: string; accountType: string; note: string; label?: string; bankName?: string; accountName?: string; branch?: string; details?: string }
 type DeviceKey = "mobile" | "tv" | "tvall";
 interface PriceRow { product: string; device: "any" | DeviceKey; months: number; price: number }
 interface PayInfo { enabled: boolean; methods: PayMethod[]; instructions: string; maxMonths: number; combos?: PriceRow[] }
 interface PortalPayment {
-  id: string; createdAt: string; status: "pending" | "approved" | "rejected"; method: string; trxId: string;
+  id: string; createdAt: string; status: "pending" | "approved" | "rejected"; method: string; methodLabel?: string; trxId: string;
   amountSent: number; expectedTotal: number; approvedTotal: number; rejectReason: string;
   items: { subscriptionId: string; product: string; profileName: string; months: number; approvedMonths: number; expiryAfter: string | null }[];
 }
@@ -1479,12 +1479,42 @@ function CopyButton({ value, label }: { value: string; label: string }) {
 // ---------------------------------------------------------------------------
 // Payments: status list + pay modal (manual bKash / Nagad send money)
 // ---------------------------------------------------------------------------
-const PAY_METHOD: Record<string, { label: string; color: string; bg: string }> = {
-  bkash: { label: "বিকাশ", color: "#e2136e", bg: "bg-pink-50 border-pink-200" },
-  nagad: { label: "নগদ", color: "#f7941d", bg: "bg-orange-50 border-orange-200" },
-  rocket: { label: "রকেট", color: "#8c3494", bg: "bg-purple-50 border-purple-200" },
-  upay: { label: "উপায়", color: "#0a5ea8", bg: "bg-sky-50 border-sky-200" },
+const PAY_METHOD: Record<string, { label: string; color: string; ussd?: string }> = {
+  bkash: { label: "বিকাশ", color: "#e2136e", ussd: "*247#" },
+  nagad: { label: "নগদ", color: "#f7941d", ussd: "*167#" },
+  rocket: { label: "রকেট", color: "#8c3494", ussd: "*322#" },
+  upay: { label: "উপায়", color: "#0a5ea8", ussd: "*268#" },
+  bank: { label: "ব্যাংক", color: "#0f766e" },
+  other: { label: "অন্যান্য", color: "#6366f1" },
 };
+const isWallet = (type: string) => Boolean(PAY_METHOD[type]?.ussd);
+const methodName = (m: PayMethod) => m.label || (m.type === "bank" && m.bankName) || PAY_METHOD[m.type]?.label || m.type;
+
+/** Shrinks a photo to a small JPEG data URL so it fits in one request. */
+function compressImage(file: File, maxSide = 1400, quality = 0.72): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      let { width, height } = img;
+      const scale = Math.min(1, maxSide / Math.max(width, height));
+      width = Math.round(width * scale); height = Math.round(height * scale);
+      const c = document.createElement("canvas");
+      c.width = width; c.height = height;
+      const ctx = c.getContext("2d");
+      if (!ctx) { reject(new Error("canvas")); return; }
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      let q = quality;
+      let out = c.toDataURL("image/jpeg", q);
+      while (out.length > 850_000 && q > 0.35) { q -= 0.12; out = c.toDataURL("image/jpeg", q); }
+      out.length > 880_000 ? reject(new Error("big")) : resolve(out);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("load")); };
+    img.src = url;
+  });
+}
 const ACCOUNT_ACTION: Record<string, string> = { personal: "Send Money", agent: "Cash Out", merchant: "Payment" };
 const taka = (n: number) => `৳${Math.round(n || 0).toLocaleString("en-IN")}`;
 
@@ -1594,11 +1624,11 @@ function PaymentStatusList({ payments, wa, shop }: { payments: PortalPayment[]; 
             <li key={p.id} className="rounded-2xl border border-slate-100 p-3 flex flex-col sm:flex-row sm:items-center gap-2">
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium">
-                  {taka(p.status === "approved" ? p.approvedTotal || p.amountSent : p.amountSent)} · {PAY_METHOD[p.method]?.label || p.method}
+                  {taka(p.status === "approved" ? p.approvedTotal || p.amountSent : p.amountSent)} · {p.methodLabel || PAY_METHOD[p.method]?.label || p.method}
                   <span className="text-slate-400 font-normal"> · {format(new Date(p.createdAt), "d MMM, h:mm a")}</span>
                 </p>
                 <p className="text-xs text-slate-500 truncate">
-                  {p.items.map(i => `${i.product}${i.profileName ? ` (${i.profileName})` : ""} ${(p.status === "approved" ? i.approvedMonths : i.months) || i.months} মাস`).join(", ")} · TrxID {p.trxId}
+                  {p.items.map(i => `${i.product}${i.profileName ? ` (${i.profileName})` : ""} ${(p.status === "approved" ? i.approvedMonths : i.months) || i.months} মাস`).join(", ")}{p.trxId.startsWith("NOREF-") ? " · রিসিট দিয়ে" : ` · ${p.trxId}`}
                 </p>
                 {p.status === "rejected" && p.rejectReason && <p className="text-xs text-red-600 mt-0.5">কারণ: {p.rejectReason}</p>}
               </div>
@@ -1623,8 +1653,12 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
   const [months, setMonths] = useState<Record<string, number>>(() =>
     Object.fromEntries(subs.filter(s => initial.includes(s.id)).map(s => [s.id, 1])));
   const [step, setStep] = useState<"select" | "pay" | "done">("select");
-  const [method, setMethod] = useState(info.methods[0]?.type || "bkash");
+  const [methodIdx, setMethodIdx] = useState(0);
   const [sender, setSender] = useState("");
+  const [senderName, setSenderName] = useState("");
+  const [note, setNote] = useState("");
+  const [receipt, setReceipt] = useState("");
+  const [receiptBusy, setReceiptBusy] = useState(false);
   const [trx, setTrx] = useState("");
   const [amount, setAmount] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1643,7 +1677,9 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
   const comboNote = [...new Set(priced.map(p => p.combo).filter(Boolean))] as string[];
   const single = chosen.reduce((a, s) => a + priceFor(s, months[s.id]), 0);
   const unknownPrice = chosen.some(s => !priceFor(s, months[s.id]));
-  const m = info.methods.find(x => x.type === method) || info.methods[0];
+  const m = info.methods[methodIdx] || info.methods[0];
+  const wallet = m ? isWallet(m.type) : true;
+  const method = m?.type || "bkash";
   const monthChoices = Array.from({ length: info.maxMonths }, (_, i) => i + 1);
 
   function toggle(id: string) {
@@ -1657,8 +1693,13 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
   async function submit() {
     setErr("");
     const digits = sender.replace(/\D/g, "");
-    if (corePhone(digits).length < 10) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
-    if (!/^[A-Za-z0-9]{6,20}$/.test(trx.trim())) { setErr("Transaction ID (TrxID) ঠিকভাবে দিন। মেসেজে যেমন আছে হুবহু।"); return; }
+    if (wallet) {
+      if (corePhone(digits).length < 10) { setErr("যে নাম্বার থেকে টাকা পাঠিয়েছেন সেটা ১১ সংখ্যায় দিন।"); return; }
+      if (!/^[A-Za-z0-9]{6,20}$/.test(trx.trim())) { setErr("Transaction ID (TrxID) ঠিকভাবে দিন। মেসেজে যেমন আছে হুবহু।"); return; }
+    } else {
+      if (!senderName.trim()) { setErr("যার নামে / যে একাউন্ট থেকে টাকা পাঠিয়েছেন সেটা লিখুন।"); return; }
+      if (!trx.trim() && !receipt) { setErr("রেফারেন্স নাম্বার দিন অথবা রিসিট / ইনভয়েসের ছবি দিন।"); return; }
+    }
     if (!(Number(amount) > 0)) { setErr("কত টাকা পাঠিয়েছেন লিখুন।"); return; }
     setBusy(true);
     try {
@@ -1666,7 +1707,8 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
         method: "POST",
         headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
         body: JSON.stringify({
-          phone, method, senderNumber: digits, trxId: trx.trim(), amountSent: Number(amount),
+          phone, method, methodIndex: methodIdx, senderNumber: digits, trxId: trx.trim(), amountSent: Number(amount),
+          ...(wallet ? {} : { senderName: senderName.trim(), note: note.trim(), receipt }),
           items: chosen.map(s => ({ subscriptionId: s.id, months: months[s.id] })),
         }),
       });
@@ -1764,37 +1806,90 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
         {step === "pay" && m && (
           <div className="p-5 space-y-4">
             {info.methods.length > 1 && (
-              <div className="grid grid-cols-2 gap-2">
-                {info.methods.map(x => (
-                  <button key={x.type + x.number} type="button" onClick={() => setMethod(x.type)}
-                    className={`h-11 rounded-xl border font-semibold text-sm ${method === x.type ? "text-white border-transparent" : "bg-white border-slate-200 text-slate-700"}`}
-                    style={method === x.type ? { background: PAY_METHOD[x.type]?.color } : undefined}>
-                    {PAY_METHOD[x.type]?.label || x.type}
+              <div className="flex flex-wrap gap-2">
+                {info.methods.map((x, k) => (
+                  <button key={k} type="button" onClick={() => { setMethodIdx(k); setErr(""); }}
+                    className={`flex-1 min-w-[30%] h-11 px-3 rounded-xl border font-semibold text-sm ${methodIdx === k ? "text-white border-transparent" : "bg-white border-slate-200 text-slate-700"}`}
+                    style={methodIdx === k ? { background: PAY_METHOD[x.type]?.color } : undefined}>
+                    {methodName(x)}
                   </button>
                 ))}
               </div>
             )}
 
-            <div className={`rounded-2xl border p-4 ${PAY_METHOD[m.type]?.bg || "bg-slate-50 border-slate-200"}`}>
-              <p className="text-sm text-slate-700">
-                নিচের {PAY_METHOD[m.type]?.label || m.type} নাম্বারে <b>{taka(total || Number(amount))}</b> <b>{ACCOUNT_ACTION[m.accountType] || "Send Money"}</b> করুন
-              </p>
-              <div className="mt-3 flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2.5 border border-white">
-                <span className="font-mono text-xl font-bold tracking-wide" style={{ color: PAY_METHOD[m.type]?.color }}>{m.number}</span>
-                <CopyButton value={m.number} label="কপি" />
-              </div>
-              <ol className="mt-3 text-xs text-slate-600 space-y-1 list-decimal pl-4">
-                <li>{PAY_METHOD[m.type]?.label || m.type} অ্যাপ বা *{m.type === "nagad" ? "167" : m.type === "rocket" ? "322" : "247"}# থেকে {ACCOUNT_ACTION[m.accountType] || "Send Money"} বেছে নিন।</li>
-                <li>উপরের নাম্বার আর টাকার পরিমাণ দিন, পিন দিয়ে পাঠান।</li>
-                <li>কনফার্মেশন মেসেজের TrxID নিচে লিখুন।</li>
-              </ol>
+            <div className="rounded-2xl border p-4" style={{ background: `${PAY_METHOD[m.type]?.color || "#64748b"}1f`, borderColor: `${PAY_METHOD[m.type]?.color || "#64748b"}66` }}>
+              {wallet ? (
+                <>
+                  <p className="text-sm text-slate-800">
+                    নিচের {methodName(m)} নাম্বারে <b>{taka(total || Number(amount))}</b> <b>{ACCOUNT_ACTION[m.accountType] || "Send Money"}</b> করুন
+                  </p>
+                  <div className="mt-3 flex items-center justify-between gap-2 bg-white rounded-xl px-3 py-2.5 border border-slate-200">
+                    <span className="font-mono text-xl font-bold tracking-wide" style={{ color: PAY_METHOD[m.type]?.color }}>{m.number}</span>
+                    <CopyButton value={m.number} label="কপি" />
+                  </div>
+                  <ol className="mt-3 text-sm text-slate-700 space-y-1.5 list-decimal pl-4">
+                    <li><b>{methodName(m)} অ্যাপ</b> খুলে <b>{ACCOUNT_ACTION[m.accountType] || "Send Money"}</b> চাপুন।</li>
+                    <li>উপরের নাম্বারটা দিন (কপি করে পেস্ট করতে পারেন), টাকার পরিমাণ <b>{taka(total || Number(amount))}</b> লিখুন।</li>
+                    <li>পিন দিয়ে পাঠান। কনফার্মেশন স্ক্রিন বা SMS এ যে <b>TrxID</b> আসবে সেটা নিচে লিখুন।</li>
+                  </ol>
+                  <p className="mt-2 text-xs text-slate-500">অ্যাপ না থাকলে {PAY_METHOD[m.type]?.ussd} ডায়াল করেও একইভাবে পাঠাতে পারেন।</p>
+                </>
+              ) : (
+                <>
+                  <p className="text-sm text-slate-800">
+                    {m.type === "bank" ? "নিচের ব্যাংক একাউন্টে" : `${methodName(m)} দিয়ে`} <b>{taka(total || Number(amount))}</b> পাঠান
+                  </p>
+                  {(m.bankName || m.accountName || m.number || m.branch) && <div className="mt-3 rounded-xl bg-white border border-slate-200 divide-y divide-slate-100 text-sm">
+                    {m.bankName && <PayInfoRow label="ব্যাংক" value={m.bankName} />}
+                    {m.accountName && <PayInfoRow label="একাউন্টের নাম" value={m.accountName} copy />}
+                    {m.number && <PayInfoRow label={m.type === "bank" ? "একাউন্ট নাম্বার" : "নাম্বার / আইডি"} value={m.number} copy mono />}
+                    {m.branch && <PayInfoRow label="ব্রাঞ্চ" value={m.branch} />}
+                  </div>}
+                  {m.details && <p className="mt-3 text-sm text-slate-700 whitespace-pre-line">{m.details}</p>}
+                  <p className="mt-2 text-xs text-slate-500">টাকা পাঠানোর পর নিচে আপনার নাম, রেফারেন্স নাম্বার আর রিসিট / ইনভয়েসের ছবি দিন।</p>
+                </>
+              )}
               {m.note && <p className="mt-2 text-xs text-slate-700">{m.note}</p>}
             </div>
             {info.instructions && <p className="text-xs text-slate-600 bg-slate-50 rounded-xl px-3 py-2 whitespace-pre-line">{info.instructions}</p>}
 
             <div className="space-y-3">
-              <PayField label="যে নাম্বার থেকে পাঠিয়েছেন" value={sender} onChange={setSender} placeholder="01XXXXXXXXX" inputMode="tel" />
-              <PayField label="Transaction ID (TrxID)" value={trx} onChange={v => setTrx(v.toUpperCase())} placeholder="যেমন 9BX7K2LMQA" mono />
+              {wallet ? (
+                <>
+                  <PayField label="যে নাম্বার থেকে পাঠিয়েছেন" value={sender} onChange={setSender} placeholder="01XXXXXXXXX" inputMode="tel" />
+                  <PayField label="Transaction ID (TrxID)" value={trx} onChange={v => setTrx(v.toUpperCase())} placeholder="যেমন 9BX7K2LMQA" mono />
+                </>
+              ) : (
+                <>
+                  <PayField label={m.type === "bank" ? "যার নামে / যে একাউন্ট থেকে পাঠিয়েছেন" : "যার নামে পাঠিয়েছেন (Sender name)"} value={senderName} onChange={setSenderName} placeholder="যেমন Rahim Uddin" />
+                  <PayField label="রেফারেন্স / ট্রানজেকশন নাম্বার (থাকলে)" value={trx} onChange={v => setTrx(v.toUpperCase())} placeholder={m.type === "bank" ? "যেমন FT26339ABC12" : "যেমন Transfer ID"} mono />
+                  <div>
+                    <span className="text-sm font-medium text-slate-700">রিসিট / ইনভয়েসের ছবি</span>
+                    {receipt ? (
+                      <div className="mt-1 flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-2">
+                        <img src={receipt} alt="Receipt" className="w-16 h-16 object-cover rounded-lg" />
+                        <span className="text-sm text-emerald-700 flex-1">ছবি যোগ হয়েছে</span>
+                        <button type="button" onClick={() => setReceipt("")} className="text-sm text-slate-500 hover:text-red-600 px-2">সরান</button>
+                      </div>
+                    ) : (
+                      <label className="mt-1 flex items-center justify-center gap-2 h-11 rounded-xl border border-dashed border-slate-300 bg-white text-sm text-slate-600 cursor-pointer hover:border-slate-400">
+                        {receiptBusy && <Loader2 size={16} className="animate-spin" />}
+                        {receiptBusy ? "ছবি তৈরি হচ্ছে..." : "📎 স্ক্রিনশট / ছবি দিন"}
+                        <input type="file" accept="image/*" className="hidden" onChange={async e => {
+                          const f = e.target.files?.[0];
+                          e.target.value = "";
+                          if (!f) return;
+                          setReceiptBusy(true); setErr("");
+                          try { setReceipt(await compressImage(f)); }
+                          catch { setErr("ছবিটা নেওয়া যায়নি। আরেকটা ছবি বা স্ক্রিনশট দিন।"); }
+                          finally { setReceiptBusy(false); }
+                        }} />
+                      </label>
+                    )}
+                  </div>
+                  <PayField label="অন্য কিছু জানাতে চাইলে (ঐচ্ছিক)" value={note} onChange={setNote} placeholder="যেমন কোন দেশ থেকে, কোন অ্যাপ দিয়ে" />
+                </>
+              )}
               <PayField label="কত টাকা পাঠিয়েছেন" value={amount} onChange={setAmount} placeholder="৳" inputMode="numeric" />
               {Number(amount) > 0 && total > 0 && Number(amount) !== total && (
                 <p className="text-xs text-amber-700 bg-amber-50 rounded-xl px-3 py-2">মোট হওয়ার কথা {taka(total)}। ভিন্ন পরিমাণ পাঠালে আমরা যাচাই করে মাস ঠিক করে দেব।</p>
@@ -1810,7 +1905,7 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
                 {busy ? <Loader2 size={18} className="animate-spin" /> : <Check size={18} />} Submit Payment
               </button>
             </div>
-            <p className="text-[11px] text-slate-400 text-center">আমরা TrxID মিলিয়ে দেখে অনুমোদন দিলে মেয়াদ অটো বেড়ে যাবে।</p>
+            <p className="text-[11px] text-slate-400 text-center">{wallet ? "আমরা TrxID মিলিয়ে দেখে" : "আমরা পেমেন্ট মিলিয়ে দেখে"} অনুমোদন দিলে মেয়াদ অটো বেড়ে যাবে।</p>
           </div>
         )}
 
@@ -1823,6 +1918,18 @@ function PayModal({ subs, initial, info, slug, phone, onClose, onSubmitted }: {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function PayInfoRow({ label, value, copy, mono }: { label: string; value: string; copy?: boolean; mono?: boolean }) {
+  return (
+    <div className="px-3 py-2 flex items-center gap-2">
+      <div className="min-w-0 flex-1">
+        <p className="text-[11px] text-slate-400">{label}</p>
+        <p className={`text-sm font-semibold break-all ${mono ? "font-mono" : ""}`}>{value}</p>
+      </div>
+      {copy && <CopyIcon value={value} />}
     </div>
   );
 }

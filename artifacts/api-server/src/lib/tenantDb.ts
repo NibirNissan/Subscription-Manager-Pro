@@ -241,10 +241,16 @@ export function getSupportTicketModel(conn: mongoose.Connection) {
 // Customer portal payments (manual bKash / Nagad send money, admin approves).
 // ---------------------------------------------------------------------------
 const paymentMethodSchema = new mongoose.Schema({
-  type: { type: String, enum: ["bkash", "nagad", "rocket", "upay"], default: "bkash" },
-  number: { type: String, default: "" },
+  type: { type: String, enum: ["bkash", "nagad", "rocket", "upay", "bank", "other"], default: "bkash" },
+  number: { type: String, default: "" }, // wallet number, or bank account number / receiver id
   accountType: { type: String, enum: ["personal", "agent", "merchant"], default: "personal" },
   note: { type: String, default: "" },
+  // Bank transfer / other method (e.g. Taptap Send, Wise)
+  label: { type: String, default: "" },
+  bankName: { type: String, default: "" },
+  accountName: { type: String, default: "" },
+  branch: { type: String, default: "" },
+  details: { type: String, default: "" },
 }, { _id: false });
 
 const priceRowSchema = new mongoose.Schema({
@@ -290,6 +296,12 @@ const customerPaymentSchema = new mongoose.Schema({
   method: { type: String, default: "bkash" },
   paidTo: { type: String, default: "" },
   senderNumber: { type: String, default: "" },
+  methodLabel: { type: String, default: "" },
+  senderName: { type: String, default: "" },
+  customerNote: { type: String, default: "" },
+  // Receipt / invoice image as a compressed data URL (bank, Taptap Send etc.)
+  receipt: { type: String, default: "", select: false },
+  hasReceipt: { type: Boolean, default: false },
   trxId: { type: String, required: true, unique: true },
   status: { type: String, enum: ["pending", "processing", "approved", "rejected"], default: "pending", index: true },
   rejectReason: { type: String, default: "" },

@@ -4,7 +4,7 @@ import { getSubscriptionModel, getFinanceRecordModel, getCustomerModel, getPayme
 import { sendInvoiceEmail, portalUrlForSeller } from "./mailer";
 import { corePhoneDigits, phoneEndRegex } from "./rateLimit";
 
-export interface PaymentMethod { type: string; number: string; accountType: string; note: string }
+export interface PaymentMethod { type: string; number: string; accountType: string; note: string; label: string; bankName: string; accountName: string; branch: string; details: string }
 export type DeviceKey = "mobile" | "tv" | "tvall";
 export interface PriceRow { product: string; device: "any" | DeviceKey; months: number; price: number }
 export interface PaymentSettings {
@@ -16,14 +16,20 @@ export interface PaymentSettings {
   pinRequired: boolean;
 }
 
-export const METHOD_TYPES = ["bkash", "nagad", "rocket", "upay"];
+export const METHOD_TYPES = ["bkash", "nagad", "rocket", "upay", "bank", "other"];
+export const WALLET_TYPES = ["bkash", "nagad", "rocket", "upay"];
+/** A method is usable when it has a number (wallet/bank) or, for "other", a name. */
+export const methodUsable = (m: PaymentMethod) => Boolean(m.number || (m.type === "other" && m.label));
 
 export async function getPaymentSettings(db: mongoose.Connection): Promise<PaymentSettings> {
   const PS = getPaymentSettingsModel(db);
   const doc = (await PS.findOne({ key: "main" }).lean()) as any;
   return {
     enabled: Boolean(doc?.enabled),
-    methods: (doc?.methods || []).map((m: any) => ({ type: m.type, number: m.number || "", accountType: m.accountType || "personal", note: m.note || "" })),
+    methods: (doc?.methods || []).map((m: any) => ({
+      type: m.type, number: m.number || "", accountType: m.accountType || "personal", note: m.note || "",
+      label: m.label || "", bankName: m.bankName || "", accountName: m.accountName || "", branch: m.branch || "", details: m.details || "",
+    })),
     instructions: doc?.instructions || "",
     maxMonths: doc?.maxMonths || 3,
     pinRequired: Boolean(doc?.pinRequired),

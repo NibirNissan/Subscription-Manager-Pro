@@ -41,20 +41,24 @@ interface Item {
 interface Payment {
   id: string; createdAt: string; status: "pending" | "processing" | "approved" | "rejected";
   phone: string; customerName: string; whatsappNumber: string; method: string; paidTo: string;
-  senderNumber: string; trxId: string; amountSent: number; expectedTotal: number; approvedTotal: number;
+  senderNumber: string; trxId: string; amountSent: number; methodLabel?: string; senderName?: string; customerNote?: string; hasReceipt?: boolean; expectedTotal: number; approvedTotal: number;
   rejectReason: string; adminNote: string; reviewedBy: string; reviewedAt: string | null; items: Item[];
 }
 interface Summary { pending: number; today: { total: number; count: number }; month: { total: number; count: number } }
-interface Method { type: string; number: string; accountType: string; note: string }
+interface Method { type: string; number: string; accountType: string; note: string; label?: string; bankName?: string; accountName?: string; branch?: string; details?: string }
 interface PriceRow { product: string; device: "any" | "mobile" | "tv" | "tvall"; months: number; price: number }
 interface PaySettings { pinRequired?: boolean; enabled: boolean; methods: Method[]; instructions: string; maxMonths: number; prices: PriceRow[] }
 
-const METHOD_LABEL: Record<string, string> = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", upay: "Upay" };
+const METHOD_LABEL: Record<string, string> = { bkash: "bKash", nagad: "Nagad", rocket: "Rocket", upay: "Upay", bank: "Bank transfer", other: "Other (Taptap Send, Wise...)" };
+const WALLETS = ["bkash", "nagad", "rocket", "upay"];
+const methodUsable = (m: Method) => Boolean(m.number.trim() || (m.type === "other" && (m.label || "").trim()));
 const METHOD_CLS: Record<string, string> = {
   bkash: "bg-pink-500/15 text-pink-300 border-pink-500/30",
   nagad: "bg-orange-500/15 text-orange-300 border-orange-500/30",
   rocket: "bg-purple-500/15 text-purple-300 border-purple-500/30",
   upay: "bg-sky-500/15 text-sky-300 border-sky-500/30",
+  bank: "bg-teal-500/15 text-teal-300 border-teal-500/30",
+  other: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
 };
 
 const TABS = [
@@ -71,6 +75,35 @@ function waNumber(raw: string) {
   if (d.startsWith("880")) return d;
   if (d.startsWith("0")) d = d.slice(1);
   return d.length === 10 ? `880${d}` : d;
+}
+
+function ReceiptButton({ id }: { id: string }) {
+  const [src, setSrc] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function load() {
+    setBusy(true); setErr("");
+    try {
+      const r = await api(`/customer-payments/${id}/receipt`);
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Could not load");
+      setSrc(d.dataUrl);
+    } catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  }
+  if (src) return (
+    <div>
+      <a href={src} target="_blank" rel="noopener noreferrer" title="Open full size">
+        <img src={src} alt="Receipt" className="max-h-80 rounded-lg border border-slate-700" />
+      </a>
+      <button type="button" onClick={() => setSrc("")} className="mt-1 text-xs text-muted-foreground hover:text-white">Hide receipt</button>
+    </div>
+  );
+  return (
+    <div className="flex items-center gap-2">
+      <Button size="sm" variant="outline" onClick={load} disabled={busy}>{busy ? <Loader2 size={14} className="animate-spin" /> : "📎"} View receipt / invoice</Button>
+      {err && <span className="text-xs text-red-400">{err}</span>}
+    </div>
+  );
 }
 
 function CopyChip({ value, label }: { value: string; label?: string }) {
@@ -239,7 +272,7 @@ interface Edit { months: number; amount: number; touched: boolean }
 function confirmMessage(p: Payment, items: Array<{ product: string; profileName: string; months: number; expiryAfter: string | null }>, total: number) {
   const lines = items.filter(i => i.months > 0).map(i =>
     `• ${i.product}${i.profileName ? ` (${i.profileName})` : ""}: ${i.months} মাস${i.expiryAfter ? `, মেয়াদ ${format(new Date(i.expiryAfter), "dd MMM yyyy")} পর্যন্ত` : ""}`);
-  return `আসসালামু আলাইকুম ${p.customerName},\nআপনার ${tk(total)} পেমেন্ট (TrxID ${p.trxId}) পেয়েছি, ধন্যবাদ।\n${lines.join("\n")}`;
+  return `আসসালামু আলাইকুম ${p.customerName},\nআপনার ${tk(total)} পেমেন্ট${p.trxId.startsWith("NOREF-") ? "" : ` (${WALLETS.includes(p.method) ? "TrxID" : "Ref"} ${p.trxId})`} পেয়েছি, ধন্যবাদ।\n${lines.join("\n")}`;
 }
 
 function PaymentCard({ p, onDone }: { p: Payment; onDone: () => void }) {
@@ -321,7 +354,7 @@ function PaymentCard({ p, onDone }: { p: Payment; onDone: () => void }) {
           <div className="min-w-0">
             <CardTitle className="text-base sm:text-lg flex items-center gap-2 flex-wrap">
               {p.customerName || "Customer"}
-              <Badge variant="outline" className={METHOD_CLS[p.method] || ""}>{METHOD_LABEL[p.method] || p.method}</Badge>
+              <Badge variant="outline" className={METHOD_CLS[p.method] || ""}>{p.methodLabel || METHOD_LABEL[p.method] || p.method}</Badge>
               {p.status === "approved" && <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Approved</Badge>}
               {p.status === "rejected" && <Badge variant="outline" className="bg-red-500/15 text-red-300 border-red-500/30">Rejected</Badge>}
               {result && <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Approved just now</Badge>}
@@ -339,18 +372,25 @@ function PaymentCard({ p, onDone }: { p: Payment; onDone: () => void }) {
       <CardContent className="space-y-4">
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3 text-sm">
           <div className="rounded-lg bg-slate-900/60 border border-slate-800 p-3">
-            <p className="text-xs text-muted-foreground mb-1">TrxID</p>
-            <CopyChip value={p.trxId} />
+            <p className="text-xs text-muted-foreground mb-1">{WALLETS.includes(p.method) ? "TrxID" : "Reference"}</p>
+            {p.trxId.startsWith("NOREF-") ? <span className="text-sm text-muted-foreground">None (see receipt)</span> : <CopyChip value={p.trxId} />}
           </div>
           <div className="rounded-lg bg-slate-900/60 border border-slate-800 p-3">
             <p className="text-xs text-muted-foreground mb-1">Sent from</p>
-            <CopyChip value={`0${p.senderNumber}`} />
+            {p.senderName && <p className="font-medium break-all">{p.senderName}</p>}
+            {p.senderNumber ? <CopyChip value={`0${p.senderNumber}`} /> : !p.senderName && <span>–</span>}
           </div>
           <div className="col-span-2 sm:col-span-1 rounded-lg bg-slate-900/60 border border-slate-800 p-3">
             <p className="text-xs text-muted-foreground mb-1">Sent to</p>
-            <span className="font-mono">{p.paidTo || "–"}</span>
+            <span className="font-mono break-all">{p.paidTo || "–"}</span>
           </div>
         </div>
+        {(p.customerNote || p.hasReceipt) && (
+          <div className="rounded-lg bg-slate-900/60 border border-slate-800 p-3 text-sm space-y-2">
+            {p.customerNote && <p><span className="text-xs text-muted-foreground">Customer note: </span>{p.customerNote}</p>}
+            {p.hasReceipt && <ReceiptButton id={p.id} />}
+          </div>
+        )}
 
         <div className="rounded-xl border border-slate-800 divide-y divide-slate-800">
           {p.items.map(i => {
@@ -501,7 +541,7 @@ function SettingsTab() {
   if (!s) return <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-muted-foreground" /></div>;
 
   const months = Array.from({ length: s.maxMonths }, (_, i) => i + 1);
-  const hasNumber = s.methods.some(m => m.number.trim());
+  const hasNumber = s.methods.some(methodUsable);
 
   async function save(patch: Partial<PaySettings> = {}) {
     if (!s) return;
@@ -530,7 +570,7 @@ function SettingsTab() {
           <div>
             <p className="font-semibold">Payments in the client portal</p>
             <p className="text-sm text-muted-foreground">When on, customers see a Pay / Renew button with your numbers and prices. When off, they see the WhatsApp renew button.</p>
-            {!hasNumber && <p className="text-xs text-amber-300 mt-1">Add at least one number below first.</p>}
+            {!hasNumber && <p className="text-xs text-amber-300 mt-1">Add at least one payment method below first.</p>}
           </div>
           <Switch checked={s.enabled} disabled={!hasNumber || saving} onCheckedChange={v => { setS({ ...s, enabled: v }); save({ enabled: v }); }} />
         </CardContent>
@@ -539,26 +579,50 @@ function SettingsTab() {
       <Card>
         <CardHeader><CardTitle className="text-base">Where customers send money</CardTitle></CardHeader>
         <CardContent className="space-y-3">
-          {s.methods.map((m, i) => (
-            <div key={i} className="rounded-lg border border-slate-800 p-3 grid grid-cols-2 sm:grid-cols-[120px_1fr_130px_auto] gap-2 items-center">
+          {s.methods.map((m, i) => {
+            const wallet = WALLETS.includes(m.type);
+            return (
+            <div key={i} className="rounded-lg border border-slate-800 p-3 grid grid-cols-2 sm:grid-cols-[150px_1fr_160px_auto] gap-2 items-center">
               <select value={m.type} onChange={e => setMethod(i, { type: e.target.value })} className="h-9 rounded-md border border-slate-700 bg-slate-900 px-2 text-sm">
                 {Object.entries(METHOD_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-              <Input value={m.number} onChange={e => setMethod(i, { number: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className="font-mono" />
-              <select value={m.accountType} onChange={e => setMethod(i, { accountType: e.target.value })} className="h-9 rounded-md border border-slate-700 bg-slate-900 px-2 text-sm">
-                <option value="personal">Personal (Send Money)</option>
-                <option value="agent">Agent (Cash Out)</option>
-                <option value="merchant">Merchant (Payment)</option>
-              </select>
+              {wallet ? (
+                <>
+                  <Input value={m.number} onChange={e => setMethod(i, { number: e.target.value })} placeholder="01XXXXXXXXX" inputMode="tel" className="font-mono" />
+                  <select value={m.accountType} onChange={e => setMethod(i, { accountType: e.target.value })} className="h-9 rounded-md border border-slate-700 bg-slate-900 px-2 text-sm">
+                    <option value="personal">Personal (Send Money)</option>
+                    <option value="agent">Agent (Cash Out)</option>
+                    <option value="merchant">Merchant (Payment)</option>
+                  </select>
+                </>
+              ) : (
+                <>
+                  <Input value={m.label || ""} onChange={e => setMethod(i, { label: e.target.value })} placeholder={m.type === "bank" ? "Button name, e.g. City Bank" : "Name, e.g. Taptap Send"} />
+                  <Input value={m.number} onChange={e => setMethod(i, { number: e.target.value })} placeholder={m.type === "bank" ? "Account number" : "Receiver number / ID (optional)"} className="font-mono" />
+                </>
+              )}
               <Button variant="ghost" size="icon" onClick={() => setS({ ...s, methods: s.methods.filter((_, k) => k !== i) })} title="Remove">
                 <Trash2 size={15} />
               </Button>
+              {m.type === "bank" && (
+                <div className="col-span-2 sm:col-span-4 grid sm:grid-cols-3 gap-2">
+                  <Input value={m.bankName || ""} onChange={e => setMethod(i, { bankName: e.target.value })} placeholder="Bank name" />
+                  <Input value={m.accountName || ""} onChange={e => setMethod(i, { accountName: e.target.value })} placeholder="Account name" />
+                  <Input value={m.branch || ""} onChange={e => setMethod(i, { branch: e.target.value })} placeholder="Branch / routing (optional)" />
+                </div>
+              )}
+              {!wallet && (
+                <Textarea value={m.details || ""} onChange={e => setMethod(i, { details: e.target.value })} rows={2} className="col-span-2 sm:col-span-4"
+                  placeholder={m.type === "bank" ? "How to pay (optional), e.g. Write your WhatsApp number in the reference." : "How to pay, e.g. Taptap Send এ Bangladesh > bKash > 01XXXXXXXXX বেছে পাঠান। পাঠানোর পর রিসিটের স্ক্রিনশট দিন।"} />
+              )}
               <Input value={m.note} onChange={e => setMethod(i, { note: e.target.value })} placeholder="Short note for customers (optional), e.g. Reference: your WhatsApp number" className="col-span-2 sm:col-span-4" />
             </div>
-          ))}
-          {s.methods.length < 6 && (
+            );
+          })}
+          <p className="text-xs text-muted-foreground">Bank and other methods ask the customer for sender name, reference number and a receipt / invoice photo. You see them in the Payments tab.</p>
+          {s.methods.length < 10 && (
             <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "nagad", number: "", accountType: "personal", note: "" }] })}>
-              <Plus size={14} /> Add number
+              <Plus size={14} /> Add method
             </Button>
           )}
           <div className="pt-2">
