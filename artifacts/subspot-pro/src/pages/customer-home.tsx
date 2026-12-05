@@ -138,16 +138,89 @@ const THEMES = {
     focus: "focus-within:border-orange-500 focus-within:ring-orange-100",
     formShadow: "shadow-orange-950/40",
   },
+  green: {
+    heroBg: "#04110b",
+    glow: "radial-gradient(60rem 30rem at 10% -10%, rgba(16,185,129,.5), transparent 60%), radial-gradient(40rem 24rem at 100% 0%, rgba(20,184,166,.32), transparent 60%)",
+    accent: "text-[#34d399]",
+    primary: "bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-600 hover:to-teal-600 shadow-emerald-500/30",
+    solid: "bg-emerald-600 hover:bg-emerald-700",
+    groupSolid: "group-hover:bg-emerald-600",
+    soft: "bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25",
+    focus: "focus-within:border-emerald-500 focus-within:ring-emerald-500/20",
+    formShadow: "shadow-emerald-950/40",
+  },
+  crimson: {
+    heroBg: "#02060E",
+    glow: "radial-gradient(60rem 30rem at 50% -10%, rgba(197,3,55,.55), transparent 60%), radial-gradient(40rem 24rem at 100% 10%, rgba(197,3,55,.25), transparent 60%)",
+    accent: "text-[#ff3b6b]",
+    primary: "bg-gradient-to-r from-[#C50337] to-[#e11d48] hover:from-[#a5022e] hover:to-[#be123c] shadow-[#C50337]/30",
+    solid: "bg-[#C50337] hover:bg-[#a5022e]",
+    groupSolid: "group-hover:bg-[#C50337]",
+    soft: "bg-[#C50337]/15 text-[#ff8fab] hover:bg-[#C50337]/25",
+    focus: "focus-within:border-[#C50337] focus-within:ring-[#C50337]/20",
+    formShadow: "shadow-black/50",
+  },
 } as const;
+type ThemeKey = keyof typeof THEMES;
+/** Picker order, names and swatch colours. */
+const THEME_CHOICES: Array<{ key: ThemeKey; name: string; color: string }> = [
+  { key: "indigo", name: "Blue", color: "#6366f1" },
+  { key: "orange", name: "Orange", color: "#f97316" },
+  { key: "green", name: "Green", color: "#10b981" },
+  { key: "crimson", name: "Crimson Noir", color: "#C50337" },
+];
+const themeStoreKey = (slug: string, phone?: string) => `portal_theme_${slug}${phone ? `_${phone}` : ""}`;
+function readThemeChoice(slug: string, phone?: string): ThemeKey | "" {
+  try {
+    const v = (phone && localStorage.getItem(themeStoreKey(slug, phone))) || localStorage.getItem(themeStoreKey(slug)) || "";
+    return v in THEMES ? (v as ThemeKey) : "";
+  } catch { return ""; }
+}
+function saveThemeChoice(slug: string, key: ThemeKey, phone?: string) {
+  try {
+    localStorage.setItem(themeStoreKey(slug), key);
+    if (phone) localStorage.setItem(themeStoreKey(slug, phone), key);
+  } catch { /* ignore */ }
+}
 type Theme = (typeof THEMES)[keyof typeof THEMES];
 const ThemeCtx = createContext<Theme>(THEMES.indigo);
 const useTheme = () => useContext(ThemeCtx);
 
-function themeKey(saved?: string): keyof typeof THEMES {
+// Order: ?theme= preview > the client's own pick (this browser) > seller default.
+function themeKey(saved?: string, own?: string): ThemeKey {
   let preview = "";
   try { preview = new URLSearchParams(window.location.search).get("theme") || ""; } catch { /* ignore */ }
-  const key = (preview || saved || "indigo") as keyof typeof THEMES;
-  return key in THEMES ? key : "indigo";
+  for (const k of [preview, own, saved]) if (k && k in THEMES) return k as ThemeKey;
+  return "indigo";
+}
+
+function ThemePicker({ value, onPick }: { value: ThemeKey; onPick: (k: ThemeKey) => void }) {
+  const [open, setOpen] = useState(false);
+  const cur = THEME_CHOICES.find(c => c.key === value) || THEME_CHOICES[0];
+  return (
+    <div className="relative">
+      <button type="button" onClick={() => setOpen(v => !v)} title="কালার থিম" aria-label="কালার থিম বদলান"
+        className="flex items-center justify-center w-9 h-9 rounded-full border border-white/15 hover:bg-white/10">
+        <span className="w-4 h-4 rounded-full ring-2 ring-white/40" style={{ background: cur.color }} />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 mt-2 z-40 w-52 rounded-2xl border border-white/10 p-2 shadow-2xl" style={{ background: "var(--pd-surface-solid)" }}>
+            <p className="px-2 pt-1 pb-2 text-xs text-white/60">আপনার পছন্দের কালার</p>
+            {THEME_CHOICES.map(c => (
+              <button key={c.key} type="button" onClick={() => { onPick(c.key); setOpen(false); }}
+                className={`w-full flex items-center gap-2.5 px-2 py-2 rounded-xl text-sm text-left hover:bg-white/10 ${c.key === value ? "bg-white/10" : ""}`}>
+                <span className="w-5 h-5 rounded-full shrink-0" style={{ background: c.color }} />
+                <span className="flex-1 text-white/90">{c.name}</span>
+                {c.key === value && <Check size={15} className="text-white/80" />}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 }
 
 function waLink(number: string, text: string) {
@@ -192,6 +265,7 @@ export default function CustomerHome() {
   const [booting, setBooting] = useState(true);
 
   const [phone, setPhone] = useState(safeGet(phoneKey));
+  const [ownTheme, setOwnTheme] = useState<ThemeKey | "">("");
   const pinKey = pinKeyFor(slug);
   const [pin, setPin] = useState(safeGet(pinKey));
   const [searching, setSearching] = useState(false);
@@ -380,7 +454,7 @@ export default function CustomerHome() {
     );
   }
 
-  const tk = themeKey(seller.portalTheme);
+  const tk = themeKey(seller.portalTheme, ownTheme || readThemeChoice(slug, account?.phone || corePhone(safeGet(phoneKey))));
   const t = THEMES[tk];
   const active = subs ? subs.filter(s => !s.isExpired && !s.isCancelled) : [];
   const nextExpiry = active.filter(s => !s.isOneTime).sort((a, b) => a.daysLeft - b.daysLeft)[0];
@@ -396,7 +470,7 @@ export default function CustomerHome() {
       <div className="relative overflow-hidden text-white" style={{ background: t.heroBg }}>
         <div aria-hidden className="absolute inset-0 opacity-90"
              style={{ background: t.glow }} />
-        <div aria-hidden className="portal-hero-blob -top-40 -left-24" style={{ background: tk === "orange" ? "#f97316" : "#6366f1" }} />
+        <div aria-hidden className="portal-hero-blob -top-40 -left-24" style={{ background: (THEME_CHOICES.find(c => c.key === tk) || THEME_CHOICES[0]).color }} />
         {/* fade the hero into the page background */}
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-32 pointer-events-none" style={{ background: "linear-gradient(to bottom, transparent, var(--pd-base))" }} />
         <header className="relative max-w-5xl mx-auto px-4 h-16 flex items-center justify-between gap-3">
@@ -409,6 +483,8 @@ export default function CustomerHome() {
             />
             <span className="font-bold text-lg truncate">{name}</span>
           </div>
+          <div className="flex items-center gap-2">
+          <ThemePicker value={tk} onPick={k => { setOwnTheme(k); saveThemeChoice(slug, k, account?.phone || corePhone(safeGet(phoneKey)) || undefined); }} />
           {account ? (
             <div className="flex items-center gap-2">
               <button onClick={() => setProfileOpen(true)} title="আমার প্রোফাইল"
@@ -432,6 +508,7 @@ export default function CustomerHome() {
               <MessageCircle size={15} /> সাহায্য
             </a>
           ) : null}
+          </div>
         </header>
 
         <div className="relative max-w-5xl mx-auto px-4 pt-6 pb-24 sm:pt-12 sm:pb-28">
