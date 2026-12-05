@@ -345,7 +345,7 @@ export default function KnowledgeBase() {
                 <Ticket size={32} className="mx-auto text-slate-600 mb-3" />
                 <p className="text-slate-400 font-medium">No support tickets yet</p>
                 <p className="text-slate-600 text-sm mt-1">
-                  Tickets from your customer portal will appear here.
+                  Tickets from your client portal will appear here.
                 </p>
               </div>
             )}
@@ -454,7 +454,7 @@ export default function KnowledgeBase() {
                 </div>
                 <div>
                   <p className="text-white text-sm font-semibold">Gemini API Key</p>
-                  <p className="text-slate-500 text-xs">Powers the AI chatbot on your customer portal</p>
+                  <p className="text-slate-500 text-xs">Powers the AI chatbot on your client portal</p>
                 </div>
               </div>
 
@@ -635,7 +635,7 @@ export default function KnowledgeBase() {
           <AlertDialogHeader>
             <AlertDialogTitle className="text-white">Remove Gemini API Key</AlertDialogTitle>
             <AlertDialogDescription className="text-slate-400">
-              This will disable AI Support on your customer portal. Customers will see a "disabled" notice instead of the chatbot. You can re-add a key at any time.
+              This will disable AI Support on your client portal. Customers will see a "disabled" notice instead of the chatbot. You can re-add a key at any time.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

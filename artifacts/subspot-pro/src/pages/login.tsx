@@ -337,7 +337,7 @@ export default function Login() {
           {/* Customer Portal CTA */}
           <div className="flex justify-center mt-6">
             <a
-              href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/customer`}
+              href={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/client`}
               target="_blank"
               rel="noopener noreferrer"
               className="flex items-center gap-2.5 px-5 py-2.5 rounded-2xl text-sm font-semibold transition-all group w-full max-w-xs justify-center"

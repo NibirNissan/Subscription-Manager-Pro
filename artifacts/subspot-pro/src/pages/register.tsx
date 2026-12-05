@@ -50,7 +50,7 @@ const PLANS: Plan[] = [
     period: "free",
     badge: "Get Started",
     badgeColor: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-    features: ["All core features", "Up to 100 customers", "Dashboard & Finance", "Public customer portal"],
+    features: ["All core features", "Up to 100 customers", "Dashboard & Finance", "Public client portal"],
     cta: "Start Free Trial",
     icon: <Sparkles size={18} className="text-emerald-400" />,
     glowColor: "rgba(16,185,129,0.15)",

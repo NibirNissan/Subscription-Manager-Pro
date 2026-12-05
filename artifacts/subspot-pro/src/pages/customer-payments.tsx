@@ -528,7 +528,7 @@ function SettingsTab() {
       <Card>
         <CardContent className="p-4 sm:p-5 flex items-center justify-between gap-4">
           <div>
-            <p className="font-semibold">Payments in the customer portal</p>
+            <p className="font-semibold">Payments in the client portal</p>
             <p className="text-sm text-muted-foreground">When on, customers see a Pay / Renew button with your numbers and prices. When off, they see the WhatsApp renew button.</p>
             {!hasNumber && <p className="text-xs text-amber-300 mt-1">Add at least one number below first.</p>}
           </div>
@@ -738,7 +738,7 @@ function PriceRowEditor({ r }: { r: PriceSub }) {
 }
 
 // ---------------------------------------------------------------------------
-// Portal PIN: number + PIN login for the customer portal
+// Portal PIN: number + PIN login for the client portal
 // ---------------------------------------------------------------------------
 interface PinRow { phone: string; whatsappNumber: string; customerName: string; products: string[]; active: boolean; pin: string | null }
 interface PinList { total: number; withPin: number; missing: number; products?: string[]; shown?: number; rows: PinRow[] }

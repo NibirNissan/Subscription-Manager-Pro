@@ -38,6 +38,8 @@ interface Sub {
   deviceName: string;
   isTvDevice: boolean;
   isCancelled: boolean;
+  /** Expired or cancelled: password and PIN are hidden by the server. */
+  locked?: boolean;
   isOneTime: boolean;
   startDate: string;
   expiryDate: string;
@@ -267,7 +269,7 @@ export default function CustomerHome() {
       }
       // Active first, then soonest expiry
       const sorted = [...data.subscriptions].sort((a: Sub, b: Sub) =>
-        Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft);
+        Number(a.isCancelled) - Number(b.isCancelled) || Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft);
       setSubs(sorted);
       safeSet(pinKey, pinValue);
       setPayInfo(data.payment || null);
@@ -292,7 +294,7 @@ export default function CustomerHome() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) { setError(data.error && PIN_ERRORS[data.error] ? PIN_ERRORS[data.error] : "কিছু একটা সমস্যা হয়েছে। পেজ রিফ্রেশ করুন।"); return; }
       const list: Sub[] = Array.isArray(data.subscriptions) ? data.subscriptions : [];
-      setSubs([...list].sort((a, b) => Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft));
+      setSubs([...list].sort((a, b) => Number(a.isCancelled) - Number(b.isCancelled) || Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft));
       setPayInfo(data.payment || null);
       setPayments(Array.isArray(data.payments) ? data.payments : []);
       setHistory(Array.isArray(data.history) ? data.history : []);
@@ -352,7 +354,7 @@ export default function CustomerHome() {
     setError("");
   }
 
-  const name = seller?.publicBrandName || seller?.businessName || seller?.displayName || "Customer Portal";
+  const name = seller?.publicBrandName || seller?.businessName || seller?.displayName || "Client Portal";
   const wa = normalizeWa(seller?.phone || "");
   const [category, setCategory] = useState("all");
   const categories = [...new Set(products.map(p => p.category).filter(Boolean))];
@@ -437,7 +439,7 @@ export default function CustomerHome() {
             <div className="grid md:grid-cols-2 gap-8 items-center">
               <div>
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/10 border border-white/15 rounded-full px-3 py-1">
-                  <Sparkles size={13} className="text-amber-300" /> কাস্টমার পোর্টাল
+                  <Sparkles size={13} className="text-amber-300" /> ক্লায়েন্ট পোর্টাল
                 </span>
                 <h1 className="mt-4 text-3xl sm:text-4xl font-bold leading-tight">
                   আপনার সব সাবস্ক্রিপশন<br className="hidden sm:block" /> এক জায়গায়
@@ -791,7 +793,7 @@ function LookupCard({ phone, setPhone, onSubmit, searching, error, login, canSwi
           <p className="text-xs text-slate-400 mt-1.5">
             PIN জানা নেই বা ভুলে গেছেন?{" "}
             {wa
-              ? <a href={waLink(wa, "আসসালামু আলাইকুম, আমার কাস্টমার পোর্টালের PIN দরকার।")} target="_blank" rel="noopener noreferrer" className={`font-medium underline ${t.accent}`}>WhatsApp এ মেসেজ দিন</a>
+              ? <a href={waLink(wa, "আসসালামু আলাইকুম, আমার ক্লায়েন্ট পোর্টালের PIN দরকার।")} target="_blank" rel="noopener noreferrer" className={`font-medium underline ${t.accent}`}>WhatsApp এ মেসেজ দিন</a>
               : "WhatsApp এ মেসেজ দিন।"}
           </p>
         </>
@@ -1042,7 +1044,10 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
     return () => clearTimeout(t);
   }, [code]);
 
-  const status = sub.isOneTime
+  const locked = Boolean(sub.locked || sub.isCancelled || (!sub.isOneTime && sub.isExpired));
+  const status = sub.isCancelled
+    ? { text: "ক্যান্সেল", cls: "bg-red-50 text-red-700" }
+    : sub.isOneTime
     ? { text: "চালু", cls: "bg-emerald-50 text-emerald-700" }
     : sub.isExpired
       ? { text: "মেয়াদ শেষ", cls: "bg-red-50 text-red-700" }
@@ -1093,7 +1098,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
   }
 
   const totalDays = Math.max(1, Math.round((new Date(sub.expiryDate).getTime() - new Date(sub.startDate).getTime()) / 86400000));
-  const pct = sub.isOneTime ? 100 : sub.isExpired ? 0 : Math.max(4, Math.min(100, Math.round((sub.daysLeft / totalDays) * 100)));
+  const pct = sub.isCancelled ? 0 : sub.isOneTime ? 100 : sub.isExpired ? 0 : Math.max(4, Math.min(100, Math.round((sub.daysLeft / totalDays) * 100)));
   const barColor = sub.isExpired ? "#ef4444" : sub.daysLeft <= 5 ? "#f59e0b" : "#10b981";
 
   return (
@@ -1139,8 +1144,20 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
         )}
       </div>
       <div className="p-4 pt-1">
+        {/* Expired / cancelled: password locked */}
+        {locked && (
+          <div className={`mt-3 rounded-2xl border px-3 py-2.5 text-sm flex gap-2 ${sub.isCancelled ? "bg-red-50 border-red-200 text-red-700" : "bg-amber-50 border-amber-200 text-amber-800"}`}>
+            <Lock size={15} className="shrink-0 mt-0.5" />
+            <p>
+              {sub.isCancelled
+                ? <>আপনার সাবস্ক্রিপশনটি <b>ক্যান্সেল</b> করা হয়েছে, তাই পাসওয়ার্ড লক করা আছে। আবার চালু করতে চাইলে প্রোভাইডারের সাথে যোগাযোগ করুন বা নিচের WhatsApp বাটনে চাপুন।</>
+                : <>মেয়াদ শেষ হওয়ায় পাসওয়ার্ড লক করা হয়েছে। <b>রিনিউ করলে</b> আবার দেখতে পারবেন।</>}
+            </p>
+          </div>
+        )}
+
         {/* Credentials */}
-        {(sub.gmail || sub.accountPassword || sub.pin) && (
+        {(sub.gmail || sub.accountPassword || sub.pin || locked) && (
           <div className="mt-3 rounded-2xl bg-slate-50 border border-slate-100 divide-y divide-slate-100">
             {sub.gmail && <Field label="ইমেইল" value={sub.gmail} />}
             {sub.accountPassword && (
@@ -1155,6 +1172,12 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
                 }
               />
             )}
+            {locked && (
+              <div className="px-3 py-2.5">
+                <p className="text-[11px] text-slate-400">পাসওয়ার্ড</p>
+                <p className="text-sm text-slate-500 flex items-center gap-1.5 mt-0.5"><Lock size={13} /> লক করা</p>
+              </div>
+            )}
             {sub.pin && <Field label="PIN" value={sub.pin} />}
             {sub.deviceName && (
               <div className="px-3 py-2.5 text-sm text-slate-600 flex items-center gap-2">
@@ -1166,7 +1189,12 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
 
         {/* Actions */}
         <div className="mt-4 grid gap-2" style={{ gridTemplateColumns: canGetCode ? "1fr 1fr" : "1fr" }}>
-          {onPay && !sub.isOneTime ? (
+          {sub.isCancelled ? (wa && (
+            <a href={waLink(wa, `Hello ${shop}, my subscription was cancelled. I want to start it again.\nProduct: ${sub.product}${sub.profileName ? `\nProfile: ${sub.profileName}` : ""}`)} target="_blank" rel="noopener noreferrer"
+               className="h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white">
+              <MessageCircle size={15} /> WhatsApp এ যোগাযোগ করুন
+            </a>
+          )) : onPay && !sub.isOneTime ? (
             <button type="button" onClick={() => onPay([sub.id])}
                className={`h-11 rounded-2xl font-semibold text-sm flex items-center justify-center gap-2 ${sub.isExpired || sub.daysLeft <= 5 ? `${t.solid} text-white` : "bg-slate-100 text-slate-800 hover:bg-slate-200"}`}>
               <Wallet size={15} /> রিনিউ / পেমেন্ট
@@ -1230,7 +1258,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
                   );
                   return (
                     <div className="mt-3 grid gap-2.5">
-                      {sub.isTvDevice ? [temporary, signIn, update] : [signIn, temporary, update]}
+                      {sub.isTvDevice ? [temporary, signIn, update] : [signIn, temporary]}
                     </div>
                   );
                 })()}

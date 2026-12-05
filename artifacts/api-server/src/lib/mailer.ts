@@ -2,12 +2,12 @@ import { Resend } from "resend";
 
 const FROM_ADDRESS = "The Subspot Pro <support@support.thesubspot.com>";
 
-// Public link to the customer portal. Set PUBLIC_APP_URL on Render if the
+// Public link to the client portal. Set PUBLIC_APP_URL on Render if the
 // domain changes again; no code change needed.
 export const PUBLIC_APP_URL = (process.env.PUBLIC_APP_URL || "https://subspotpro.nibirnissan.com").replace(/\/$/, "");
-const PORTAL_URL = `${PUBLIC_APP_URL}/customer`;
+const PORTAL_URL = `${PUBLIC_APP_URL}/client`;
 
-// Each seller's own portal link (super admin keeps the short /customer link).
+// Each seller's own portal link (super admin keeps the short /client link).
 export function portalUrlForSeller(seller: any): string {
   if (!seller || seller.isSuperAdmin) return PORTAL_URL;
   const slug = seller.brandSlug || seller.username;
