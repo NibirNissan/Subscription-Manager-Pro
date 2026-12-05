@@ -468,6 +468,60 @@
     var(--pd-base) !important;
 }
 
+.portal-dark[data-theme="green"] {
+  --pd-base: #06100b;
+  --pd-surface: rgba(16, 32, 25, 0.8);
+  --pd-surface-solid: #102019;
+  --pd-surface-2: rgba(209, 250, 229, 0.05);
+  --pd-surface-3: rgba(209, 250, 229, 0.09);
+  --pd-border: rgba(52, 211, 153, 0.16);
+  --pd-border-soft: rgba(209, 250, 229, 0.08);
+  --pd-text: #ecf8f2;
+  --pd-text-2: #c3dbd0;
+  --pd-muted: #8fab9e;
+  --pd-faint: #687f74;
+  --pd-glow: rgba(16, 185, 129, 0.18);
+  background:
+    radial-gradient(50rem 28rem at 100% 30rem, rgba(16,185,129,0.09), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 100%, rgba(20,184,166,0.06), transparent 60%),
+    var(--pd-base) !important;
+}
+/* Crimson Noir: near-black navy with a deep crimson accent (#02060E / #C50337) */
+.portal-dark[data-theme="crimson"] {
+  --pd-base: #02060E;
+  --pd-surface: rgba(14, 16, 26, 0.82);
+  --pd-surface-solid: #0c0f1a;
+  --pd-surface-2: rgba(255, 228, 234, 0.045);
+  --pd-surface-3: rgba(255, 228, 234, 0.085);
+  --pd-border: rgba(197, 3, 55, 0.28);
+  --pd-border-soft: rgba(255, 228, 234, 0.08);
+  --pd-text: #f4f5f8;
+  --pd-text-2: #c9ccd6;
+  --pd-muted: #8f94a3;
+  --pd-faint: #676c7a;
+  --pd-glow: rgba(197, 3, 55, 0.22);
+  background:
+    radial-gradient(50rem 28rem at 100% 30rem, rgba(197,3,55,0.10), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 100%, rgba(197,3,55,0.06), transparent 60%),
+    var(--pd-base) !important;
+}
+
+/* Widgets inside the portal (chat bubble etc.) use indigo classes: follow the theme. */
+.portal-dark[data-theme="green"] {
+  --color-indigo-300: oklch(84.5% .143 164.978);
+  --color-indigo-400: oklch(76.5% .177 163.223);
+  --color-indigo-500: oklch(69.6% .17 162.48);
+  --color-indigo-600: oklch(59.6% .145 163.225);
+  --color-indigo-700: oklch(50.8% .118 165.612);
+}
+.portal-dark[data-theme="crimson"] {
+  --color-indigo-300: #ff8fab;
+  --color-indigo-400: #f0476f;
+  --color-indigo-500: #dc0a43;
+  --color-indigo-600: #C50337;
+  --color-indigo-700: #a5022e;
+}
+
 /* Surfaces */
 .portal-dark .bg-white { background-color: var(--pd-surface); }
 .portal-dark .bg-white\/95 { background-color: color-mix(in srgb, var(--pd-surface-solid) 95%, transparent); }
