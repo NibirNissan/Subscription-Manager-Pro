@@ -8,7 +8,7 @@ export const SYSTEM_THEMES: SystemTheme[] = ["indigo", "orange", "green", "crims
 const KEY = "system_theme";
 
 export function applySystemTheme(t: string) {
-  const theme: SystemTheme = (SYSTEM_THEMES as string[]).includes(t) ? (t as SystemTheme) : "indigo";
+  const theme: SystemTheme = (SYSTEM_THEMES as string[]).includes(t) ? (t as SystemTheme) : "crimson";
   if (theme !== "indigo") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   try { localStorage.setItem(KEY, theme); } catch { /* ignore */ }

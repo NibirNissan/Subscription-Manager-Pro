@@ -936,8 +936,8 @@ function PortalThemeCard() {
   useEffect(() => {
     fetch(`${getApiBase()}/api/sellers/portal-theme`, { headers: { Authorization: `Bearer ${getToken()}` } })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setTheme(d?.portalTheme || "indigo"))
-      .catch(() => setTheme("indigo"));
+      .then(d => setTheme(d?.portalTheme || "crimson"))
+      .catch(() => setTheme("crimson"));
   }, []);
 
   async function choose(id: string) {
@@ -1002,10 +1002,10 @@ function PortalThemeCard() {
 }
 
 // ---------------------------------------------------------------------------
-// Front page only: Auto (follow the system theme) or a fixed Blue/Orange/Green.
+// Front page only: Default (Crimson Noir) or a fixed theme.
 // ---------------------------------------------------------------------------
 const LANDING_THEME_OPTIONS = [
-  { id: "", name: "Auto", note: "Same as system", swatch: "linear-gradient(135deg, #6366f1 50%, #f97316 50%)" },
+  { id: "", name: "Default", note: "Crimson Noir", swatch: "linear-gradient(135deg, #c50337 50%, #02060e 50%)" },
   { id: "indigo", name: "Blue", note: "", swatch: "linear-gradient(135deg, #6366f1, #8b5cf6)" },
   { id: "orange", name: "Orange", note: "", swatch: "linear-gradient(135deg, #f97316, #ea580c)" },
   { id: "green", name: "Green", note: "Neon", swatch: "linear-gradient(135deg, #a3ff12, #16a34a)" },
@@ -1085,8 +1085,8 @@ function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
   useEffect(() => {
     fetch(`${getApiBase()}/api/sellers/portal-theme`, { headers: { Authorization: `Bearer ${getToken()}` } })
       .then(r => (r.ok ? r.json() : null))
-      .then(d => setTheme(d?.adminTheme || "indigo"))
-      .catch(() => setTheme("indigo"));
+      .then(d => setTheme(d?.adminTheme || "crimson"))
+      .catch(() => setTheme("crimson"));
   }, []);
 
   async function choose(id: string) {
@@ -1103,7 +1103,7 @@ function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       setTheme(d.adminTheme);
       toast({ title: "System theme saved" });
     } catch (e: any) {
-      applySystemTheme(theme || "indigo");
+      applySystemTheme(theme || "crimson");
       toast({ title: "Could not save", description: e.message, variant: "destructive" });
     } finally {
       setSaving("");

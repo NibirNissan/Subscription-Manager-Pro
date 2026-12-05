@@ -241,7 +241,7 @@ const PORTAL_THEMES = ["indigo", "orange", "green", "crimson"];
 router.get("/sellers/portal-theme", requireAuth, async (req, res): Promise<void> => {
   const cu = (req as any).currentUser;
   const seller: any = await Seller.findById(cu.sellerId || cu.id).select("portalTheme adminTheme landingTheme").lean();
-  res.json({ portalTheme: seller?.portalTheme || "indigo", adminTheme: seller?.adminTheme || "indigo", landingTheme: seller?.landingTheme || "" });
+  res.json({ portalTheme: seller?.portalTheme || "crimson", adminTheme: seller?.adminTheme || "crimson", landingTheme: seller?.landingTheme || "" });
 });
 
 // Front page colour theme (super admin only): "" follows the system theme.
@@ -286,7 +286,7 @@ router.get("/public/theme", async (_req, res): Promise<void> => {
     || (await Seller.findOne({ isSuperAdmin: true, adminTheme: "orange" }).select("adminTheme landingTheme").lean())
     || (await Seller.findOne({ isSuperAdmin: true }).select("adminTheme landingTheme").lean());
   res.set("Cache-Control", "public, max-age=60");
-  res.json({ theme: sa?.adminTheme || "indigo", landingTheme: sa?.landingTheme || "" });
+  res.json({ theme: sa?.adminTheme || "crimson", landingTheme: sa?.landingTheme || "" });
 });
 
 // Customer portal colour theme (admin only).

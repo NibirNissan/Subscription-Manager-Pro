@@ -388,7 +388,7 @@ router.get("/auth/me", async (req, res): Promise<void> => {
       isSuperAdmin: s.isSuperAdmin || false,
       publicBrandName: s.publicBrandName || "",
       brandSlug: s.brandSlug || "",
-      portalTheme: s.portalTheme || "indigo",
+      portalTheme: s.portalTheme || "crimson",
       planStatus,
       planType: s.planType || "trial",
       trialEndsAt: s.trialEndsAt ? s.trialEndsAt.toISOString() : null,

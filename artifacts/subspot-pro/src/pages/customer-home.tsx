@@ -183,7 +183,7 @@ function saveThemeChoice(slug: string, key: ThemeKey, phone?: string) {
   } catch { /* ignore */ }
 }
 type Theme = (typeof THEMES)[keyof typeof THEMES];
-const ThemeCtx = createContext<Theme>(THEMES.indigo);
+const ThemeCtx = createContext<Theme>(THEMES.crimson);
 const useTheme = () => useContext(ThemeCtx);
 
 // Order: ?theme= preview > the client's own pick (this browser) > seller default.
@@ -191,7 +191,7 @@ function themeKey(saved?: string, own?: string): ThemeKey {
   let preview = "";
   try { preview = new URLSearchParams(window.location.search).get("theme") || ""; } catch { /* ignore */ }
   for (const k of [preview, own, saved]) if (k && k in THEMES) return k as ThemeKey;
-  return "indigo";
+  return "crimson";
 }
 
 function ThemePicker({ value, onPick }: { value: ThemeKey; onPick: (k: ThemeKey) => void }) {
