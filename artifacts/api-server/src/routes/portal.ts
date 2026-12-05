@@ -5,7 +5,7 @@ import { lookupHit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } fr
 import { getCodeSettings, HouseholdCodeLog, TvHouseholdUpdate } from "../models/HouseholdCode";
 import { tvUpdateWarnings, updateLink, expireOldPending, PENDING_MINUTES } from "../lib/tvHousehold";
 import { findLatest, mailboxConfigured, type CodeKind } from "../lib/codeMailbox";
-import { paymentHistory } from "../lib/customerPayments";
+import { customerPaymentHistory } from "../lib/customerPayments";
 import { portalAuth, pinRequired, sessionPhone } from "../lib/portalPin";
 import { portalPaymentData } from "./customer-payments";
 
@@ -84,7 +84,7 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
   }
 
   const [history, extra] = await Promise.all([
-    paymentHistory(result.db, subs),
+    customerPaymentHistory(result.db, subs),
     portalPaymentData(result.db, subs, digits),
   ]);
 
@@ -102,7 +102,6 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
       priceSource: price?.priceSource || "none",
       priceOptions: price?.priceOptions || [],
       device: price?.device || "mobile",
-      history: history.get(id) || [],
       product: sub.product || "Unknown",
       profileName: sub.profileName || "",
       customerName: sub.customerName,
@@ -120,7 +119,7 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
     };
   });
 
-  res.json({ found: true, phone: digits, subscriptions, payment: extra.payment, payments: extra.payments });
+  res.json({ found: true, phone: digits, subscriptions, history: history.all, payment: extra.payment, payments: extra.payments });
 });
 
 router.get("/portal/:sellerUsername/pricelist", async (req, res): Promise<void> => {

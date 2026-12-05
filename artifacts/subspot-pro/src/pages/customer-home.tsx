@@ -22,14 +22,13 @@ import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
 const DEFAULT_SLUG = import.meta.env.VITE_DEFAULT_BRAND_SLUG || "subspot";
 const API = import.meta.env.BASE_URL.replace(/\/$/, "");
 
-interface HistoryRow { date: string; amount: number; type: string; months: number }
+interface HistoryRow { id: string; date: string; amount: number; type: string; months: number; product: string; profileName: string }
 interface Sub {
   id: string;
   monthlyPrice: number;
   priceSource: string;
   priceOptions: { months: number; amount: number }[];
   device?: DeviceKey;
-  history: HistoryRow[];
   product: string;
   profileName: string;
   customerName: string;
@@ -198,6 +197,7 @@ export default function CustomerHome() {
   const [subs, setSubs] = useState<Sub[] | null>(null);
   const [payInfo, setPayInfo] = useState<PayInfo | null>(null);
   const [payments, setPayments] = useState<PortalPayment[]>([]);
+  const [history, setHistory] = useState<HistoryRow[]>([]);
   const [payFor, setPayFor] = useState<string[] | null>(null);
   // Logged-in customer (number + PIN login with a 30 day session cookie).
   const [account, setAccount] = useState<Profile | null>(null);
@@ -272,6 +272,7 @@ export default function CustomerHome() {
       safeSet(pinKey, pinValue);
       setPayInfo(data.payment || null);
       setPayments(Array.isArray(data.payments) ? data.payments : []);
+      setHistory(Array.isArray(data.history) ? data.history : []);
       safeSet(phoneKey, value);
     } catch {
       setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
@@ -294,6 +295,7 @@ export default function CustomerHome() {
       setSubs([...list].sort((a, b) => Number(a.isExpired) - Number(b.isExpired) || a.daysLeft - b.daysLeft));
       setPayInfo(data.payment || null);
       setPayments(Array.isArray(data.payments) ? data.payments : []);
+      setHistory(Array.isArray(data.history) ? data.history : []);
     } catch {
       setError("ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।");
     } finally {
@@ -344,6 +346,7 @@ export default function CustomerHome() {
     setPin("");
     setSubs(null);
     setPayments([]);
+    setHistory([]);
     setPayFor(null);
     setPhone("");
     setError("");
@@ -513,6 +516,8 @@ export default function CustomerHome() {
             <SideActions subs={subs} wa={wa} shop={name} hasShop={products.length > 0} hasFaq={kb.length > 0} onPay={openPay} />
           </section>
         )}
+
+        {subs && history.length > 0 && <PaymentHistory rows={history} />}
 
         {!subs && (
           <section className="grid grid-cols-3 gap-2 sm:gap-3">
@@ -998,7 +1003,6 @@ function ChangePinForm({ slug }: { slug: string }) {
 
 function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, index = 0 }: { index?: number; sub: Sub; slug: string; phone: string; wa: string; shop: string; onPay?: (ids: string[]) => void; paymentPending?: boolean }) {
   const [showPass, setShowPass] = useState(false);
-  const [showHistory, setShowHistory] = useState(false);
   const [code, setCode] = useState<CodeState | null>(null);
   const [kind, setKind] = useState<CodeKind>("sign_in");
   const [choice, setChoice] = useState<CodeChoice>("sign_in");
@@ -1385,29 +1389,6 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
             )}
           </div>
         )}
-
-        {sub.history.length > 0 && (
-          <div className="mt-3">
-            <button type="button" onClick={() => setShowHistory(v => !v)}
-              className="w-full flex items-center justify-between text-sm text-slate-600 hover:text-slate-900 px-1 py-1.5">
-              <span className="flex items-center gap-1.5"><History size={14} /> পেমেন্ট হিস্ট্রি ({sub.history.length})</span>
-              <ChevronDown size={15} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
-            </button>
-            {showHistory && (
-              <ul className="mt-1 rounded-2xl border border-slate-100 bg-slate-50 divide-y divide-slate-100 text-sm">
-                {sub.history.map((h, i) => (
-                  <li key={i} className="px-3 py-2 flex items-center justify-between gap-2">
-                    <span className="text-slate-600">
-                      {format(new Date(h.date), "d MMM yyyy")}
-                      <span className="text-slate-400"> · {h.type === "renewal" ? "রিনিউ" : "নতুন"}{h.months ? ` ${h.months} মাস` : ""}</span>
-                    </span>
-                    <span className="font-semibold">৳{h.amount.toLocaleString("en-IN")}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
       </div>
     </article>
   );
@@ -1478,6 +1459,94 @@ const PAY_METHOD: Record<string, { label: string; color: string; bg: string }> =
 };
 const ACCOUNT_ACTION: Record<string, string> = { personal: "Send Money", agent: "Cash Out", merchant: "Payment" };
 const taka = (n: number) => `৳${Math.round(n || 0).toLocaleString("en-IN")}`;
+
+function PaymentHistory({ rows }: { rows: HistoryRow[] }) {
+  const t = useTheme();
+  const [showAll, setShowAll] = useState(false);
+  const total = rows.reduce((a, r) => a + r.amount, 0);
+  const nowKey = format(new Date(), "yyyy-MM");
+  const thisMonth = rows.filter(r => format(new Date(r.date), "yyyy-MM") === nowKey).reduce((a, r) => a + r.amount, 0);
+
+  const byProduct = new Map<string, number>();
+  for (const r of rows) byProduct.set(r.product || "অন্যান্য", (byProduct.get(r.product || "অন্যান্য") || 0) + r.amount);
+  const products = [...byProduct.entries()].sort((a, b) => b[1] - a[1]);
+
+  const months: { key: string; label: string; total: number; rows: HistoryRow[] }[] = [];
+  for (const r of rows) {
+    const d = new Date(r.date);
+    const key = format(d, "yyyy-MM");
+    let g = months.find(m => m.key === key);
+    if (!g) { g = { key, label: format(d, "MMMM yyyy"), total: 0, rows: [] }; months.push(g); }
+    g.total += r.amount;
+    g.rows.push(r);
+  }
+  const visible = showAll ? months : months.slice(0, 3);
+  const taka = (n: number) => `৳${n.toLocaleString("en-IN")}`;
+
+  return (
+    <section id="payment-history" className="mt-8 scroll-mt-6 bg-white border border-slate-200 rounded-3xl p-4 sm:p-5 shadow-sm">
+      <h2 className="text-lg sm:text-xl font-bold flex items-center gap-2"><History size={18} className={t.accent} /> পেমেন্ট হিস্ট্রি <span className="text-sm font-medium text-slate-400">({rows.length})</span></h2>
+
+      <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-3">
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
+          <p className="text-xs text-slate-500">মোট পেমেন্ট</p>
+          <p className="text-xl sm:text-2xl font-bold mt-0.5">{taka(total)}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-100 bg-slate-50 px-3 py-3">
+          <p className="text-xs text-slate-500">এই মাসে</p>
+          <p className="text-xl sm:text-2xl font-bold mt-0.5">{taka(thisMonth)}</p>
+        </div>
+      </div>
+
+      {products.length > 0 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {products.map(([p, amt]) => (
+            <span key={p} className="inline-flex items-center gap-1.5 text-xs sm:text-sm rounded-full border border-slate-200 bg-slate-50 px-3 py-1">
+              <span className="w-2 h-2 rounded-full" style={{ background: brandColor(p) }} />
+              <span className="text-slate-600">{p}</span>
+              <span className="font-semibold">{taka(amt)}</span>
+            </span>
+          ))}
+        </div>
+      )}
+
+      <div className="mt-4 space-y-4">
+        {visible.map(g => (
+          <div key={g.key}>
+            <div className="flex items-center justify-between px-1 mb-1.5 text-sm">
+              <span className="font-semibold text-slate-700">{g.label}</span>
+              <span className="text-slate-500">মোট <span className="font-semibold text-slate-700">{taka(g.total)}</span></span>
+            </div>
+            <ul className="rounded-2xl border border-slate-100 bg-slate-50 divide-y divide-slate-100 text-sm">
+              {g.rows.map(h => (
+                <li key={h.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-1.5 font-medium text-slate-700 truncate">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ background: brandColor(h.product) }} />
+                      {h.product}{h.profileName ? <span className="text-slate-400 font-normal truncate"> · {h.profileName}</span> : null}
+                    </span>
+                    <span className="block text-slate-500 text-xs mt-0.5">
+                      {format(new Date(h.date), "d MMM yyyy")}
+                      <span className="text-slate-400"> · {h.type === "renewal" ? "রিনিউ" : "নতুন"}{h.months ? ` ${h.months} মাস` : ""}</span>
+                    </span>
+                  </span>
+                  <span className="font-semibold shrink-0">{taka(h.amount)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </div>
+
+      {months.length > 3 && (
+        <button type="button" onClick={() => setShowAll(v => !v)} className="mt-3 w-full flex items-center justify-center gap-1 text-sm text-slate-600 hover:text-slate-900 py-1.5">
+          {showAll ? "কম দেখুন" : `আরো দেখুন (${months.length - 3} মাস)`}
+          <ChevronDown size={15} className={`transition-transform ${showAll ? "rotate-180" : ""}`} />
+        </button>
+      )}
+    </section>
+  );
+}
 
 function PaymentStatusList({ payments, wa, shop }: { payments: PortalPayment[]; wa: string; shop: string }) {
   // Pending ones always; finished ones only for a week so the list stays short.
