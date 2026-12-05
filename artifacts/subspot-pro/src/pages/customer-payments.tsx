@@ -621,10 +621,25 @@ function SettingsTab() {
           })}
           <p className="text-xs text-muted-foreground">Bank and other methods ask the customer for sender name, reference number and a receipt / invoice photo. You see them in the Payments tab.</p>
           {s.methods.length < 10 && (
-            <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "nagad", number: "", accountType: "personal", note: "" }] })}>
-              <Plus size={14} /> Add method
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "nagad", number: "", accountType: "personal", note: "" }] })}>
+                <Plus size={14} /> bKash / Nagad number
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "bank", number: "", accountType: "personal", note: "", label: "", bankName: "", accountName: "", branch: "", details: "Reference এ আপনার WhatsApp নাম্বার লিখুন। পাঠানোর পর রিসিটের ছবি দিন।" }] })}>
+                <Plus size={14} /> Bank transfer
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "other", number: "", accountType: "personal", note: "", label: "Taptap Send", details: "Taptap Send অ্যাপে Bangladesh বেছে নিন, তারপর bKash / ব্যাংকে আমাদের নাম্বারে পাঠান। পাঠানোর পর রিসিটের স্ক্রিনশট দিন।" }] })}>
+                <Plus size={14} /> Taptap Send
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setS({ ...s, methods: [...s.methods, { type: "other", number: "", accountType: "personal", note: "", label: "", details: "" }] })}>
+                <Plus size={14} /> Other method
+              </Button>
+            </div>
           )}
+          {s.methods.some(m => !methodUsable(m)) && (
+            <p className="text-xs text-amber-300">A method without a number (bank: account number, other: a name) is not saved and not shown to clients.</p>
+          )}
+          <p className="text-xs text-muted-foreground">New methods show in the client portal only after you press <b>Save settings</b> at the bottom of this page.</p>
           <div className="pt-2">
             <label className="text-sm font-medium">Instructions shown to customers</label>
             <Textarea
