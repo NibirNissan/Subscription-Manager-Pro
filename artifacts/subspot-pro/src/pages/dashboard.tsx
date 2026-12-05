@@ -1,3 +1,4 @@
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { LoadError } from "@/components/load-error";
 import { recordMatches, corePhone } from "@/lib/search";
 import { customerPortalLink } from "@/lib/portal-link";
@@ -18,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Trash2, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DeviceTypeBadge, deviceKind } from "@/components/device-type-badge";
@@ -97,6 +98,10 @@ export default function Dashboard() {
   const [generalPage, setGeneralPage]           = useState(1);
   const [sharedPage, setSharedPage]             = useState(1);
   const [reminderCategoryTab, setReminderCategoryTab] = useState("All");
+  // Today's Reminders filters: follow-up status and how long ago it expired.
+  const [reminderStatusFilter, setReminderStatusFilter] = useState<"All" | FollowUpStatus>("All");
+  const [reminderAgeFilter, setReminderAgeFilter] = useState<"any" | "soon" | "expired" | "7" | "30" | "90">("any");
+  const [removeTarget, setRemoveTarget] = useState<any | null>(null);
   const [bulkSyncPending, setBulkSyncPending] = useState<{
     status: FollowUpStatus;
     ids: string[];
@@ -483,10 +488,19 @@ export default function Dashboard() {
     return products;
   }, [todayReminders]);
 
+  const matchesReminderFilters = (r: any) => {
+    if (reminderStatusFilter !== "All" && (r.followUpStatus || "Pending") !== reminderStatusFilter) return false;
+    const d = r.daysLeft ?? 0;
+    if (reminderAgeFilter === "soon") return d > 0;
+    if (reminderAgeFilter === "expired") return d <= 0;
+    if (reminderAgeFilter !== "any") return d <= -Number(reminderAgeFilter);
+    return true;
+  };
   const filteredSortedReminders = useMemo(() => {
-    const base = reminderCategoryTab === "All"
+    const byProduct = reminderCategoryTab === "All"
       ? todayReminders
       : todayReminders.filter((r: any) => r.product === reminderCategoryTab);
+    const base = byProduct.filter(matchesReminderFilters);
     return [...base].sort((a: any, b: any) => {
       const aHandled = HANDLED_STATUSES.has(a.followUpStatus || "Pending");
       const bHandled = HANDLED_STATUSES.has(b.followUpStatus || "Pending");
@@ -494,9 +508,12 @@ export default function Dashboard() {
       if (!aHandled && bHandled) return -1;
       return (a.daysLeft ?? 0) - (b.daysLeft ?? 0);
     });
-  }, [todayReminders, reminderCategoryTab]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todayReminders, reminderCategoryTab, reminderStatusFilter, reminderAgeFilter]);
 
   const reminderSelection = useBulkSelection(filteredSortedReminders.map((r: any) => r.id));
+  // Changing a filter clears the ticks, so hidden rows are never acted on.
+  useEffect(() => { reminderSelection.clear(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [reminderCategoryTab, reminderStatusFilter, reminderAgeFilter]);
 
   const tabCounts = useMemo(() => {
     const counts: Record<string, number> = { All: allProfiles.length };
@@ -508,8 +525,8 @@ export default function Dashboard() {
     return counts;
   }, [allProfiles, todayReminders]);
 
-  const handleBulkReminderAction = async (action: "mark-messaged" | "hide" | "queue-bot" | "unqueue-bot") => {
-    const ids = [...reminderSelection.selectedIds];
+  const handleBulkReminderAction = async (action: "mark-messaged" | "hide" | "queue-bot" | "unqueue-bot" | "delete", onlyIds?: string[]) => {
+    const ids = onlyIds ?? [...reminderSelection.selectedIds];
     try {
       const token = getAuthToken();
       const res = await fetch(`${import.meta.env.BASE_URL.replace(/\/$/, "")}/api/subscriptions/bulk-action`, {
@@ -530,6 +547,8 @@ export default function Dashboard() {
         });
       } else if (action === "unqueue-bot") {
         toast({ title: `${ids.length} reminder(s) removed from the bot queue` });
+      } else if (action === "delete") {
+        toast({ title: `${ids.length} subscription(s) removed`, description: "Their slot is free again. Name and number stay on the Customers page; Trash can bring them back." });
       } else {
         const label = action === "mark-messaged" ? "Marked as Messaged" : "Hidden";
         toast({ title: `${ids.length} reminder(s) ${label}` });
@@ -1210,10 +1229,46 @@ export default function Dashboard() {
               </div>
             )}
 
+            {/* Status / age filters */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] uppercase tracking-wider text-slate-500 font-semibold mr-1">Filter</span>
+              {(["All", "Pending", "Messaged", "Will Renew", "Cancelled"] as const).map(st => {
+                const n = todayReminders.filter((r: any) => (reminderCategoryTab === "All" || r.product === reminderCategoryTab) && (st === "All" || (r.followUpStatus || "Pending") === st)).length;
+                const active = reminderStatusFilter === st;
+                return (
+                  <button key={st} type="button" onClick={() => setReminderStatusFilter(st)}
+                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${active ? "bg-primary/20 border-primary/50 text-primary" : "bg-slate-800/60 border-slate-700/50 text-slate-400 hover:text-slate-200"}`}>
+                    {st === "All" ? "Any status" : st} <span className="font-mono text-[10px] opacity-70">{n}</span>
+                  </button>
+                );
+              })}
+              <span className="w-px h-5 bg-slate-700 mx-1" />
+              <select
+                value={reminderAgeFilter}
+                onChange={(e) => setReminderAgeFilter(e.target.value as any)}
+                aria-label="Filter by expiry"
+                className="h-7 rounded-full border border-slate-700/50 bg-slate-800/60 px-2.5 text-xs text-slate-300 focus:outline-none focus:ring-2 focus:ring-primary/40"
+              >
+                <option value="any">Any expiry</option>
+                <option value="soon">Ending in 3 days</option>
+                <option value="expired">Already expired</option>
+                <option value="7">Expired 7+ days ago</option>
+                <option value="30">Expired 30+ days ago</option>
+                <option value="90">Expired 90+ days ago</option>
+              </select>
+              {(reminderStatusFilter !== "All" || reminderAgeFilter !== "any") && (
+                <button type="button" onClick={() => { setReminderStatusFilter("All"); setReminderAgeFilter("any"); }} className="text-xs text-slate-400 hover:text-white inline-flex items-center gap-1 px-1.5">
+                  <X size={12} /> Clear
+                </button>
+              )}
+            </div>
+
             {filteredSortedReminders.length === 0 ? (
               <Card>
                 <CardContent className="p-8 text-center text-muted-foreground">
-                  {reminderCategoryTab !== "All"
+                  {reminderStatusFilter !== "All" || reminderAgeFilter !== "any"
+                    ? "Nobody matches these filters."
+                    : reminderCategoryTab !== "All"
                     ? `No reminders in "${reminderCategoryTab}".`
                     : "No reminders for today — all subscriptions are safe!"}
                 </CardContent>
@@ -1343,6 +1398,11 @@ export default function Dashboard() {
                                 <RefreshCw size={14} /> Renew
                               </Button>
                             )}
+                            {canEdit(user, "subscriptions") && (
+                              <IconAction label="Remove from account" className="text-red-400 hover:text-red-300 hover:bg-red-500/10" onClick={() => setRemoveTarget(sub)}>
+                                <Trash2 size={15} />
+                              </IconAction>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -1393,9 +1453,35 @@ export default function Dashboard() {
                     className: "text-slate-400 hover:text-slate-200 hover:bg-slate-700",
                     onClick: () => handleBulkReminderAction("hide"),
                   },
+                  ...(canEdit(user, "subscriptions") ? [{
+                    label: "Remove",
+                    icon: <Trash2 size={14} />,
+                    className: "text-red-400 hover:text-red-300 hover:bg-red-500/10",
+                    onClick: () => handleBulkReminderAction("delete"),
+                    confirm: {
+                      title: `Remove ${reminderSelection.count} subscription(s)?`,
+                      description: "They leave Today's Reminders and their account slot is freed. Their name and number stay on the Customers page for offer messages later, and you can bring them back from Trash.",
+                      confirmLabel: "Remove",
+                    },
+                  }] : []),
                 ]}
               />
             )}
+
+            <AlertDialog open={!!removeTarget} onOpenChange={(o) => { if (!o) setRemoveTarget(null); }}>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Remove {removeTarget?.customerName || "this customer"}'s {removeTarget?.product || ""} subscription?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    It leaves Today's Reminders and frees the slot{removeTarget?.gmail ? ` on ${removeTarget.gmail}` : ""}. The name and number stay on the Customers page, and Trash can bring it back.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Keep</AlertDialogCancel>
+                  <AlertDialogAction className="bg-red-600 hover:bg-red-700 text-white" onClick={() => { const id = removeTarget?.id; setRemoveTarget(null); if (id) handleBulkReminderAction("delete", [id]); }}>Remove</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
 
             <Dialog open={!!stepper} onOpenChange={(o) => { if (!o) closeStepper(); }}>
               <DialogContent className="sm:max-w-md">
