@@ -236,12 +236,30 @@ router.patch("/sellers/account", requireAuth, async (req, res): Promise<void> =>
   });
 });
 
-const PORTAL_THEMES = ["indigo", "orange"];
+const PORTAL_THEMES = ["indigo", "orange", "green", "crimson"];
 
 router.get("/sellers/portal-theme", requireAuth, async (req, res): Promise<void> => {
   const cu = (req as any).currentUser;
-  const seller: any = await Seller.findById(cu.sellerId || cu.id).select("portalTheme adminTheme").lean();
-  res.json({ portalTheme: seller?.portalTheme || "indigo", adminTheme: seller?.adminTheme || "indigo" });
+  const seller: any = await Seller.findById(cu.sellerId || cu.id).select("portalTheme adminTheme landingTheme").lean();
+  res.json({ portalTheme: seller?.portalTheme || "indigo", adminTheme: seller?.adminTheme || "indigo", landingTheme: seller?.landingTheme || "" });
+});
+
+// Front page colour theme (super admin only): "" follows the system theme.
+const LANDING_THEMES = ["", "indigo", "orange", "green", "crimson"];
+const ADMIN_THEMES = ["indigo", "orange", "green", "crimson"];
+router.patch("/sellers/landing-theme", requireAuth, async (req, res): Promise<void> => {
+  const currentUser = (req as any).currentUser;
+  if (!hasAccess(req, "settings") || !(currentUser.isSuperAdmin || currentUser.sellerIsSuperAdmin)) {
+    res.status(403).json({ error: "Only the main admin can change the front page theme" });
+    return;
+  }
+  const theme = String(req.body?.theme ?? "");
+  if (!LANDING_THEMES.includes(theme)) {
+    res.status(400).json({ error: "Unknown theme" });
+    return;
+  }
+  await Seller.updateOne({ _id: currentUser.sellerId }, { $set: { landingTheme: theme } });
+  res.json({ landingTheme: theme });
 });
 
 // Admin panel colour theme (admin only). The super admin's choice is also
@@ -253,7 +271,7 @@ router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void
     return;
   }
   const theme = String(req.body?.theme || "");
-  if (!PORTAL_THEMES.includes(theme)) {
+  if (!ADMIN_THEMES.includes(theme)) {
     res.status(400).json({ error: "Unknown theme" });
     return;
   }
@@ -264,11 +282,11 @@ router.patch("/sellers/admin-theme", requireAuth, async (req, res): Promise<void
 // Public: theme for pages without login (front page, sign in).
 router.get("/public/theme", async (_req, res): Promise<void> => {
   // The main business account ("admin") decides the public pages' theme.
-  const sa: any = (await Seller.findOne({ username: "admin", isSuperAdmin: true }).select("adminTheme").lean())
-    || (await Seller.findOne({ isSuperAdmin: true, adminTheme: "orange" }).select("adminTheme").lean())
-    || (await Seller.findOne({ isSuperAdmin: true }).select("adminTheme").lean());
+  const sa: any = (await Seller.findOne({ username: "admin", isSuperAdmin: true }).select("adminTheme landingTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true, adminTheme: "orange" }).select("adminTheme landingTheme").lean())
+    || (await Seller.findOne({ isSuperAdmin: true }).select("adminTheme landingTheme").lean());
   res.set("Cache-Control", "public, max-age=60");
-  res.json({ theme: sa?.adminTheme || "indigo" });
+  res.json({ theme: sa?.adminTheme || "indigo", landingTheme: sa?.landingTheme || "" });
 });
 
 // Customer portal colour theme (admin only).

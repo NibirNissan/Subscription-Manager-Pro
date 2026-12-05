@@ -27,11 +27,14 @@ import {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Public front page for The Subspot Pro.
-// Two colour themes are built in and follow the whole-system theme picked in
-// Settings (<html data-theme="orange"> plus the "system-theme" event, set by
-// lib/theme.ts). Preview any theme with ?theme=orange / ?theme=blue in the URL.
+// Four colour themes are built in. Only the super admin picks the front-page
+// theme (Settings → System Theme → Front page theme); GET /api/public/theme
+// returns it as landingTheme, or "" to follow the super admin's panel theme.
+// A visitor's own panel theme never changes this page.
+// Preview any theme with ?theme=blue|orange|green|crimson in the URL.
 // ─────────────────────────────────────────────────────────────────────────────
-type ThemeName = "blue" | "orange";
+type ThemeName = "blue" | "orange" | "green" | "crimson";
+const THEME_NAMES: ThemeName[] = ["blue", "orange", "green", "crimson"];
 const LANDING_THEME: ThemeName = "blue";
 
 const THEMES: Record<ThemeName, Record<string, string>> = {
@@ -67,25 +70,73 @@ const THEMES: Record<ThemeName, Record<string, string>> = {
     "--header": "rgba(22,11,5,.78)",
     "--menu": "rgba(22,11,5,.97)",
   },
+  // Neon green (reference video): green-black base (60), deep green glass
+  // surfaces (30), lime accent (10).
+  green: {
+    "--bg": "#030a04",
+    "--bg2": "#06140a",
+    "--c1": "#9dff3a",
+    "--c2": "#16a34a",
+    "--c3": "#d9ff66",
+    "--c1-rgb": "157,255,58",
+    "--c2-rgb": "22,163,74",
+    "--c3-rgb": "217,255,102",
+    "--soft": "#c6f68d",
+    "--surface-a": "rgba(14,30,16,.97)",
+    "--surface-b": "rgba(5,14,7,.97)",
+    "--header": "rgba(3,10,4,.78)",
+    "--menu": "rgba(3,10,4,.97)",
+  },
+  // Crimson Noir: #02060E blue-black base, dark glass surfaces, #C50337 crimson.
+  crimson: {
+    "--bg": "#02060e",
+    "--bg2": "#0b0610",
+    "--c1": "#e0103f",
+    "--c2": "#c50337",
+    "--c3": "#ff4d6d",
+    "--c1-rgb": "224,16,63",
+    "--c2-rgb": "197,3,55",
+    "--c3-rgb": "255,77,109",
+    "--soft": "#fda4af",
+    "--surface-a": "rgba(22,10,18,.97)",
+    "--surface-b": "rgba(6,6,12,.97)",
+    "--header": "rgba(2,6,14,.8)",
+    "--menu": "rgba(2,6,14,.97)",
+  },
 };
+
+// Dot colours of the 3D particle cloud, per theme.
+const PARTICLE_COLORS: Record<ThemeName, [string, string]> = {
+  blue: ["#818cf8", "#22d3ee"],
+  orange: ["#fb923c", "#fde047"],
+  green: ["#9dff3a", "#e2ff8a"],
+  crimson: ["#ff2d55", "#ff9aae"],
+};
+
+// Server names ("indigo" for blue) → front-page theme.
+function toThemeName(t: unknown): ThemeName | null {
+  if (t === "indigo" || t === "blue") return "blue";
+  return THEME_NAMES.includes(t as ThemeName) ? (t as ThemeName) : null;
+}
+const THEME_CACHE = "landing_theme";
 
 function urlTheme(): ThemeName | null {
   try {
     const q = new URLSearchParams(window.location.search).get("theme");
-    if (q === "blue" || q === "orange") return q;
+    if (q && THEME_NAMES.includes(q as ThemeName)) return q as ThemeName;
   } catch {
     /* ignore */
   }
   return null;
 }
 
-function systemTheme(): ThemeName {
+// Last front-page theme seen, so a repeat visit has no colour flash.
+function cachedTheme(): ThemeName {
   try {
-    if (document.documentElement.dataset.theme === "orange") return "orange";
+    return toThemeName(localStorage.getItem(THEME_CACHE)) ?? LANDING_THEME;
   } catch {
-    /* ignore */
+    return LANDING_THEME;
   }
-  return LANDING_THEME;
 }
 
 // Products come from the main seller's public portal endpoints.
@@ -157,7 +208,8 @@ function glideTo(targetY: number) {
 // Writes the element's scroll progress (0 → 1) into a CSS variable on it,
 // without re-rendering React. "through": while it crosses the viewport.
 // "leave": from its top at the viewport top until it has scrolled away.
-function useScrollVar<T extends HTMLElement>(name = "--p", mode: "through" | "leave" = "through") {
+// "enter": from its top at the viewport bottom until it is fully in view.
+function useScrollVar<T extends HTMLElement>(name = "--p", mode: "through" | "leave" | "enter" = "through") {
   const ref = useRef<T>(null);
   useEffect(() => {
     const el = ref.current;
@@ -167,7 +219,12 @@ function useScrollVar<T extends HTMLElement>(name = "--p", mode: "through" | "le
       raf = 0;
       const r = el.getBoundingClientRect();
       const vh = window.innerHeight;
-      const p = mode === "leave" ? -r.top / Math.max(1, r.height) : (vh - r.top) / (vh + r.height);
+      const p =
+        mode === "leave"
+          ? -r.top / Math.max(1, r.height)
+          : mode === "enter"
+            ? (vh - r.top) / Math.max(1, Math.min(r.height, vh))
+            : (vh - r.top) / (vh + r.height);
       el.style.setProperty(name, Math.max(0, Math.min(1, p)).toFixed(4));
     };
     const onScroll = () => {
@@ -193,6 +250,17 @@ const CSS = `
 .lp[data-tone="orange"] .text-slate-400 { color:#c4ab95; }
 .lp[data-tone="orange"] .text-slate-500 { color:#937a66; }
 .lp[data-tone="orange"] .lp-ghost { background: rgba(var(--c1-rgb),.06); border-color: rgba(var(--c1-rgb),.22); color:#f3e7dc; }
+.lp[data-tone="green"] { color:#e3f2e1; }
+.lp[data-tone="green"] .text-slate-300 { color:#d5e8d4; }
+.lp[data-tone="green"] .text-slate-400 { color:#9fb8a0; }
+.lp[data-tone="green"] .text-slate-500 { color:#6f876f; }
+.lp[data-tone="green"] .lp-ghost { background: rgba(var(--c1-rgb),.05); border-color: rgba(var(--c1-rgb),.2); color:#e3f2e1; }
+.lp[data-tone="green"] .lp-btn,
+.lp[data-tone="green"] .lp-on-accent,
+.lp[data-tone="green"] .lp-on-accent * { color:#04130a !important; }
+.lp[data-tone="crimson"] .text-slate-400 { color:#a7a9b4; }
+.lp[data-tone="crimson"] .text-slate-500 { color:#767987; }
+.lp[data-tone="crimson"] .lp-ghost { background: rgba(255,255,255,.03); border-color: rgba(var(--c1-rgb),.22); }
 .lp ::selection { background: rgba(var(--c1-rgb),.45); }
 .lp-grid { background-image: linear-gradient(rgba(var(--c1-rgb),.07) 1px,transparent 1px),
                              linear-gradient(90deg,rgba(var(--c1-rgb),.07) 1px,transparent 1px);
@@ -261,6 +329,34 @@ const CSS = `
 @keyframes lp-spin { to { transform: rotate(360deg); } }
 .lp-ring { background: conic-gradient(from 0deg, transparent, rgba(var(--c1-rgb),.75), transparent 40%); animation: lp-spin 9s linear infinite; }
 
+/* hero headline lines slide apart as the hero scrolls away */
+.lp-split { display:block; will-change: transform; }
+.lp-split-l { transform: translateX(calc(var(--p,0) * -34vw)); }
+.lp-split-r { transform: translateX(calc(var(--p,0) * 22vw)); }
+
+/* fixed 3D particle cloud behind every section */
+.lp-particles { position: fixed; inset: 0; z-index: 0; pointer-events: none; transition: opacity .5s; }
+
+/* pinned statement: words light up one by one while you scroll */
+.lp-sw { opacity: clamp(.12, calc(var(--w,0) * 1.4 * var(--n) - var(--i)), 1); transition: opacity .15s linear; }
+.lp-beam { position:relative; flex: 0 0 auto; margin-top: 2.5rem; width:min(80vw,760px); height:28vh; pointer-events:none;
+           transform: scaleY(clamp(.15, calc(var(--w,0) * 1.5), 1)); transform-origin: 50% 0;
+           background: radial-gradient(ellipse 55% 100% at 50% 100%, rgba(var(--c1-rgb),.32), transparent 72%);
+           clip-path: polygon(48.5% 0, 51.5% 0, 100% 100%, 0 100%); }
+.lp-beam::before { content:""; position:absolute; left:50%; top:0; height:100%; width:2px; transform: translateX(-50%);
+                   background: linear-gradient(180deg, var(--c3), rgba(var(--c1-rgb),.0)); box-shadow: 0 0 22px 2px rgba(var(--c1-rgb),.75); }
+.lp-beam::after { content:""; position:absolute; left:15%; right:15%; bottom:-30px; height:60px; border-radius:50%;
+                  background: rgba(var(--c1-rgb),.35); filter: blur(30px); }
+.lp-beam-line { width:2px; height:110px; margin:0 auto; background: linear-gradient(180deg, transparent, var(--c1));
+                box-shadow: 0 0 18px 1px rgba(var(--c1-rgb),.7); transform-origin: 50% 0;
+                transform: scaleY(clamp(0, calc(var(--p,0) * 3 - .6), 1)); }
+
+/* closing brand word: letters rise in one after another */
+.lp-brand { font-size: clamp(3.4rem, 16.5vw, 15rem); overflow: hidden; }
+.lp-brand-ch { display:inline-block; background: linear-gradient(180deg, #fff 10%, rgba(var(--c1-rgb),.25) 100%);
+               -webkit-background-clip:text; background-clip:text; color:transparent;
+               transform: translateY(calc((1 - clamp(0, calc(var(--p,0) * 1.5 - var(--i) * .07), 1)) * 105%)); }
+
 /* scroll-following 3D membership card */
 .lp > section, .lp > footer { position: relative; z-index: 1; }
 .lp-fly { position: fixed; left: 0; top: 0; z-index: 0; pointer-events: none; will-change: transform, opacity; opacity: 0; }
@@ -280,6 +376,10 @@ const CSS = `
   .lp-reveal { opacity:1; transform:none; filter:none; transition:none; }
   .lp-marquee-track, .lp-float, .lp-blink, .lp-ring, .lp-shimmer { animation:none; }
   .lp-hero-copy { transform:none; opacity:1; }
+  .lp-split-l, .lp-split-r, .lp-brand-ch, .lp-beam, .lp-beam-line { transform:none; }
+  .lp-sw { opacity:1; }
+  .lp-statement { height:auto !important; }
+  .lp-statement > div { position:relative; height:auto; padding: 7rem 0 16rem; }
 }
 `;
 
@@ -328,7 +428,7 @@ const ROTATING = [
 
 export default function Landing() {
   const [, setLocation] = useLocation();
-  const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? systemTheme());
+  const [theme, setTheme] = useState<ThemeName>(() => urlTheme() ?? cachedTheme());
   const [menuOpen, setMenuOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [active, setActive] = useState("");
@@ -337,21 +437,22 @@ export default function Landing() {
   const [category, setCategory] = useState("all");
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // Follow the system theme when it is applied or changed.
+  // The super admin's front-page theme (landingTheme), else their panel theme.
   useEffect(() => {
     if (urlTheme()) return;
-    const sync = () => setTheme(systemTheme());
-    sync();
-    window.addEventListener("system-theme", sync);
-    // Logged-out visitors: ask the server for the main admin's theme directly,
-    // so the page is right even before the global theme sync runs.
     fetch(`${BASE}/api/public/theme`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        if (d?.theme) setTheme(d.theme === "orange" ? "orange" : "blue");
+        const t = toThemeName(d?.landingTheme) ?? toThemeName(d?.theme);
+        if (!t) return;
+        setTheme(t);
+        try {
+          localStorage.setItem(THEME_CACHE, t);
+        } catch {
+          /* ignore */
+        }
       })
       .catch(() => {});
-    return () => window.removeEventListener("system-theme", sync);
   }, []);
 
   useEffect(() => {
@@ -419,6 +520,7 @@ export default function Landing() {
     <div ref={rootRef} className="lp min-h-screen relative overflow-x-clip" data-tone={theme} style={THEMES[theme] as CSSProperties}>
       <style>{CSS}</style>
       <div className="fixed top-0 inset-x-0 h-[2px] z-[60] lp-progress" />
+      <ParticleField theme={theme} />
       <ScrollCard />
 
       {/* ── Nav ── */}
@@ -498,6 +600,8 @@ export default function Landing() {
           </div>
         </div>
       </section>
+
+      <Statement />
 
       <Features />
 
@@ -584,6 +688,7 @@ export default function Landing() {
       </section>
 
       {/* ── Final CTA ── */}
+      <FinalBeam />
       <section className="px-4 sm:px-6 pb-24">
         <Reveal>
           <div className="max-w-4xl mx-auto text-center lp-glass rounded-3xl px-6 py-14 relative overflow-hidden">
@@ -602,6 +707,8 @@ export default function Landing() {
         </Reveal>
       </section>
 
+      <BrandReveal />
+
       <footer className="border-t border-white/5 px-4 sm:px-6 py-8">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
           <span>© {new Date().getFullYear()} The Subspot Pro · Powered by Nibir Nissan</span>
@@ -612,6 +719,277 @@ export default function Landing() {
         </div>
       </footer>
     </div>
+  );
+}
+
+// ─── 3D particle cloud ──────────────────────────────────────────────────────
+// A field of glowing dots that forms a 3D shape and morphs into the next one
+// as the page scrolls (brain-like cloud → ring → helix → wave → twin cores),
+// scattering mid-way. Plain canvas 2D, no library. Fewer dots on phones,
+// paused when the tab is hidden, a still frame with reduced motion.
+type Vec3 = [number, number, number];
+function makeShapes(n: number): Float32Array[] {
+  const R = Math.random;
+  const onSphere = (): Vec3 => {
+    const th = R() * Math.PI * 2;
+    const ph = Math.acos(2 * R() - 1);
+    return [Math.sin(ph) * Math.cos(th), Math.cos(ph), Math.sin(ph) * Math.sin(th)];
+  };
+  const gens: Array<(i: number) => Vec3> = [
+    // folded, brain-like cloud
+    () => {
+      const [x, y, z] = onSphere();
+      const th = Math.atan2(z, x);
+      const ph = Math.acos(y);
+      const r = (0.82 + R() * 0.18) * (1 + 0.09 * Math.sin(7 * th) * Math.sin(6 * ph) + 0.06 * Math.sin(13 * th + 3 * ph));
+      let yy = y * r * 0.82;
+      if (yy < -0.45) yy = -0.45 + (yy + 0.45) * 0.4;
+      return [x * r * 1.22 + Math.sign(x) * 0.05, yy, z * r * 0.92];
+    },
+    // ring
+    () => {
+      const a = R() * Math.PI * 2;
+      const b = R() * Math.PI * 2;
+      const rr = 0.3 * Math.sqrt(R());
+      return [(1 + rr * Math.cos(b)) * Math.cos(a), rr * Math.sin(b), (1 + rr * Math.cos(b)) * Math.sin(a)];
+    },
+    // double helix with rungs
+    (i) => {
+      const t = R() * 2 - 1;
+      const ang = t * Math.PI * 3.2;
+      if (i % 5 === 0) {
+        const tr = Math.round(t * 14) / 14;
+        const a2 = tr * Math.PI * 3.2;
+        const m = R() * 2 - 1;
+        return [0.5 * Math.cos(a2) * m, tr * 1.35, 0.5 * Math.sin(a2) * m];
+      }
+      const off = i % 2 ? Math.PI : 0;
+      const j = () => (R() - 0.5) * 0.08;
+      return [0.5 * Math.cos(ang + off) + j(), t * 1.35 + j(), 0.5 * Math.sin(ang + off) + j()];
+    },
+    // wave grid
+    (i) => {
+      const cols = Math.ceil(Math.sqrt(n * 1.6));
+      const gx = (i % cols) / (cols - 1);
+      const gz = Math.floor(i / cols) / Math.ceil(n / cols);
+      const x = (gx * 2 - 1) * 1.7;
+      const z = (gz * 2 - 1) * 1.05;
+      return [x, 0.2 * Math.sin(x * 2.6) + 0.13 * Math.cos(z * 4.2), z];
+    },
+    // twin cores
+    (i) => {
+      const [x, y, z] = onSphere();
+      const r = 0.5 * (0.75 + 0.25 * Math.abs(Math.sin(y * 18)));
+      return [x * r + (i % 2 ? 0.7 : -0.7), y * r, z * r];
+    },
+  ];
+  return gens.map((g) => {
+    const a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = g(i);
+      a[i * 3] = x;
+      a[i * 3 + 1] = y;
+      a[i * 3 + 2] = z;
+    }
+    return a;
+  });
+}
+
+function ParticleField({ theme }: { theme: ThemeName }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
+
+  useEffect(() => {
+    const cv = ref.current;
+    const ctx = cv?.getContext("2d");
+    if (!cv || !ctx) return;
+    const reduce = reducedMotion();
+    const mobile = window.innerWidth < 768;
+    const N = mobile ? 650 : 1600;
+    const shapes = makeShapes(N);
+    const jit = new Float32Array(N * 3);
+    for (let i = 0; i < N * 3; i++) jit[i] = (Math.random() * 2 - 1) * 1.2;
+    const CX = mobile ? [0.5, 0.5, 0.5, 0.5, 0.5] : [0.73, 0.27, 0.74, 0.5, 0.5];
+    const CY = mobile ? [0.7, 0.5, 0.5, 0.55, 0.5] : [0.52, 0.5, 0.5, 0.56, 0.48];
+    let w = 0, h = 0, dpr = 1;
+    let target = 0, cur = -1;
+    let mx = 0, my = 0, tmx = 0, tmy = 0;
+    let raf = 0;
+    const t0 = performance.now();
+    const resize = () => {
+      dpr = Math.min(1.5, window.devicePixelRatio || 1);
+      w = window.innerWidth;
+      h = window.innerHeight;
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    };
+    const measure = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      target = max > 0 ? Math.min(1, window.scrollY / max) : 0;
+    };
+    const draw = (now: number) => {
+      raf = 0;
+      cur = cur < 0 || reduce ? target : cur + (target - cur) * 0.07;
+      mx += (tmx - mx) * 0.05;
+      my += (tmy - my) * 0.05;
+      const K = shapes.length - 1;
+      const s = cur * K;
+      const i0 = Math.min(K - 1, Math.floor(s));
+      const f = Math.max(0, Math.min(1, (s - i0 - 0.2) / 0.6));
+      const ft = f * f * (3 - 2 * f);
+      const scatter = Math.sin(Math.PI * ft) * 0.55;
+      const A = shapes[i0];
+      const B = shapes[i0 + 1];
+      const cx = (CX[i0] + (CX[i0 + 1] - CX[i0]) * ft) * w;
+      const cy = (CY[i0] + (CY[i0 + 1] - CY[i0]) * ft) * h;
+      const size = Math.min(w, h) * (mobile ? 0.36 : 0.33);
+      const time = reduce ? 0 : (now - t0) / 1000;
+      const ry = time * 0.14 + cur * 5 + mx * 0.6;
+      const rx = 0.28 + my * 0.4 + Math.sin(time * 0.25) * 0.06;
+      const cyR = Math.cos(ry), syR = Math.sin(ry), cxR = Math.cos(rx), sxR = Math.sin(rx);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.globalCompositeOperation = "lighter";
+      const cols = PARTICLE_COLORS[themeRef.current];
+      const dot = mobile ? 1.4 : 1.6;
+      for (let c = 0; c < 2; c++) {
+        ctx.fillStyle = cols[c];
+        for (let i = c; i < N; i += 2) {
+          const k = i * 3;
+          const x0 = A[k] + (B[k] - A[k]) * ft + jit[k] * scatter;
+          const y0 = A[k + 1] + (B[k + 1] - A[k + 1]) * ft + jit[k + 1] * scatter;
+          const z0 = A[k + 2] + (B[k + 2] - A[k + 2]) * ft + jit[k + 2] * scatter;
+          const x1 = x0 * cyR + z0 * syR;
+          const z1 = -x0 * syR + z0 * cyR;
+          const y2 = y0 * cxR - z1 * sxR;
+          const z2 = y0 * sxR + z1 * cxR;
+          const per = 3 / (3 + z2);
+          const a = 0.2 + (1 - (z2 + 1.4) / 2.8) * 0.75;
+          ctx.globalAlpha = a < 0.08 ? 0.08 : a > 1 ? 1 : a;
+          const d = dot * per;
+          ctx.fillRect(cx + x1 * size * per, cy + y2 * size * per, d, d);
+        }
+      }
+      ctx.globalAlpha = 1;
+      const heroOut = Math.min(1, window.scrollY / Math.max(1, h));
+      cv.style.opacity = String((0.95 - heroOut * 0.5) * (mobile ? 0.75 : 1));
+      if (!reduce && !document.hidden) raf = requestAnimationFrame(draw);
+    };
+    const kick = () => {
+      measure();
+      if (!raf && !document.hidden) raf = requestAnimationFrame(draw);
+    };
+    const onResize = () => {
+      resize();
+      kick();
+    };
+    const onMouse = (e: globalThis.MouseEvent) => {
+      tmx = e.clientX / Math.max(1, w) - 0.5;
+      tmy = e.clientY / Math.max(1, h) - 0.5;
+    };
+    resize();
+    kick();
+    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("resize", onResize);
+    window.addEventListener("lp-redraw", kick);
+    document.addEventListener("visibilitychange", kick);
+    if (!reduce && !mobile) window.addEventListener("mousemove", onMouse, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", kick);
+      window.removeEventListener("resize", onResize);
+      window.removeEventListener("lp-redraw", kick);
+      document.removeEventListener("visibilitychange", kick);
+      window.removeEventListener("mousemove", onMouse);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+
+  // Repaint once on a theme change (needed when the loop is paused).
+  useEffect(() => {
+    window.dispatchEvent(new Event("lp-redraw"));
+  }, [theme]);
+
+  return <canvas ref={ref} className="lp-particles" aria-hidden="true" />;
+}
+
+// ─── Pinned statement: the scene holds while its words light up ──────────────
+const STATEMENT =
+  "Every slot, every renewal, every sign-in code. One calm panel, so you spend less time chasing customers and more time selling.";
+
+function Statement() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    let raf = 0;
+    const update = () => {
+      raf = 0;
+      const r = el.getBoundingClientRect();
+      const p = -r.top / Math.max(1, r.height - window.innerHeight);
+      el.style.setProperty("--w", Math.max(0, Math.min(1, p)).toFixed(4));
+    };
+    const onScroll = () => {
+      if (!raf) raf = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onScroll);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  const words = STATEMENT.split(" ");
+  return (
+    <section ref={ref} className="lp-statement" style={{ height: "230vh" }}>
+      <div className="sticky top-0 h-screen flex flex-col items-center justify-center px-4 sm:px-6 overflow-hidden">
+        <span className="lp-kicker relative z-[1]">Why sellers switch</span>
+        <p
+          className="relative z-[1] mt-6 max-w-4xl text-center text-[2rem] leading-[1.12] sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.03em] text-white"
+          style={{ "--n": words.length } as CSSProperties}
+        >
+          {words.map((wd, i) => (
+            <span key={i} className="lp-sw" style={{ "--i": i } as CSSProperties}>
+              {wd}{" "}
+            </span>
+          ))}
+        </p>
+        <div className="lp-beam" />
+      </div>
+    </section>
+  );
+}
+
+// ─── Light beam that drops onto the final call to action ───────────────────
+function FinalBeam() {
+  const ref = useScrollVar<HTMLDivElement>();
+  return (
+    <div ref={ref} className="relative z-[1] pt-4 pb-2" aria-hidden="true">
+      <div className="lp-beam-line" />
+    </div>
+  );
+}
+
+// ─── Closing brand word ──────────────────────────────────────────────────────
+function BrandReveal() {
+  const ref = useScrollVar<HTMLElement>("--p", "enter");
+  return (
+    <section ref={ref} className="px-4 sm:px-6 pt-6 pb-4 overflow-hidden">
+      <div className="max-w-6xl mx-auto">
+        <p className="text-sm sm:text-base text-slate-500 font-semibold">
+          <span className="lp-grad-text">The Subspot Pro</span> — subscriptions, sorted.
+        </p>
+        <div className="lp-brand mt-1 flex justify-between font-black leading-[0.82] tracking-[-0.05em] select-none" aria-hidden="true">
+          {"SUBSPOT".split("").map((ch, i) => (
+            <span key={i} className="lp-brand-ch" style={{ "--i": i } as CSSProperties}>
+              {ch}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -673,7 +1051,7 @@ function ScrollCard() {
         {[1, 2, 3, 4, 5].map((z) => (
           <div key={z} className="lp-fly-edge" style={{ transform: `translateZ(${-z}px)` }} />
         ))}
-        <div className="lp-fly-face lp-fly-front p-4 md:p-5 flex flex-col text-white">
+        <div className="lp-on-accent lp-fly-face lp-fly-front p-4 md:p-5 flex flex-col text-white">
           <div className="flex items-center justify-between">
             <span className="text-[9px] md:text-[11px] font-black tracking-[0.25em]">PREMIUM</span>
             <PlayCircle className="w-4 h-4 md:w-5 md:h-5" />
@@ -735,12 +1113,13 @@ function Hero({ onSignIn, customerHref }: { onSignIn: () => void; customerHref: 
         <div className="lp-hero-copy">
           <Reveal>
             <span className="inline-flex items-center gap-2 rounded-full pl-1 pr-3 py-1 text-xs font-semibold lp-ghost">
-              <span className="rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "linear-gradient(135deg, var(--c1), var(--c2))" }}>NEW</span>
+              <span className="lp-on-accent rounded-full px-2 py-0.5 text-[10px] font-bold text-white" style={{ background: "linear-gradient(135deg, var(--c1), var(--c2))" }}>NEW</span>
               <Sparkles size={12} style={{ color: "var(--c3)" }} /> Netflix codes without opening every inbox
             </span>
           </Reveal>
           <Reveal delay={80}>
             <h1 className="mt-6 text-[2.5rem] leading-[1.06] sm:text-6xl lg:text-[3.6rem] xl:text-[3.9rem] font-extrabold tracking-[-0.035em] text-white">
+              <span className="lp-split lp-split-l">
               Sell{" "}
               <span className="lp-word">
                 {ROTATING.map((r, i) => (
@@ -749,8 +1128,10 @@ function Hero({ onSignIn, customerHref }: { onSignIn: () => void; customerHref: 
                   </span>
                 ))}
               </span>
-              <br />
-              without the <span className="lp-grad-text">spreadsheet chaos.</span>
+              </span>
+              <span className="lp-split lp-split-r">
+                without the <span className="lp-grad-text">spreadsheet chaos.</span>
+              </span>
             </h1>
           </Reveal>
           <Reveal delay={160}>
@@ -833,7 +1214,7 @@ function Hero({ onSignIn, customerHref }: { onSignIn: () => void; customerHref: 
                 </div>
                 {/* top: code */}
                 <div className="lp-layer lp-l3" style={{ inset: "auto", left: "30%", right: "-14%", top: "64%" }}>
-                  <div className="rounded-2xl p-4 border border-white/20" style={{ background: "linear-gradient(160deg, var(--c1), var(--c2))", boxShadow: "0 30px 60px -20px rgba(var(--c2-rgb),.9), inset 0 1px 0 rgba(255,255,255,.3)" }}>
+                  <div className="lp-on-accent rounded-2xl p-4 border border-white/20" style={{ background: "linear-gradient(160deg, var(--c1), var(--c2))", boxShadow: "0 30px 60px -20px rgba(var(--c2-rgb),.9), inset 0 1px 0 rgba(255,255,255,.3)" }}>
                     <p className="text-[10px] text-white/80 font-semibold flex items-center gap-1"><KeyRound size={11} /> Netflix sign-in code</p>
                     <p className="text-3xl font-black tracking-[0.3em] text-white mt-1">4827</p>
                     <p className="text-[10px] text-white/70 mt-1">netflix07@gmail.com · just now</p>
@@ -988,7 +1369,7 @@ function FeatureVisual({ i }: { i: number }) {
                 <p className="text-[11px] text-slate-500 truncate">{s}</p>
               </div>
               <span className="text-[11px] font-bold px-2 py-0.5 rounded-full shrink-0" style={{ color: c, background: `${c}1f` }}>{d}</span>
-              <span className="text-[11px] font-bold rounded-lg px-2.5 py-1.5 text-white shrink-0" style={gradBtn}>Remind</span>
+              <span className="lp-on-accent text-[11px] font-bold rounded-lg px-2.5 py-1.5 text-white shrink-0" style={gradBtn}>Remind</span>
             </div>
           ))}
         </div>
@@ -1050,7 +1431,7 @@ function FeatureVisual({ i }: { i: number }) {
               <div className="mt-2 h-1.5 rounded-full bg-white/10 overflow-hidden"><div className="h-full w-3/4 rounded-full" style={{ background: "linear-gradient(90deg, var(--c3), var(--c1))" }} /></div>
               <p className="mt-1.5 text-[10px] text-slate-400">22 days left</p>
             </div>
-            <div className="mt-auto rounded-xl py-2.5 text-center text-xs font-bold text-white" style={gradBtn}>Get my code</div>
+            <div className="lp-on-accent mt-auto rounded-xl py-2.5 text-center text-xs font-bold text-white" style={gradBtn}>Get my code</div>
           </div>
         </div>
       </div>
@@ -1068,7 +1449,7 @@ function FeatureVisual({ i }: { i: number }) {
               <p className="text-sm text-white font-semibold truncate">{n}</p>
               <p className="text-[11px] text-slate-500">{d}</p>
             </div>
-            <span className={`text-[11px] font-bold rounded-lg px-2.5 py-1.5 flex items-center gap-1 shrink-0 ${k ? "text-slate-300 bg-white/5" : "text-white"}`} style={k ? undefined : gradBtn}>
+            <span className={`text-[11px] font-bold rounded-lg px-2.5 py-1.5 flex items-center gap-1 shrink-0 ${k ? "text-slate-300 bg-white/5" : "lp-on-accent text-white"}`} style={k ? undefined : gradBtn}>
               <RotateCcw size={11} /> Restore
             </span>
           </div>
@@ -1111,7 +1492,7 @@ function HowItWorks() {
             {steps.map((s, i) => (
               <Reveal key={s.t} delay={i * 140}>
                 <div className="relative flex md:flex-col md:items-center md:text-center gap-5">
-                  <div className="relative z-10 shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-white"
+                  <div className="lp-on-accent relative z-10 shrink-0 w-14 h-14 rounded-2xl flex items-center justify-center text-white"
                     style={{ ...gradBtn, boxShadow: "0 0 0 6px var(--bg2), 0 14px 30px -10px rgba(var(--c1-rgb),.9)" }}>
                     <s.icon size={22} />
                   </div>
