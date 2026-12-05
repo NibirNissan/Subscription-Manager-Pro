@@ -423,6 +423,181 @@
   background-attachment: fixed;
 }
 
+/* Neon green system theme (front-page reference video): green-black base,
+   deep green surfaces, lime accent. */
+[data-theme="green"] {
+  --color-indigo-50: oklch(98.2% .018 155.826);
+  --color-indigo-100: oklch(96.2% .044 156.743);
+  --color-indigo-200: oklch(92.5% .084 155.995);
+  --color-indigo-300: oklch(87.1% .15 154.449);
+  --color-indigo-400: oklch(79.2% .209 151.711);
+  --color-indigo-500: oklch(72.3% .219 149.579);
+  --color-indigo-600: oklch(62.7% .194 149.214);
+  --color-indigo-700: oklch(52.7% .154 150.069);
+  --color-indigo-800: oklch(44.8% .119 151.328);
+  --color-indigo-900: oklch(39.3% .095 152.535);
+  --color-indigo-950: oklch(26.6% .065 152.934);
+  --color-violet-50: oklch(98.6% .031 120.757);
+  --color-violet-100: oklch(96.7% .067 122.328);
+  --color-violet-200: oklch(93.8% .127 124.321);
+  --color-violet-300: oklch(89.7% .196 126.665);
+  --color-violet-400: oklch(84.1% .238 128.85);
+  --color-violet-500: oklch(76.8% .233 130.85);
+  --color-violet-600: oklch(64.8% .2 131.684);
+  --color-violet-700: oklch(53.2% .157 131.589);
+  --color-violet-800: oklch(45.3% .124 130.933);
+  --color-violet-900: oklch(40.5% .101 131.063);
+  --color-violet-950: oklch(27.4% .072 132.109);
+  --color-purple-50: oklch(98.6% .031 120.757);
+  --color-purple-100: oklch(96.7% .067 122.328);
+  --color-purple-200: oklch(93.8% .127 124.321);
+  --color-purple-300: oklch(89.7% .196 126.665);
+  --color-purple-400: oklch(84.1% .238 128.85);
+  --color-purple-500: oklch(76.8% .233 130.85);
+  --color-purple-600: oklch(64.8% .2 131.684);
+  --color-purple-700: oklch(53.2% .157 131.589);
+  --color-purple-800: oklch(45.3% .124 130.933);
+  --color-purple-900: oklch(40.5% .101 131.063);
+  --color-purple-950: oklch(27.4% .072 132.109);
+  --color-slate-50: oklch(98.4% .004 150);
+  --color-slate-100: oklch(96.8% .008 150);
+  --color-slate-200: oklch(92.9% .013 150);
+  --color-slate-300: oklch(86.9% .02 150);
+  --color-slate-400: oklch(70.4% .03 150);
+  --color-slate-500: oklch(55.4% .032 152);
+  --color-slate-600: oklch(44.6% .03 152);
+  --color-slate-700: oklch(37.2% .028 155);
+  --color-slate-800: oklch(27.9% .024 155);
+  --color-slate-900: oklch(20.8% .02 158);
+  --color-slate-950: oklch(13.5% .016 158);
+  --primary: 142 71% 45%;
+  --ring: 142 71% 45%;
+  --sidebar-primary: 142 71% 45%;
+  --chart-1: 142 71% 45%;
+  --chart-3: 84 81% 55%;
+  --gradient-primary: linear-gradient(135deg, #16a34a 0%, #65a30d 55%, #84cc16 100%);
+  --gradient-primary-hover: linear-gradient(135deg, #15803d 0%, #4d7c0f 55%, #65a30d 100%);
+  --gradient-primary-subtle: linear-gradient(135deg, rgba(34,197,94,0.15) 0%, rgba(132,204,22,0.10) 100%);
+  --gradient-card-glow: 0 0 30px rgba(34,197,94,0.08), 0 0 60px rgba(34,197,94,0.04);
+  --background: 140 45% 3%;
+  --foreground: 120 20% 92%;
+  --card: 140 30% 6%;
+  --card-foreground: 120 20% 92%;
+  --card-border: 140 22% 12%;
+  --popover: 140 30% 8%;
+  --popover-foreground: 120 20% 92%;
+  --popover-border: 140 22% 13%;
+  --secondary: 140 22% 12%;
+  --secondary-foreground: 120 15% 80%;
+  --muted: 140 22% 10%;
+  --muted-foreground: 130 10% 56%;
+  --accent: 140 22% 12%;
+  --accent-foreground: 120 20% 92%;
+  --border: 140 22% 12%;
+  --input: 140 22% 13%;
+  --sidebar: 140 45% 4%;
+  --sidebar-foreground: 120 15% 85%;
+  --sidebar-border: 140 22% 10%;
+  --sidebar-accent: 140 22% 10%;
+  --sidebar-accent-foreground: 120 20% 92%;
+  --sidebar-ring: 140 22% 16%;
+  --gradient-sidebar: linear-gradient(180deg, hsl(140, 45%, 4%) 0%, hsl(150, 40%, 6%) 100%);
+}
+[data-theme="green"] .glass-card { background: rgba(10, 24, 14, 0.55); border-color: rgba(34,197,94,0.12); }
+[data-theme="green"] .glass { background: rgba(8, 20, 11, 0.6); }
+[data-theme="green"] .glass-sidebar { background: rgba(3, 10, 5, 0.9); }
+[data-theme="green"] .glow-card-hover:hover { box-shadow: 0 0 40px rgba(34,197,94,0.12), 0 0 80px rgba(132,204,22,0.06); }
+[data-theme="green"] .scrollbar-dark::-webkit-scrollbar-thumb { background: rgba(34,197,94,0.35); }
+[data-theme="green"] body {
+  background:
+    radial-gradient(60rem 30rem at 100% -10%, rgba(132,204,22,0.07), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 110%, rgba(34,197,94,0.05), transparent 60%),
+    hsl(var(--background));
+  background-attachment: fixed;
+}
+
+/* Crimson Noir system theme: #02060E blue-black base, dark glass surfaces,
+   #C50337 crimson accent with a red glow. */
+[data-theme="crimson"] {
+  --color-indigo-50: oklch(96.9% .015 12.422);
+  --color-indigo-100: oklch(94.1% .03 12.58);
+  --color-indigo-200: oklch(89.2% .058 10.001);
+  --color-indigo-300: oklch(81% .117 11.638);
+  --color-indigo-400: oklch(71.2% .194 13.428);
+  --color-indigo-500: oklch(64.5% .246 16.439);
+  --color-indigo-600: oklch(56% .24 15);
+  --color-indigo-700: oklch(50% .21 14);
+  --color-indigo-800: oklch(44% .18 13);
+  --color-indigo-900: oklch(39% .15 11);
+  --color-indigo-950: oklch(26% .1 12);
+  --color-violet-50: oklch(97.1% .013 17.38);
+  --color-violet-100: oklch(93.6% .032 17.717);
+  --color-violet-200: oklch(88.5% .062 18.334);
+  --color-violet-300: oklch(80.8% .114 19.571);
+  --color-violet-400: oklch(70.4% .191 22.216);
+  --color-violet-500: oklch(63.7% .237 25.331);
+  --color-violet-600: oklch(57.7% .245 27.325);
+  --color-violet-700: oklch(50.5% .213 27.518);
+  --color-violet-800: oklch(44.4% .177 26.899);
+  --color-violet-900: oklch(39.6% .141 25.723);
+  --color-violet-950: oklch(25.8% .092 26.042);
+  --color-purple-50: oklch(97.1% .013 17.38);
+  --color-purple-100: oklch(93.6% .032 17.717);
+  --color-purple-200: oklch(88.5% .062 18.334);
+  --color-purple-300: oklch(80.8% .114 19.571);
+  --color-purple-400: oklch(70.4% .191 22.216);
+  --color-purple-500: oklch(63.7% .237 25.331);
+  --color-purple-600: oklch(57.7% .245 27.325);
+  --color-purple-700: oklch(50.5% .213 27.518);
+  --color-purple-800: oklch(44.4% .177 26.899);
+  --color-purple-900: oklch(39.6% .141 25.723);
+  --color-purple-950: oklch(25.8% .092 26.042);
+  --primary: 345 97% 45%;
+  --ring: 345 97% 45%;
+  --sidebar-primary: 345 97% 45%;
+  --chart-1: 345 97% 45%;
+  --chart-3: 0 84% 60%;
+  --gradient-primary: linear-gradient(135deg, #c50337 0%, #e11d48 60%, #f43f5e 100%);
+  --gradient-primary-hover: linear-gradient(135deg, #a3022d 0%, #be123c 60%, #e11d48 100%);
+  --gradient-primary-subtle: linear-gradient(135deg, rgba(197,3,55,0.18) 0%, rgba(225,29,72,0.10) 100%);
+  --gradient-card-glow: 0 0 30px rgba(197,3,55,0.10), 0 0 60px rgba(197,3,55,0.05);
+  --background: 220 75% 3%;
+  --foreground: 0 0% 94%;
+  --card: 222 35% 6%;
+  --card-foreground: 0 0% 94%;
+  --card-border: 345 25% 13%;
+  --popover: 222 35% 8%;
+  --popover-foreground: 0 0% 94%;
+  --popover-border: 345 25% 14%;
+  --secondary: 222 25% 11%;
+  --secondary-foreground: 0 0% 82%;
+  --muted: 222 25% 9%;
+  --muted-foreground: 220 8% 58%;
+  --accent: 222 25% 11%;
+  --accent-foreground: 0 0% 94%;
+  --border: 345 20% 12%;
+  --input: 222 25% 12%;
+  --sidebar: 220 75% 3.5%;
+  --sidebar-foreground: 0 0% 86%;
+  --sidebar-border: 345 20% 10%;
+  --sidebar-accent: 222 25% 9%;
+  --sidebar-accent-foreground: 0 0% 94%;
+  --sidebar-ring: 345 20% 16%;
+  --gradient-sidebar: linear-gradient(180deg, hsl(220, 75%, 3.5%) 0%, hsl(345, 50%, 6%) 100%);
+}
+[data-theme="crimson"] .glass-card { background: rgba(14, 8, 14, 0.6); border-color: rgba(197,3,55,0.16); }
+[data-theme="crimson"] .glass { background: rgba(10, 8, 14, 0.62); }
+[data-theme="crimson"] .glass-sidebar { background: rgba(2, 6, 14, 0.92); }
+[data-theme="crimson"] .glow-card-hover:hover { box-shadow: 0 0 40px rgba(197,3,55,0.16), 0 0 80px rgba(197,3,55,0.08); }
+[data-theme="crimson"] .scrollbar-dark::-webkit-scrollbar-thumb { background: rgba(197,3,55,0.4); }
+[data-theme="crimson"] body {
+  background:
+    radial-gradient(60rem 30rem at 100% -10%, rgba(197,3,55,0.10), transparent 60%),
+    radial-gradient(40rem 26rem at 0% 110%, rgba(197,3,55,0.06), transparent 60%),
+    hsl(var(--background));
+  background-attachment: fixed;
+}
+
 /* ---------------------------------------------------------------------------
    Customer portal dark skin (/customer). The page markup uses light utility
    classes; inside .portal-dark they are remapped to a warm dark palette that

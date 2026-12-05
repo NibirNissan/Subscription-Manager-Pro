@@ -921,6 +921,13 @@ const PORTAL_THEME_OPTIONS = [
   { id: "orange", name: "Orange / Sunset", hero: "#170b04", glow: "radial-gradient(18rem 9rem at 10% -10%, rgba(249,115,22,.7), transparent 60%), radial-gradient(12rem 8rem at 100% 0%, rgba(244,63,94,.45), transparent 60%)", btn: "linear-gradient(90deg,#f97316,#f43f5e)" },
 ];
 
+// The seller's own admin panel can use every system theme.
+const ADMIN_THEME_OPTIONS = [
+  ...PORTAL_THEME_OPTIONS,
+  { id: "green", name: "Green / Neon", hero: "#030a04", glow: "radial-gradient(18rem 9rem at 10% -10%, rgba(132,204,22,.6), transparent 60%), radial-gradient(12rem 8rem at 100% 0%, rgba(34,197,94,.45), transparent 60%)", btn: "linear-gradient(90deg,#16a34a,#84cc16)" },
+  { id: "crimson", name: "Crimson Noir", hero: "#02060e", glow: "radial-gradient(18rem 9rem at 10% -10%, rgba(197,3,55,.7), transparent 60%), radial-gradient(12rem 8rem at 100% 0%, rgba(225,29,72,.35), transparent 60%)", btn: "linear-gradient(90deg,#c50337,#e11d48)" },
+];
+
 function PortalThemeCard() {
   const { toast } = useToast();
   const [theme, setTheme] = useState<string>("");
@@ -995,6 +1002,78 @@ function PortalThemeCard() {
 }
 
 // ---------------------------------------------------------------------------
+// Front page only: Auto (follow the system theme) or a fixed Blue/Orange/Green.
+// ---------------------------------------------------------------------------
+const LANDING_THEME_OPTIONS = [
+  { id: "", name: "Auto", note: "Same as system", swatch: "linear-gradient(135deg, #6366f1 50%, #f97316 50%)" },
+  { id: "indigo", name: "Blue", note: "", swatch: "linear-gradient(135deg, #6366f1, #8b5cf6)" },
+  { id: "orange", name: "Orange", note: "", swatch: "linear-gradient(135deg, #f97316, #ea580c)" },
+  { id: "green", name: "Green", note: "Neon", swatch: "linear-gradient(135deg, #a3ff12, #16a34a)" },
+  { id: "crimson", name: "Crimson", note: "Noir", swatch: "linear-gradient(135deg, #c50337, #02060e)" },
+];
+
+function LandingThemePicker() {
+  const { toast } = useToast();
+  const [value, setValue] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`${getApiBase()}/api/sellers/portal-theme`, { headers: { Authorization: `Bearer ${getToken()}` } })
+      .then(r => (r.ok ? r.json() : null))
+      .then(d => setValue(d?.landingTheme || ""))
+      .catch(() => setValue(""));
+  }, []);
+
+  async function choose(id: string) {
+    setSaving(id);
+    try {
+      const r = await fetch(`${getApiBase()}/api/sellers/landing-theme`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ theme: id }),
+      });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "Failed");
+      setValue(d.landingTheme);
+      toast({ title: "Front page theme saved", description: "Visitors see it within a minute." });
+    } catch (e: any) {
+      toast({ title: "Could not save", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  return (
+    <div className="pt-3 border-t border-slate-800 space-y-2">
+      <p className="text-sm text-white font-medium">Front page theme</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        {LANDING_THEME_OPTIONS.map(o => {
+          const active = value === o.id;
+          return (
+            <button
+              key={o.id || "auto"}
+              type="button"
+              disabled={value === null || saving !== null}
+              onClick={() => choose(o.id)}
+              className={`flex items-center gap-2 rounded-lg border-2 px-2.5 py-2 text-left transition ${active ? "border-white" : "border-slate-800 hover:border-slate-600"}`}
+            >
+              <span className="w-6 h-6 rounded-md shrink-0" style={{ background: o.swatch }} />
+              <span className="min-w-0">
+                <span className="block text-sm text-white leading-tight">{o.name}</span>
+                {o.note && <span className="block text-[10px] text-slate-500 leading-tight">{o.note}</span>}
+              </span>
+              {saving === o.id ? <RefreshCw size={13} className="ml-auto animate-spin text-slate-400" />
+                : active ? <CheckCircle2 size={14} className="ml-auto text-emerald-400" /> : null}
+            </button>
+          );
+        })}
+      </div>
+      <p className="text-slate-500 text-xs">Only changes the public front page. Preview any theme with <span className="font-mono">?theme=green</span> on the front page link.</p>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Whole-system theme (admin panel; the main admin's choice also colours the
 // public front page and sign-in page).
 // ---------------------------------------------------------------------------
@@ -1040,7 +1119,7 @@ function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="grid sm:grid-cols-2 gap-3">
-          {PORTAL_THEME_OPTIONS.map(o => {
+          {ADMIN_THEME_OPTIONS.map(o => {
             const active = theme === o.id;
             return (
               <button
@@ -1076,6 +1155,7 @@ function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
         <p className="text-slate-500 text-xs">
           Colours of the whole admin panel{isSuperAdmin ? ", the front page and the sign-in page" : ""}. The client portal has its own setting below.
         </p>
+        {isSuperAdmin && <LandingThemePicker />}
       </CardContent>
     </Card>
   );

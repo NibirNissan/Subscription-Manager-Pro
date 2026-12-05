@@ -28,6 +28,7 @@ const sellerSchema = new mongoose.Schema({
   publicBrandName: { type: String, default: "" },
   brandSlug: { type: String, default: "", sparse: true },
   portalTheme: { type: String, default: "indigo" }, // customer portal colour theme
+  landingTheme: { type: String, default: "" }, // front page only: "" = follow adminTheme, or indigo/orange/green/crimson
   adminTheme: { type: String, default: "indigo" }, // admin panel colour theme (super admin's also used on public pages)
   suspended: { type: Boolean, default: false },
   planStatus: { type: String, enum: ["trial", "active", "expired"], default: "trial" },

@@ -1,14 +1,15 @@
 import { useEffect } from "react";
 import { useAuth, getAuthToken } from "@/lib/auth";
 
-// Whole-system colour theme. "orange" sets <html data-theme="orange">, which
-// index.css uses to remap the indigo/violet palette to orange/rose.
-export type SystemTheme = "indigo" | "orange";
+// Whole-system colour theme. Any theme but indigo sets <html data-theme="…">,
+// which index.css uses to remap the indigo/violet palette.
+export type SystemTheme = "indigo" | "orange" | "green" | "crimson";
+export const SYSTEM_THEMES: SystemTheme[] = ["indigo", "orange", "green", "crimson"];
 const KEY = "system_theme";
 
 export function applySystemTheme(t: string) {
-  const theme: SystemTheme = t === "orange" ? "orange" : "indigo";
-  if (theme === "orange") document.documentElement.dataset.theme = "orange";
+  const theme: SystemTheme = (SYSTEM_THEMES as string[]).includes(t) ? (t as SystemTheme) : "indigo";
+  if (theme !== "indigo") document.documentElement.dataset.theme = theme;
   else delete document.documentElement.dataset.theme;
   try { localStorage.setItem(KEY, theme); } catch { /* ignore */ }
   window.dispatchEvent(new CustomEvent("system-theme", { detail: theme }));
