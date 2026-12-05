@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Trash2, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight } from "lucide-react";
+import { Plus, MessageCircle, AlertCircle, Ban, RefreshCw, Search, Pencil, ArrowRightLeft, Clock, Download, Bell, Link2, Check, Upload, ChevronDown, ChevronUp, CheckCheck, EyeOff, Lock, Copy, Trash2, Skull, FolderInput, Bot, ListOrdered, X, MoreHorizontal, ChevronRight, Minus } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { DeviceTypeBadge, deviceKind } from "@/components/device-type-badge";
@@ -1717,19 +1717,59 @@ export default function Dashboard() {
               </p>
               <div className="space-y-2">
                 <Label>Duration</Label>
-                <Select value={renewMonths} onValueChange={setRenewMonths}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(m => (
-                      <SelectItem key={m} value={String(m)}>{m} {m === 1 ? 'month' : 'months'} ({m * 30} days)</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <RenewMonthsPicker
+                  value={Number(renewMonths) || 1}
+                  onChange={(m) => {
+                    // Keep the total in step with the months when it still matches the suggested price.
+                    const last = Number(renewDialogSub.price) || 0;
+                    const per = last > 0 ? Math.round(last / Math.max(1, Number(renewDialogSub.durationMonths) || 1)) : 0;
+                    const oldSuggested = per * (Number(renewMonths) || 1);
+                    if (per > 0 && (renewPrice === "" || Number(renewPrice) === oldSuggested)) setRenewPrice(String(per * m));
+                    setRenewMonths(String(m));
+                  }}
+                />
               </div>
-              <div className="space-y-2">
-                <Label>Renewal Price ({symbol})</Label>
-                <Input type="number" step="0.01" placeholder="Enter price" value={renewPrice} onChange={(e) => setRenewPrice(e.target.value)} />
-              </div>
+              {(() => {
+                const months = Number(renewMonths) || 1;
+                const base = new Date(renewDialogSub.expiryDate);
+                const newExpiry = new Date(base);
+                newExpiry.setDate(newExpiry.getDate() + months * 30);
+                const lastPrice = Number(renewDialogSub.price) || 0;
+                const perMonth = lastPrice > 0 ? Math.round(lastPrice / Math.max(1, Number(renewDialogSub.durationMonths) || 1)) : 0;
+                const suggested = perMonth * months;
+                const entered = parseFloat(renewPrice);
+                return (
+                  <>
+                    <div className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2.5 text-sm">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-muted-foreground">Adds</span>
+                        <span className="font-semibold text-foreground">{months * 30} days</span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 mt-1">
+                        <span className="text-muted-foreground">New expiry</span>
+                        <span className="font-semibold text-foreground">{isNaN(newExpiry.getTime()) ? "—" : format(newExpiry, "dd MMM yyyy")}</span>
+                      </div>
+                      {!isNaN(entered) && entered > 0 && (
+                        <div className="flex items-center justify-between gap-2 mt-1">
+                          <span className="text-muted-foreground">Total</span>
+                          <span className="font-semibold text-primary">{symbol}{entered.toFixed(0)}{months > 1 && <span className="text-xs font-normal text-muted-foreground"> · {symbol}{Math.round(entered / months)}/month</span>}</span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="renew-price">Total Price ({symbol})</Label>
+                        {suggested > 0 && String(suggested) !== renewPrice && (
+                          <button type="button" onClick={() => setRenewPrice(String(suggested))} className="text-xs font-medium text-primary hover:underline">
+                            Use {symbol}{suggested} ({symbol}{perMonth} × {months})
+                          </button>
+                        )}
+                      </div>
+                      <Input id="renew-price" type="number" inputMode="decimal" step="0.01" placeholder="Enter total price" value={renewPrice} onChange={(e) => setRenewPrice(e.target.value)} />
+                    </div>
+                  </>
+                );
+              })()}
               <Button onClick={handleRenewSubmit} className="w-full" disabled={renewMutation.isPending || !renewPrice}>
                 {renewMutation.isPending ? "Renewing..." : "Confirm Renewal"}
               </Button>
@@ -1883,5 +1923,45 @@ export default function Dashboard() {
         </DialogContent>
       </Dialog>
     </Layout>
+  );
+}
+
+const QUICK_MONTHS = [1, 2, 3, 6, 12];
+
+function RenewMonthsPicker({ value, onChange }: { value: number; onChange: (m: number) => void }) {
+  const set = (m: number) => onChange(Math.min(24, Math.max(1, m)));
+  return (
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Months">
+        {QUICK_MONTHS.map((m) => {
+          const active = value === m;
+          return (
+            <button
+              key={m}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => set(m)}
+              className={`rounded-lg border px-1 py-2 text-center transition-colors ${active ? "border-primary bg-primary text-primary-foreground shadow-sm" : "border-border bg-background hover:border-primary/50 hover:bg-primary/5"}`}
+            >
+              <span className="block text-base font-bold leading-none">{m}</span>
+              <span className={`block text-[10px] mt-1 ${active ? "text-primary-foreground/80" : "text-muted-foreground"}`}>{m === 1 ? "month" : m === 12 ? "1 year" : "months"}</span>
+            </button>
+          );
+        })}
+      </div>
+      <div className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background px-2 py-1.5">
+        <span className="text-xs text-muted-foreground pl-1">Other</span>
+        <div className="flex items-center gap-1">
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => set(value - 1)} disabled={value <= 1} aria-label="One month less">
+            <Minus className="w-4 h-4" />
+          </Button>
+          <span className="min-w-[88px] text-center text-sm font-semibold tabular-nums">{value} {value === 1 ? "month" : "months"}</span>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" onClick={() => set(value + 1)} disabled={value >= 24} aria-label="One month more">
+            <Plus className="w-4 h-4" />
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
