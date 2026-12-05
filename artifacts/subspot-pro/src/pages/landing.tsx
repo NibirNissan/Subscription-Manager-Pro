@@ -29,13 +29,13 @@ import {
 // Public front page for The Subspot Pro.
 // Four colour themes are built in. Only the super admin picks the front-page
 // theme (Settings → System Theme → Front page theme); GET /api/public/theme
-// returns it as landingTheme, or "" to follow the super admin's panel theme.
+// returns it as landingTheme; "" means the default, Crimson Noir.
 // A visitor's own panel theme never changes this page.
 // Preview any theme with ?theme=blue|orange|green|crimson in the URL.
 // ─────────────────────────────────────────────────────────────────────────────
 type ThemeName = "blue" | "orange" | "green" | "crimson";
 const THEME_NAMES: ThemeName[] = ["blue", "orange", "green", "crimson"];
-const LANDING_THEME: ThemeName = "blue";
+const LANDING_THEME: ThemeName = "crimson";
 
 const THEMES: Record<ThemeName, Record<string, string>> = {
   blue: {
@@ -437,14 +437,14 @@ export default function Landing() {
   const [category, setCategory] = useState("all");
   const rootRef = useRef<HTMLDivElement>(null);
 
-  // The super admin's front-page theme (landingTheme), else their panel theme.
+  // The super admin's front-page theme (landingTheme), else Crimson Noir.
   useEffect(() => {
     if (urlTheme()) return;
     fetch(`${BASE}/api/public/theme`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        const t = toThemeName(d?.landingTheme) ?? toThemeName(d?.theme);
-        if (!t) return;
+        if (!d) return;
+        const t = toThemeName(d.landingTheme) ?? LANDING_THEME;
         setTheme(t);
         try {
           localStorage.setItem(THEME_CACHE, t);

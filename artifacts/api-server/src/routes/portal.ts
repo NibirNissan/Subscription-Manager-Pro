@@ -193,7 +193,7 @@ router.get("/portal/:sellerUsername/info", async (req, res): Promise<void> => {
     logoUrl: (seller as any).logoUrl || "",
     publicBrandName: (seller as any).publicBrandName || "",
     brandSlug: (seller as any).brandSlug || "",
-    portalTheme: (seller as any).portalTheme || "indigo",
+    portalTheme: (seller as any).portalTheme || "crimson",
     pinRequired: await getTenantConnection((seller as any).tenantMongoUri).then(pinRequired).catch(() => false),
     primaryCurrency: (seller as any).primaryCurrency || "BDT",
     secondaryCurrency: (seller as any).secondaryCurrency || "USD",
