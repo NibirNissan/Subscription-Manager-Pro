@@ -678,7 +678,7 @@ export default function Dashboard() {
     }
     if (!pin) { toast({ title: "Could not get a Portal PIN", description: "You may not have permission to create one.", variant: "destructive" }); return; }
     const text = withLink
-      ? [`Customer Portal 🌐: ${customerPortalLink(user)}`, `WhatsApp number 📱: ${sub.whatsappNumber}`, `Portal PIN 🔐: ${pin}`].join("\n")
+      ? [`Client Portal 🌐: ${customerPortalLink(user)}`, `WhatsApp number 📱: ${sub.whatsappNumber}`, `Portal PIN 🔐: ${pin}`].join("\n")
       : pin;
     try {
       await navigator.clipboard.writeText(text);
@@ -700,7 +700,7 @@ export default function Dashboard() {
       }
     }
     const portalLines = [
-      `Customer Portal 🌐: ${customerPortalLink(user)}`,
+      `Client Portal 🌐: ${customerPortalLink(user)}`,
       ...(portalPin ? [`Portal PIN 🔐: ${portalPin}`] : []),
     ];
     const productLower = (sub.product || "").toLowerCase();

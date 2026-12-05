@@ -403,7 +403,7 @@ export default function Landing() {
   const shown = (products ?? []).filter((p) => category === "all" || p.category === category);
 
   const goSignIn = () => setLocation("/login");
-  const customerHref = `${BASE}/customer`;
+  const customerHref = `${BASE}/client`;
   const jump = (id: string) => {
     setMenuOpen(false);
     const el = document.getElementById(id);
@@ -513,10 +513,10 @@ export default function Landing() {
                 <span className="lp-kicker">For customers</span>
                 <h2 className="mt-3 text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Already subscribed with us?</h2>
                 <p className="mt-3 text-slate-400 leading-relaxed">
-                  Open the customer portal, type the phone number you bought with, and see your plan, expiry date and sign-in code.
+                  Open the client portal, type the phone number you bought with, and see your plan, expiry date and sign-in code.
                 </p>
                 <a href={customerHref} className="lp-btn inline-flex mt-7 rounded-2xl px-7 py-3.5 font-bold items-center gap-2">
-                  <Phone size={16} /> Go to customer portal <ArrowRight size={16} />
+                  <Phone size={16} /> Go to client portal <ArrowRight size={16} />
                 </a>
               </div>
               <div className="lp-glass rounded-2xl p-5 lp-float">
@@ -550,7 +550,7 @@ export default function Landing() {
                 <h2 className="mt-3 text-3xl sm:text-5xl font-extrabold text-white tracking-tight leading-[1.05]">
                   Pick a plan. <span className="lp-grad-text">Start today.</span>
                 </h2>
-                <p className="mt-4 text-slate-400">Choose a package and order on WhatsApp. Already a customer? Check your subscription in the customer portal.</p>
+                <p className="mt-4 text-slate-400">Choose a package and order on WhatsApp. Already a client? Check your subscription in the client portal.</p>
               </div>
               {categories.length > 1 && (
                 <div className="flex gap-1 p-1 rounded-full lp-ghost overflow-x-auto max-w-full self-start md:self-auto">

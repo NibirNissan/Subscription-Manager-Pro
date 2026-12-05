@@ -1,5 +1,13 @@
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Switch, Route, Router as WouterRouter } from "wouter";
+import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { useEffect } from "react";
+
+// Old /customer links (WhatsApp messages, bookmarks) move to /client, keeping ?theme= etc.
+function ToClientPortal() {
+  const [, navigate] = useLocation();
+  useEffect(() => { navigate(`/client${window.location.search}${window.location.hash}`, { replace: true }); }, [navigate]);
+  return null;
+}
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { Toaster } from "@/components/ui/toaster";
@@ -66,9 +74,11 @@ function Router() {
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/check-status" component={CheckStatus} />
       <Route path="/status" component={CheckStatus} />
-      {/* Customer portal: short links for the main business */}
-      <Route path="/customer" component={CustomerHome} />
-      <Route path="/customer/" component={CustomerHome} />
+      {/* Client portal: short link for the main business (/customer = old link) */}
+      <Route path="/client" component={CustomerHome} />
+      <Route path="/client/" component={CustomerHome} />
+      <Route path="/customer" component={ToClientPortal} />
+      <Route path="/customer/" component={ToClientPortal} />
       <Route path="/customer-portal" component={CustomerHome} />
       <Route path="/portal" component={CustomerHome} />
       <Route path="/portal/:brandSlug" component={PortalBySlug} />

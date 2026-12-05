@@ -306,11 +306,13 @@ export default function DynamicPortal() {
       const res = await fetch(`${getApiBase()}/api/portal/${brandSlug}/check-status?phone=${encodeURIComponent(trimmed)}`);
       const data = await res.json();
       if (!res.ok) { setError(data.error || "Something went wrong."); return; }
-      if (!data.found || data.subscriptions.length === 0) {
+      // This older portal keeps hiding cancelled subscriptions.
+      const list = (data.subscriptions || []).filter((s: any) => !s.isCancelled);
+      if (!data.found || list.length === 0) {
         setError("No subscription found for this number. Contact your seller.");
         setSubscriptions([]);
       } else {
-        setSubscriptions(data.subscriptions);
+        setSubscriptions(list);
         sessionStorage.setItem(`portal_phone_${brandSlug}`, trimmed);
       }
     } catch {
@@ -425,7 +427,7 @@ export default function DynamicPortal() {
             <CurrencyToggle compact />
             <span className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-semibold">
               <ShieldCheck size={11} />
-              Customer Portal
+              Client Portal
             </span>
             <span className="flex sm:hidden items-center gap-1 px-2.5 py-1 rounded-full bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-[11px] font-semibold">
               <ShieldCheck size={10} />

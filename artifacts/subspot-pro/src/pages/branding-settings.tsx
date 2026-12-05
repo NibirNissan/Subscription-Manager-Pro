@@ -354,7 +354,7 @@ export default function BrandingSettings() {
               </div>
             </div>
             <p className="text-slate-600 text-xs mt-2 text-center">
-              This is how your brand appears in the sidebar and customer portal header.
+              This is how your brand appears in the sidebar and client portal header.
             </p>
           </CardContent>
         </Card>
@@ -378,7 +378,7 @@ export default function BrandingSettings() {
                 placeholder="e.g. NR Digital Shop"
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
-              <p className="text-slate-600 text-xs">Replaces "Subspot Pro" everywhere in your dashboard and customer portal.</p>
+              <p className="text-slate-600 text-xs">Replaces "Subspot Pro" everywhere in your dashboard and client portal.</p>
             </div>
 
             <div className="space-y-2">
@@ -392,7 +392,7 @@ export default function BrandingSettings() {
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
               <p className="text-slate-600 text-xs">
-                This name appears in your customer portal header and "Welcome to…" text. Leave blank to use your Business Name.
+                This name appears in your client portal header and "Welcome to…" text. Leave blank to use your Business Name.
               </p>
               {generatedSlug && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-indigo-500/8 border border-indigo-500/20">
@@ -506,7 +506,7 @@ export default function BrandingSettings() {
                 placeholder="e.g. 01712345678"
                 className="bg-slate-800/50 border-slate-700 text-white placeholder:text-slate-500"
               />
-              <p className="text-slate-600 text-xs">Used for "Order via WhatsApp" and "Renew Now" buttons in your customer portal.</p>
+              <p className="text-slate-600 text-xs">Used for "Order via WhatsApp" and "Renew Now" buttons in your client portal.</p>
             </div>
 
             <div className="pt-2 flex items-center gap-3">
@@ -579,7 +579,7 @@ export default function BrandingSettings() {
             <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/8 border border-amber-500/20">
               <ArrowLeftRight size={14} className="text-amber-400 mt-0.5 shrink-0" />
               <p className="text-amber-300 text-xs leading-relaxed">
-                Configure the currencies your dashboard and customer portal use. Users can toggle between these two currencies using the sidebar switch. The exchange rate determines how amounts convert.
+                Configure the currencies your dashboard and client portal use. Users can toggle between these two currencies using the sidebar switch. The exchange rate determines how amounts convert.
               </p>
             </div>
 
@@ -833,7 +833,7 @@ export default function BrandingSettings() {
           <Card className="border-slate-800 bg-slate-900/30">
             <CardHeader className="pb-2">
               <CardTitle className="text-sm font-semibold text-white flex items-center gap-2">
-                <Globe size={14} className="text-indigo-400" /> Your Customer Portal Link
+                <Globe size={14} className="text-indigo-400" /> Your Client Portal Link
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -854,7 +854,7 @@ export default function BrandingSettings() {
                     </Button>
                   </div>
                   <p className="text-slate-600 text-xs">
-                    This is the new customer portal (number + PIN, codes, payments). Share this link with customers. The old /portal/{(user as any).brandSlug || (user as any).username} link still opens but is the old design.
+                    This is the new client portal (number + PIN, codes, payments). Share this link with clients. The old /portal/{(user as any).brandSlug || (user as any).username} link still opens but is the old design.
                   </p>
                 </>
               ) : (user as any).brandSlug ? (
@@ -956,7 +956,7 @@ function PortalThemeCard() {
     <Card className="border-slate-800">
       <CardHeader>
         <CardTitle className="text-base font-semibold text-white flex items-center gap-2">
-          <Palette size={16} className="text-indigo-400" /> Customer Portal Theme
+          <Palette size={16} className="text-indigo-400" /> Client Portal Theme
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -987,7 +987,7 @@ function PortalThemeCard() {
           })}
         </div>
         <p className="text-slate-500 text-xs">
-          Changes the colours of your customer portal. To preview without saving, add <span className="font-mono">?theme=orange</span> or <span className="font-mono">?theme=indigo</span> to the portal link.
+          Changes the colours of your client portal. To preview without saving, add <span className="font-mono">?theme=orange</span> or <span className="font-mono">?theme=indigo</span> to the portal link.
         </p>
       </CardContent>
     </Card>
@@ -1074,7 +1074,7 @@ function SystemThemeCard({ isSuperAdmin }: { isSuperAdmin: boolean }) {
           })}
         </div>
         <p className="text-slate-500 text-xs">
-          Colours of the whole admin panel{isSuperAdmin ? ", the front page and the sign-in page" : ""}. The customer portal has its own setting below.
+          Colours of the whole admin panel{isSuperAdmin ? ", the front page and the sign-in page" : ""}. The client portal has its own setting below.
         </p>
       </CardContent>
     </Card>

@@ -72,10 +72,11 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
 
   const regex = phoneEndRegex(digits);
 
+  // Cancelled subscriptions are listed too (locked, with a "cancelled" note),
+  // so the client knows why their account stopped.
   const subs = await Sub.find({
     whatsappNumber: { $regex: regex },
     isDeleted: { $ne: true },
-    isCancelled: { $ne: true },
   });
 
   if (subs.length === 0) {
@@ -96,6 +97,9 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
     const daysLeft = isOneTime ? 99999 : calcDaysLeft(expiryDate);
     const deviceName = sub.deviceName || "";
     const isTvDevice = /tv/i.test(deviceName) || sub.deviceType === "TV" || sub.deviceType === "TV+All";
+    const isCancelled = Boolean(sub.isCancelled);
+    // Expired or cancelled: password and profile PIN are never sent.
+    const locked = isCancelled || (!isOneTime && daysLeft <= 0);
     return {
       id,
       monthlyPrice: price?.monthlyPrice || 0,
@@ -106,11 +110,12 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
       profileName: sub.profileName || "",
       customerName: sub.customerName,
       gmail: sub.gmail || "",
-      accountPassword: sub.accountPassword || "",
-      pin: sub.pin || "",
+      accountPassword: locked ? "" : sub.accountPassword || "",
+      pin: locked ? "" : sub.pin || "",
+      locked,
       deviceName,
       isTvDevice,
-      isCancelled: sub.isCancelled || false,
+      isCancelled,
       isOneTime,
       startDate: new Date(sub.startDate).toISOString(),
       expiryDate: expiryDate.toISOString(),
