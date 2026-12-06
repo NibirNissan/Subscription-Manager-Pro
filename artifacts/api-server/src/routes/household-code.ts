@@ -1,7 +1,7 @@
 import { Router, type IRouter } from "express";
 import { requireAuth, requireSuperAdmin, requireSuperPermission } from "../middlewares/requireAuth";
 import { HouseholdCodeSettings, HouseholdCodeLog, getCodeSettings, TvHouseholdUpdate } from "../models/HouseholdCode";
-import { tvUpdateWarnings, expireOldPending, loopAccounts } from "../lib/tvHousehold";
+import { tvUpdateWarnings, expireOldPending, loopAccounts, tvPhonesByAccount, isTvSubscription } from "../lib/tvHousehold";
 import { getMasters, clearMastersCache } from "../lib/codeMailbox";
 import { MailboxAccount } from "../models/HouseholdCode";
 import { randomBytes } from "crypto";
@@ -183,6 +183,7 @@ function tvRow(r: any) {
     source: r.source || "portal", hasLink: Boolean(r.linkUrl), linkUrl: r.status === "pending" ? r.linkUrl || "" : "",
     linkLabel: r.linkLabel || "", createdAt: new Date(r.createdAt).toISOString(),
     decidedAt: r.decidedAt ? new Date(r.decidedAt).toISOString() : "", decidedBy: r.decidedBy || "",
+    countsAsTv: r.countsAsTv !== false,
   };
 }
 
@@ -194,10 +195,17 @@ router.get("/admin/household-code/tv-updates", async (req, res): Promise<void> =
     TvHouseholdUpdate.find({ status: "pending" }).sort({ createdAt: -1 }).limit(50).lean(),
     TvHouseholdUpdate.find({ createdAt: { $gte: new Date(Date.now() - days * 86_400_000) } }).sort({ createdAt: -1 }).limit(300).lean(),
   ]);
+  const db = (req as any).tenantDb;
   const pending = await Promise.all((pendingRaw as any[]).map(async r => ({
     ...tvRow(r),
-    warnings: await tvUpdateWarnings(s, r.accountEmail, r.phone),
+    warnings: await tvUpdateWarnings(s, r.accountEmail, r.phone, db),
   })));
+  // Mark rows whose customer has no TV on that account (Phone/PC): shown, not counted.
+  let tv: Map<string, Set<string>> | null = null;
+  try { tv = await tvPhonesByAccount(db, (history as any[]).map(r => r.accountEmail)); } catch { /* show all */ }
+  for (const r of history as any[]) {
+    r.countsAsTv = r.isTv !== false && (!tv || Boolean(tv.get(String(r.accountEmail || "").trim().toLowerCase())?.has(String(r.phone || ""))));
+  }
   let loops: any[] = [];
   try { loops = await loopAccounts((req as any).tenantDb, s); } catch (err: any) { console.error("[tv] loops failed:", err?.message || err); }
   res.json({ pending, history: (history as any[]).map(tvRow), loops, days });
@@ -210,12 +218,17 @@ router.post("/admin/household-code/tv-updates/log", async (req, res): Promise<vo
   if (phone.length < 10) { res.status(400).json({ error: "Enter the customer's phone number" }); return; }
   const Sub = getSubscriptionModel((req as any).tenantDb);
   const subs = (await Sub.find({ whatsappNumber: { $regex: phoneEndRegex(phone) }, isDeleted: { $ne: true }, isCancelled: { $ne: true }, product: /netflix/i }).lean()) as any[];
-  const sub = subs.find(x => /tv/i.test(x.deviceName || "") || x.deviceType === "TV" || x.deviceType === "TV+All") || subs[0];
-  if (!sub) { res.status(404).json({ error: "No Netflix subscription for this number" }); return; }
+  const sub = subs.find(isTvSubscription);
+  if (!subs.length) { res.status(404).json({ error: "No Netflix subscription for this number" }); return; }
+  if (!sub) {
+    // Phone/PC household updates don't affect TVs, so they are not logged here.
+    res.status(400).json({ error: "This customer has no TV profile (Phone/PC only). Phone/PC household updates never log a TV out, so there is nothing to log here." });
+    return;
+  }
   if (!sub.gmail) { res.status(400).json({ error: "This subscription has no Netflix account" }); return; }
   const s = await getCodeSettings();
   const accountEmail = String(sub.gmail).trim().toLowerCase();
-  const warnings = await tvUpdateWarnings(s, accountEmail, phone);
+  const warnings = await tvUpdateWarnings(s, accountEmail, phone, (req as any).tenantDb);
   const who = (req as any).currentUser?.username || "admin";
   const row = await TvHouseholdUpdate.create({
     accountEmail, product: sub.product || "", phone, customerName: sub.customerName || "", profileName: sub.profileName || "",

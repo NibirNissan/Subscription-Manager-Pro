@@ -112,6 +112,8 @@ const tvUpdateSchema = new mongoose.Schema({
   status: { type: String, index: true },
   reason: { type: String, default: "" },
   source: { type: String, default: "portal" }, // portal | admin
+  // false = Phone/PC household update logged by mistake; never counts for TV rules.
+  isTv: { type: Boolean, default: true },
   linkUrl: { type: String, default: "" }, // Netflix "Update household" button (short-lived)
   linkLabel: { type: String, default: "" },
   mailAt: { type: Date },

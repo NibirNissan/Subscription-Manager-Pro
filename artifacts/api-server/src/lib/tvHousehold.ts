@@ -2,6 +2,7 @@ import type mongoose from "mongoose";
 import { TvHouseholdUpdate, type CodeSettingsValue } from "../models/HouseholdCode";
 import { getSubscriptionModel, getAccountInventoryModel } from "./tenantDb";
 import type { MailLink } from "./codeMailbox";
+import { corePhoneDigits } from "./rateLimit";
 
 // ---------------------------------------------------------------------------
 // TV "Update Household". A Netflix account can have only one TV confirmed as
@@ -21,20 +22,52 @@ export function updateLink(links: MailLink[]): MailLink | null {
   return links.find(l => /update|yes|this was me|confirm|approve/i.test(l.label) && !/get\s*code/i.test(l.label)) || links[0] || null;
 }
 
+const norm = (s: string) => (s || "").trim().toLowerCase();
+
+/**
+ * Phones that currently have a TV subscription on each account. Only these
+ * count for TV limits and loop warnings: a Phone/PC household update never
+ * kicks a TV out, and a TV update never logs a phone out.
+ */
+export async function tvPhonesByAccount(db: mongoose.Connection | undefined, accounts: string[]): Promise<Map<string, Set<string>> | null> {
+  if (!db || !accounts.length) return null;
+  const Sub = getSubscriptionModel(db);
+  const list = [...new Set(accounts.map(norm).filter(Boolean))];
+  const rx = list.map(a => new RegExp(`^\\s*${a.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"));
+  const subs = (await Sub.find({ gmail: { $in: rx }, isDeleted: { $ne: true }, isCancelled: { $ne: true } })
+    .select("gmail whatsappNumber deviceName deviceType").lean()) as any[];
+  const out = new Map<string, Set<string>>();
+  for (const sub of subs) {
+    if (!isTvSubscription(sub)) continue;
+    const digits = corePhoneDigits(String(sub.whatsappNumber || ""));
+    if (!digits) continue;
+    const k = norm(sub.gmail);
+    const set = out.get(k) || new Set<string>();
+    set.add(digits);
+    out.set(k, set);
+  }
+  return out;
+}
+
+const countsAsTv = (r: any, tv: Map<string, Set<string>> | null) =>
+  r.isTv !== false && (!tv || Boolean(tv.get(norm(r.accountEmail))?.has(String(r.phone || ""))));
+
 export interface TvWarning { kind: "limit" | "other_user"; text: string; customerName?: string; profileName?: string; phone?: string; at?: string }
 
 /** Rules for one account + customer. Returns warnings (empty = fine). */
-export async function tvUpdateWarnings(s: CodeSettingsValue, accountEmail: string, phone: string): Promise<TvWarning[]> {
+export async function tvUpdateWarnings(s: CodeSettingsValue, accountEmail: string, phone: string, db?: mongoose.Connection): Promise<TvWarning[]> {
   const out: TvWarning[] = [];
   const now = Date.now();
-  const dayCount = await TvHouseholdUpdate.countDocuments({ accountEmail, status: "done", createdAt: { $gte: new Date(now - DAY) } });
+  const since = new Date(now - Math.max(1, s.tvUpdateCooldownDays) * DAY);
+  const tv = await tvPhonesByAccount(db, [accountEmail]);
+  const rows = ((await TvHouseholdUpdate.find({
+    accountEmail, status: "done", createdAt: { $gte: since < new Date(now - DAY) ? since : new Date(now - DAY) },
+  }).sort({ createdAt: -1 }).lean()) as any[]).filter(r => countsAsTv(r, tv));
+  const dayCount = rows.filter(r => new Date(r.createdAt).getTime() >= now - DAY).length;
   if (dayCount >= s.tvUpdateMaxPerAccountPerDay) {
     out.push({ kind: "limit", text: `This account already had ${dayCount} TV household update(s) in the last 24 hours (limit ${s.tvUpdateMaxPerAccountPerDay}).` });
   }
-  const other = (await TvHouseholdUpdate.findOne({
-    accountEmail, status: "done", phone: { $ne: phone },
-    createdAt: { $gte: new Date(now - s.tvUpdateCooldownDays * DAY) },
-  }).sort({ createdAt: -1 }).lean()) as any;
+  const other = rows.find(r => r.phone !== phone && new Date(r.createdAt).getTime() >= now - s.tvUpdateCooldownDays * DAY);
   if (other) {
     out.push({
       kind: "other_user",
@@ -68,8 +101,10 @@ export async function loopAccounts(db: mongoose.Connection, s: CodeSettingsValue
     createdAt: { $gte: since },
     $or: [{ status: "done" }, { status: "blocked", reason: /other_user/ }],
   }).sort({ createdAt: -1 }).lean()) as any[];
+  const tvAll = await tvPhonesByAccount(db, rows.map(r => r.accountEmail));
   const byAcc = new Map<string, { product: string; users: Map<string, LoopAccount["users"][number]> }>();
   for (const r of rows) {
+    if (!countsAsTv(r, tvAll)) continue;
     const acc = byAcc.get(r.accountEmail) || { product: r.product, users: new Map() };
     const u = acc.users.get(r.phone) || { phone: r.phone, customerName: r.customerName, profileName: r.profileName, updates: 0, blocked: 0, lastAt: new Date(r.createdAt).toISOString() };
     if (r.status === "done") u.updates += 1; else u.blocked += 1;
