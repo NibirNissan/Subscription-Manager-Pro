@@ -331,7 +331,7 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
           customerName: base.customerName, profileName: base.profileName,
           linkUrl: link.url, linkLabel: link.label, mailAt: new Date(r.receivedAt),
         };
-        const warnings = await tvUpdateWarnings(settings, base.accountEmail, phone);
+        const warnings = await tvUpdateWarnings(settings, base.accountEmail, phone, db);
         if (settings.tvUpdateMode === "direct") {
           if (warnings.length) {
             await TvHouseholdUpdate.create({ ...row, linkUrl: "", status: "blocked", reason: warnings.map(w => `${w.kind}: ${w.text}`).join(" | ") });

@@ -1159,6 +1159,8 @@ interface TvRow {
   id: string; accountEmail: string; product: string; phone: string; customerName: string; profileName: string;
   status: string; reason: string; source: string; linkUrl: string; linkLabel: string; createdAt: string; decidedAt: string; decidedBy: string;
   warnings?: TvWarning[];
+  /** false = this customer has no TV on the account (Phone/PC): shown, not counted. */
+  countsAsTv?: boolean;
 }
 interface TvLoop {
   accountEmail: string; product: string;
@@ -1354,7 +1356,7 @@ function TvHouseholdTab({ s, setS, save, saving }: { s: Settings; setS: (s: Sett
       <Card className="border-slate-800">
         <CardHeader><CardTitle className="text-base">Log an update you did yourself</CardTitle></CardHeader>
         <CardContent className="space-y-2">
-          <p className="text-sm text-muted-foreground">Updated a TV household from WhatsApp? Log it here so the limits and loop warnings know.</p>
+          <p className="text-sm text-muted-foreground">Updated a TV household from WhatsApp? Log it here so the limits and loop warnings know. Only TV customers can be logged: Phone/PC household updates never log a TV out.</p>
           <form className="flex flex-col sm:flex-row gap-2" onSubmit={e => { e.preventDefault(); logManual(); }}>
             <Input value={logPhone} onChange={e => setLogPhone(e.target.value)} placeholder="Customer phone number" className="flex-1" />
             <Button type="submit" disabled={busy === "log" || logPhone.replace(/\D/g, "").length < 10} className="gap-1.5">
@@ -1389,6 +1391,7 @@ function TvHouseholdTab({ s, setS, save, saving }: { s: Settings; setS: (s: Sett
                       <TableCell className="font-mono text-xs">{r.accountEmail}</TableCell>
                       <TableCell>
                         <Badge variant="outline" className={TV_STATUS[r.status] || ""}>{r.status}</Badge>
+                        {r.countsAsTv === false && <div className="text-[10px] text-amber-300 mt-0.5" title="This customer has no TV profile on this account, so it does not count for TV limits or loop warnings.">Phone/PC · not counted</div>}
                         <div className="text-[10px] text-muted-foreground mt-0.5">{r.source === "admin" ? "logged by admin" : r.decidedBy && r.decidedBy !== "auto" ? `by ${r.decidedBy}` : r.decidedBy === "auto" ? "direct" : ""}</div>
                       </TableCell>
                       <TableCell className="text-xs text-muted-foreground max-w-xs">{r.reason && r.reason !== "direct" ? r.reason.replace(/(limit|other_user): /g, "") : ""}</TableCell>
