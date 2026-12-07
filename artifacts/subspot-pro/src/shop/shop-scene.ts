@@ -1,337 +1,262 @@
-// three.js scene behind the /shop front page.
-// Ten glass subscription cards orbit a crimson core. Scroll drives them through
-// four formations: orbit ring -> helix (choose) -> fanned deck (pay) -> burst (deliver).
+// three.js scene for the /shop hero.
+// One physical membership card (crimson metal, clear-coated, real reflections)
+// with a fan of service passes tucked behind it. Scroll progress p (0..1) drives:
+//   0.00-0.30  card front, floating
+//   0.30-0.62  card turns over to its back (how you pay)
+//   0.62-1.00  passes fan out of the card (what you get)
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { ShopProduct } from "./products";
 
-export type SceneProgress = { hero: number; flow: number; after: number };
-
 export type ShopScene = {
-  setProgress: (p: SceneProgress) => void;
+  setProgress: (p: number) => void;
   setPointer: (x: number, y: number) => void;
+  setActive: (on: boolean) => void;
   dispose: () => void;
 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-const smooth = (v: number) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+const ease = (v: number) => { const t = clamp01(v); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+// ID-1 card proportions (85.6 x 54 mm)
+const CW = 3.4, CH = 2.145, R = 0.16, DEPTH = 0.035;
+
+function cardShape(w: number, h: number, r: number) {
+  const s = new THREE.Shape();
+  const x = -w / 2, y = -h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return s;
 }
 
-function cardTexture(p: ShopProduct, maxAniso: number): THREE.CanvasTexture {
-  const W = 1024, H = 640;
+type Painter = (g: CanvasRenderingContext2D, W: number, H: number) => void;
+
+function printTexture(paint: Painter, aniso: number) {
+  const W = 1360, H = 858;
   const c = document.createElement("canvas");
   c.width = W; c.height = H;
   const g = c.getContext("2d")!;
-  // body
-  roundRect(g, 8, 8, W - 16, H - 16, 64);
-  const body = g.createLinearGradient(0, 0, W, H);
-  body.addColorStop(0, "rgba(40,8,22,0.96)");
-  body.addColorStop(0.55, "rgba(12,6,16,0.96)");
-  body.addColorStop(1, "rgba(4,6,14,0.96)");
-  g.fillStyle = body; g.fill();
-  // crimson glow, top right
-  g.save(); g.clip();
-  const glow = g.createRadialGradient(W * 0.85, H * 0.05, 10, W * 0.85, H * 0.05, W * 0.6);
-  glow.addColorStop(0, "rgba(224,16,63,0.55)");
-  glow.addColorStop(1, "rgba(224,16,63,0)");
-  g.fillStyle = glow; g.fillRect(0, 0, W, H);
-  // sheen stripe
-  const sheen = g.createLinearGradient(0, 0, W, H);
-  sheen.addColorStop(0.35, "rgba(255,255,255,0)");
-  sheen.addColorStop(0.5, "rgba(255,255,255,0.07)");
-  sheen.addColorStop(0.65, "rgba(255,255,255,0)");
-  g.fillStyle = sheen; g.fillRect(0, 0, W, H);
-  g.restore();
-  // border
-  roundRect(g, 8, 8, W - 16, H - 16, 64);
-  g.lineWidth = 4; g.strokeStyle = "rgba(255,77,109,0.55)"; g.stroke();
-  // chip
-  roundRect(g, 72, 76, 110, 80, 18);
-  const chip = g.createLinearGradient(72, 76, 182, 156);
-  chip.addColorStop(0, "#fda4af"); chip.addColorStop(1, "#c50337");
-  g.fillStyle = chip; g.fill();
-  // category
-  g.fillStyle = p.accent;
-  g.beginPath(); g.arc(W - 120, 116, 14, 0, Math.PI * 2); g.fill();
-  g.font = "600 34px Inter, sans-serif"; g.fillStyle = "rgba(255,255,255,0.7)"; g.textAlign = "right";
-  g.fillText(p.category.toUpperCase(), W - 150, 128);
-  // name
-  g.textAlign = "left"; g.fillStyle = "#ffffff";
-  g.font = "800 88px Inter, sans-serif";
-  g.fillText(p.name, 72, 360, W - 144);
-  // price
-  g.font = "600 40px 'Hind Siliguri', Inter, sans-serif"; g.fillStyle = "rgba(253,164,175,0.95)";
-  g.fillText(`৳${p.plans[0].price} / মাস থেকে`, 72, 520);
-  g.textAlign = "right"; g.fillStyle = "rgba(255,255,255,0.55)"; g.font = "600 34px Inter, sans-serif";
-  g.fillText("SUBSPOT", W - 72, 520);
+  paint(g, W, H);
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = Math.min(8, maxAniso);
+  t.anisotropy = aniso;
   return t;
 }
 
-function dotTexture(): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = c.getContext("2d")!;
-  const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  r.addColorStop(0, "rgba(255,255,255,1)");
-  r.addColorStop(0.35, "rgba(255,255,255,0.55)");
-  r.addColorStop(1, "rgba(255,255,255,0)");
-  g.fillStyle = r; g.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(c);
-}
+const SANS = "'Inter Tight', Inter, system-ui, sans-serif";
+const SERIF = "'Instrument Serif', Georgia, serif";
 
-export function createShopScene(canvas: HTMLCanvasElement, products: ShopProduct[], opts: { reducedMotion: boolean }): ShopScene {
+const paintFront: Painter = (g, W) => {
+  // EMV chip
+  const cx = 120, cy = 330, cw = 150, ch = 116;
+  const chip = g.createLinearGradient(cx, cy, cx + cw, cy + ch);
+  chip.addColorStop(0, "#e9d9b4"); chip.addColorStop(0.5, "#c9ad78"); chip.addColorStop(1, "#f3e6c6");
+  g.fillStyle = chip;
+  g.beginPath(); g.roundRect(cx, cy, cw, ch, 20); g.fill();
+  g.strokeStyle = "rgba(90,70,30,.45)"; g.lineWidth = 3;
+  g.beginPath();
+  g.moveTo(cx, cy + ch / 3); g.lineTo(cx + cw, cy + ch / 3);
+  g.moveTo(cx, cy + (2 * ch) / 3); g.lineTo(cx + cw, cy + (2 * ch) / 3);
+  g.moveTo(cx + cw / 2, cy); g.lineTo(cx + cw / 2, cy + ch / 3);
+  g.moveTo(cx + cw / 2, cy + (2 * ch) / 3); g.lineTo(cx + cw / 2, cy + ch);
+  g.stroke();
+  // contactless mark
+  g.strokeStyle = "rgba(255,240,240,.55)"; g.lineWidth = 6; g.lineCap = "round";
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.arc(cx + cw + 40, cy + ch / 2, 22 + i * 18, -0.75, 0.75); g.stroke(); }
+  // wordmark
+  g.fillStyle = "rgba(255,244,240,.92)";
+  g.font = `italic 400 96px ${SERIF}`;
+  g.fillText("The", 120, 190);
+  g.font = `600 96px ${SANS}`;
+  g.fillText("Subspot", 270, 190);
+  // tier + number
+  g.font = `500 34px ${SANS}`; g.fillStyle = "rgba(255,230,230,.7)";
+  g.fillText("MEMBER  ·  ALL ACCESS", 120, 640);
+  g.font = `500 52px ${SANS}`; g.fillStyle = "rgba(255,244,240,.85)";
+  g.fillText("•••• •••• •••• 2026", 120, 730);
+  g.textAlign = "right";
+  g.font = `600 40px ${SANS}`;
+  g.fillText("BDT", W - 110, 730);
+  g.textAlign = "left";
+};
+
+const paintBack: Painter = (g, W) => {
+  g.fillStyle = "rgba(10,4,6,.92)"; g.fillRect(0, 90, W, 150); // magnetic stripe
+  g.fillStyle = "rgba(255,244,240,.9)";
+  g.font = `500 38px ${SANS}`;
+  g.fillText("Pay the way Bangladesh pays", 110, 350);
+  const rows = ["bKash", "Nagad", "Visa / Mastercard", "Bank transfer"];
+  rows.forEach((r, i) => {
+    const y = 450 + i * 82;
+    g.fillStyle = "rgba(255,230,230,.3)"; g.fillRect(110, y + 22, W - 220, 2);
+    g.font = `500 44px ${SANS}`; g.fillStyle = "rgba(255,244,240,.92)"; g.fillText(r, 110, y);
+    g.textAlign = "right"; g.fillStyle = "rgba(255,230,230,.65)"; g.font = `500 34px ${SANS}`;
+    g.fillText("verified instantly", W - 110, y);
+    g.textAlign = "left";
+  });
+};
+
+const paintPass = (p: ShopProduct): Painter => (g, W, H) => {
+  const bg = g.createLinearGradient(0, 0, W, H);
+  bg.addColorStop(0, "#24212a"); bg.addColorStop(1, "#0b0a0d");
+  g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = p.accent; g.fillRect(110, 120, 14, 110);
+  g.fillStyle = "rgba(245,242,236,.95)";
+  g.font = `600 92px ${SANS}`;
+  g.fillText(p.name, 160, 210, W - 270);
+  g.font = `500 36px ${SANS}`; g.fillStyle = "rgba(245,242,236,.55)";
+  g.fillText(p.category.toUpperCase(), 160, 290);
+  const price = `৳${p.plans[0].price}`;
+  g.font = `italic 400 96px ${SERIF}`; g.fillStyle = "rgba(245,242,236,.92)";
+  g.fillText(price, 110, H - 120);
+  const pw = g.measureText(price).width;
+  g.font = `500 36px 'Hind Siliguri', ${SANS}`; g.fillStyle = "rgba(245,242,236,.55)";
+  g.fillText("/ মাস", 110 + pw + 18, H - 120);
+  g.textAlign = "right"; g.font = `600 32px ${SANS}`; g.fillStyle = "rgba(245,242,236,.45)";
+  g.fillText("THE SUBSPOT", W - 110, H - 120);
+  g.textAlign = "left";
+};
+
+export function createShopScene(canvas: HTMLCanvasElement, passes: ShopProduct[], opts: { reducedMotion: boolean }): ShopScene {
   const mobile = window.matchMedia("(max-width: 767px)").matches;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile, alpha: true, powerPreference: "high-performance" });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 1.75));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, mobile ? 1.5 : 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x02060e, 0.035);
-  const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-  camera.position.set(0, 0.4, 11);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environment = envTex;
 
-  // lights
-  scene.add(new THREE.AmbientLight(0xffffff, 0.25));
-  const coreLight = new THREE.PointLight(0xe0103f, 60, 18, 1.6);
-  scene.add(coreLight);
-  const rim = new THREE.DirectionalLight(0xff9aae, 1.6); rim.position.set(-5, 6, 4); scene.add(rim);
-  const cool = new THREE.DirectionalLight(0x4f6bff, 0.7); cool.position.set(6, -3, -4); scene.add(cool);
+  const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
+  camera.position.set(0, 0, 11);
 
-  const world = new THREE.Group();
-  scene.add(world);
+  const key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(-3, 5, 6); scene.add(key);
+  const warm = new THREE.DirectionalLight(0xff6b7d, 1.1); warm.position.set(5, -2, 3); scene.add(warm);
 
-  // core: faceted crimson gem + wire shell + orbit ring
-  const core = new THREE.Group();
-  const gem = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(1.15, 1),
-    new THREE.MeshStandardMaterial({ color: 0x3a0614, emissive: 0xc50337, emissiveIntensity: 0.55, metalness: 0.7, roughness: 0.22, flatShading: true }),
-  );
-  core.add(gem);
-  const shell = new THREE.LineSegments(
-    new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.75, 1)),
-    new THREE.LineBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }),
-  );
-  core.add(shell);
-  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture(), color: 0xe0103f, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
-  halo.scale.setScalar(7);
-  core.add(halo);
-  world.add(core);
+  const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  const geo = new THREE.ExtrudeGeometry(cardShape(CW, CH, R), { depth: DEPTH, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 4, curveSegments: 10 });
+  geo.translate(0, 0, -DEPTH / 2);
+  const printGeo = new THREE.ShapeGeometry(cardShape(CW - 0.002, CH - 0.002, R), 10);
+  { // ShapeGeometry UVs are in shape units; map them to 0..1
+    const uv = printGeo.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / CW + 0.5, uv.getY(i) / CH + 0.5);
+    uv.needsUpdate = true;
+  }
+  const zPrint = DEPTH / 2 + 0.0135;
 
-  const ringTilt = new THREE.Group();
-  ringTilt.rotation.x = -1.2;
-  ringTilt.rotation.y = 0.25;
-  const ringMat = new THREE.MeshBasicMaterial({ color: 0xff4d6d, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false });
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.3, 0.012, 8, 220), ringMat);
-  ringTilt.add(ring);
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(5.4, 0.006, 8, 220), ringMat.clone());
-  (ring2.material as THREE.MeshBasicMaterial).opacity = 0.22;
-  ringTilt.add(ring2);
-  world.add(ringTilt);
+  const printMat = (paint: Painter, gloss = 1) => gloss < 1
+    // passes: satin print, low reflections so they read as dark cards
+    ? new THREE.MeshStandardMaterial({ map: printTexture(paint, aniso), roughness: 0.75, metalness: 0, envMapIntensity: 0.12, color: 0x9a9a9a })
+    : new THREE.MeshPhysicalMaterial({ map: printTexture(paint, aniso), transparent: true, roughness: 0.35, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.08 });
+  const makeCard = (bodyMat: THREE.Material, front: Painter, back?: Painter, gloss = 1) => {
+    const group = new THREE.Group();
+    group.add(new THREE.Mesh(geo, bodyMat));
+    const f = new THREE.Mesh(printGeo, printMat(front, gloss)); f.position.z = zPrint; group.add(f);
+    if (back) { const b = new THREE.Mesh(printGeo, printMat(back)); b.position.z = -zPrint; b.rotation.y = Math.PI; group.add(b); }
+    return group;
+  };
 
-  // cards
-  const maxAniso = renderer.capabilities.getMaxAnisotropy();
-  const cardGeo = new THREE.PlaneGeometry(2.05, 1.28);
-  const cards = products.map((p) => {
-    const mat = new THREE.MeshBasicMaterial({ map: cardTexture(p, maxAniso), transparent: true, side: THREE.DoubleSide, depthWrite: false });
-    const m = new THREE.Mesh(cardGeo, mat);
-    world.add(m);
-    return m;
-  });
-  // redraw once web fonts are in (Hind Siliguri for ৳ and Bangla)
+  // crimson metal body, graphite passes
+  const crimson = new THREE.MeshPhysicalMaterial({ color: 0xa0022c, metalness: 0.85, roughness: 0.32, clearcoat: 1, clearcoatRoughness: 0.12, sheen: 0.4, sheenColor: new THREE.Color(0xff5a72) });
+  const graphite = new THREE.MeshPhysicalMaterial({ color: 0x0d0c0f, metalness: 0.35, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.25, envMapIntensity: 0.5 });
+
+  const rig = new THREE.Group();
+  scene.add(rig);
+  const main = makeCard(crimson, paintFront, paintBack);
+  const passGroups = passes.map((p) => makeCard(graphite, paintPass(p), undefined, 0.35));
+  passGroups.forEach((g) => rig.add(g));
+  rig.add(main);
+
+  // re-print once web fonts are ready
   document.fonts?.ready.then(() => {
-    cards.forEach((m, i) => {
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.map?.dispose();
-      mat.map = cardTexture(products[i], maxAniso);
-      mat.needsUpdate = true;
-    });
+    const swap = (grp: THREE.Group, idx: number, paint: Painter) => {
+      const m = (grp.children[idx] as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      m.map?.dispose(); m.map = printTexture(paint, aniso); m.needsUpdate = true;
+    };
+    swap(main, 1, paintFront); swap(main, 2, paintBack);
+    passGroups.forEach((g, i) => swap(g, 1, paintPass(passes[i])));
   }).catch(() => {});
 
-  // particles
-  const COUNT = mobile ? 650 : 1500;
-  const pos = new Float32Array(COUNT * 3);
-  const col = new Float32Array(COUNT * 3);
-  const cA = new THREE.Color(0xff2d55), cB = new THREE.Color(0xff9aae), cC = new THREE.Color(0x6b7cff);
-  for (let i = 0; i < COUNT; i++) {
-    const r = 6 + Math.random() * 22;
-    const th = Math.random() * Math.PI * 2;
-    const ph = Math.acos(2 * Math.random() - 1);
-    pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-    pos[i * 3 + 1] = r * Math.sin(ph) * Math.sin(th) * 0.6;
-    pos[i * 3 + 2] = r * Math.cos(ph) - 4;
-    const c = Math.random() < 0.08 ? cC : cA.clone().lerp(cB, Math.random());
-    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
-  }
-  const pGeo = new THREE.BufferGeometry();
-  pGeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  pGeo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  const pMat = new THREE.PointsMaterial({ size: mobile ? 0.11 : 0.09, map: dotTexture(), vertexColors: true, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
-  const points = new THREE.Points(pGeo, pMat);
-  scene.add(points);
-
-  // state (target vs. smoothed)
-  const target: SceneProgress = { hero: 0, flow: 0, after: 0 };
-  const cur: SceneProgress = { hero: 0, flow: 0, after: 0 };
-  const pointer = { x: 0, y: 0 }, pCur = { x: 0, y: 0 };
-  let aspect = 1;
+  let target = 0, cur = 0, aspect = 1, active = true;
+  const pointer = { x: 0, y: 0 }, pc = { x: 0, y: 0 };
 
   const resize = () => {
-    const w = canvas.clientWidth || window.innerWidth;
-    const h = canvas.clientHeight || window.innerHeight;
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
     renderer.setSize(w, h, false);
     aspect = w / h;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
   };
   resize();
-  window.addEventListener("resize", resize);
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
 
-  const N = cards.length;
-  const tmp = new THREE.Vector3(), tmp2 = new THREE.Vector3();
-  const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion();
-  const e = new THREE.Euler();
-  const ringQ = new THREE.Quaternion().setFromEuler(new THREE.Euler(-1.2, 0.25, 0));
-
-  // formations ---------------------------------------------------------------
-  const ringPos = (i: number, t: number, out: THREE.Vector3) => {
-    const a = (i / N) * Math.PI * 2 + t * 0.18;
-    out.set(Math.cos(a) * 4.3, Math.sin(a) * 4.3, 0).applyQuaternion(ringQ);
-    return out;
-  };
-  const helixPos = (i: number, t: number, out: THREE.Vector3) => {
-    const a = i * 0.95 + t * 0.35;
-    return out.set(Math.cos(a) * 2.7, (i - (N - 1) / 2) * 0.62, Math.sin(a) * 2.7);
-  };
-  const deckPos = (i: number, out: THREE.Vector3) => {
-    const k = i - (N - 1) / 2;
-    return out.set(k * 0.32, -Math.abs(k) * 0.06 - 0.2, 1.6 + i * 0.04);
-  };
-  // deliver: cards rush outward through a tunnel past the camera
-  const burstPos = (i: number, out: THREE.Vector3) => {
-    const a = (i / N) * Math.PI * 2 + 0.3;
-    return out.set(Math.cos(a) * 5.2, Math.sin(a) * 3.1, 4.6 + (i % 3) * 0.5);
-  };
-
-  let raf = 0, t0 = performance.now(), running = true;
+  const N = passGroups.length;
+  let raf = 0;
+  const t0 = performance.now();
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
-    if (!running) return;
+    if (!active || document.hidden) return;
     const t = opts.reducedMotion ? 0 : (now - t0) / 1000;
-    const k = opts.reducedMotion ? 1 : 0.085;
-    cur.hero = lerp(cur.hero, target.hero, k);
-    cur.flow = lerp(cur.flow, target.flow, k);
-    cur.after = lerp(cur.after, target.after, k);
-    pCur.x = lerp(pCur.x, pointer.x, 0.05);
-    pCur.y = lerp(pCur.y, pointer.y, 0.05);
+    cur = opts.reducedMotion ? target : lerp(cur, target, 0.08);
+    pc.x = lerp(pc.x, pointer.x, 0.06); pc.y = lerp(pc.y, pointer.y, 0.06);
 
-    const f = cur.flow;
-    const s1 = smooth(f / 0.3);            // ring -> helix
-    const s2 = smooth((f - 0.36) / 0.28);  // helix -> deck
-    const s3 = smooth((f - 0.7) / 0.26);   // deck -> burst
-
-    // composition: hero sits right on desktop, above text on phones; centred during the flow
+    const flip = ease((cur - 0.3) / 0.32);
+    const fan = ease((cur - 0.62) / 0.33);
     const wide = aspect > 1.05;
-    const heroX = wide ? 4.1 : 0, heroY = wide ? 0.1 : 2.7;
-    const center = smooth(cur.hero * 1.1);
-    const flowX = wide ? 3.1 : 0, flowY = wide ? 0 : 2.9;
-    world.position.x = lerp(lerp(heroX, flowX, center), wide ? 1.2 : 0, s3);
-    world.position.y = lerp(lerp(heroY, flowY, center), wide ? 0 : 1.4, s3);
-    const scaleBase = wide ? 0.86 : 0.5;
-    world.scale.setScalar(scaleBase * lerp(1, wide ? 1.0 : 1.1, center));
-    world.rotation.y = lerp(-0.25, 0, center) + pCur.x * 0.12;
-    world.rotation.x = pCur.y * 0.06;
 
-    // core
-    const coreScale = lerp(1, 0.75, s2) * (1 - s3 * 0.75) * (1 + Math.sin(t * 2.2) * 0.025);
-    const coreFade = 1 - smooth(cur.after * 1.6);
-    core.scale.setScalar(coreScale * coreFade);
-    core.visible = coreFade > 0.01;
-    gem.rotation.set(t * 0.22, t * 0.31, 0);
-    shell.rotation.set(-t * 0.12, t * 0.18, t * 0.05);
-    (gem.material as THREE.MeshStandardMaterial).emissiveIntensity = 0.5 + s2 * 0.6 + Math.sin(t * 3) * 0.08;
-    coreLight.intensity = 60 + s2 * 50;
-    ringTilt.rotation.z = t * 0.05;
-    ringMat.opacity = 0.5 * (1 - s1);
-    (ring2.material as THREE.MeshBasicMaterial).opacity = 0.22 * (1 - s1);
+    // right of the copy on desktop, above it on phones
+    rig.position.x = wide ? lerp(2.0, 2.3, fan) : 0;
+    rig.position.y = wide ? lerp(0.05, 0.1, fan) : lerp(1.2, 1.05, fan);
+    rig.scale.setScalar(wide ? 1 : 0.7);
 
-    // cards
-    cards.forEach((m, i) => {
-      ringPos(i, t, tmp);
-      helixPos(i, t, tmp2);
-      tmp.lerp(tmp2, s1);
-      deckPos(i, tmp2);
-      tmp.lerp(tmp2, s2);
-      burstPos(i, tmp2);
-      tmp.lerp(tmp2, s3);
-      tmp.y += Math.sin(t * 1.3 + i) * 0.06 * (1 - s2);
-      m.position.copy(tmp);
+    const bob = Math.sin(t * 0.9) * 0.05;
+    main.position.set(0, bob + fan * 0.75, fan * 0.6);
+    main.rotation.set(
+      -0.22 + pc.y * 0.12 + Math.sin(t * 0.7) * 0.03 + fan * 0.12,
+      -0.5 + pc.x * 0.25 + Math.sin(t * 0.5) * 0.05 + flip * Math.PI - fan * (Math.PI - 0.15),
+      0.06 - fan * 0.08,
+    );
 
-      // orientation: face the camera, with a little life
-      m.lookAt(camera.position.x - world.position.x, camera.position.y - world.position.y, camera.position.z);
-      q1.copy(m.quaternion);
-      e.set(Math.sin(t * 0.7 + i) * 0.12 * (1 - s2), Math.cos(t * 0.6 + i) * 0.18 * (1 - s2), 0);
-      q2.setFromEuler(e);
-      q1.multiply(q2);
-      // deck fan
-      const kk = i - (N - 1) / 2;
-      e.set(0, 0, -kk * 0.09 * s2 * (1 - s3));
-      q2.setFromEuler(e);
-      q1.multiply(q2);
-      m.quaternion.copy(q1);
-
-      const sc = lerp(1, 0.92, s2) * lerp(1, 1.05, s3);
-      m.scale.setScalar(sc);
-      const mat = m.material as THREE.MeshBasicMaterial;
-      mat.opacity = (1 - s3 * 0.45) * (1 - smooth(cur.after * 1.6));
-      m.visible = mat.opacity > 0.01;
-      m.renderOrder = Math.round(m.position.z * 10) + 100;
+    // passes: tucked behind the card, then fanned out below it like a hand of cards
+    passGroups.forEach((g, i) => {
+      const k = i - (N - 1) / 2;
+      const d = ease((fan - i * 0.035) / 0.8);
+      const ang = k * 0.115 * d;
+      const radius = 4.0;
+      g.scale.setScalar(0.84);
+      g.position.set(Math.sin(ang) * radius, (Math.cos(ang) - 1) * radius - 0.75 * d + bob * 0.5, -0.06 - i * 0.012 + d * (0.02 * i));
+      g.rotation.set(-0.18 * d + pc.y * 0.06, -0.5 * (1 - d) + pc.x * 0.12 * d, -ang);
+      g.visible = d > 0.001;
     });
 
-    // particles: slow drift; stretch into a warp during "deliver"
-    points.rotation.y = t * 0.02 + pCur.x * 0.05;
-    points.rotation.x = pCur.y * 0.03;
-    points.scale.set(1, 1, 1 + s3 * 2.2);
-    pMat.opacity = 0.85 - cur.after * 0.35;
-
-    // camera
-    camera.position.x = pCur.x * 0.6;
-    camera.position.y = 0.4 + pCur.y * 0.35 - s2 * 0.2;
-    camera.position.z = lerp(11, 9.6, s1) - s3 * 1.2 + cur.after * 2;
-    camera.lookAt(world.position.x * 0.35, world.position.y * 0.35, 0);
-
+    camera.position.x = pc.x * 0.25;
+    camera.position.y = pc.y * 0.15;
+    camera.lookAt(rig.position.x * 0.15, rig.position.y * 0.15, 0);
     renderer.render(scene, camera);
   };
   raf = requestAnimationFrame(frame);
 
-  const onVis = () => { running = !document.hidden; };
-  document.addEventListener("visibilitychange", onVis);
-
   return {
-    setProgress: (p) => { target.hero = p.hero; target.flow = p.flow; target.after = p.after; },
+    setProgress: (p) => { target = clamp01(p); },
     setPointer: (x, y) => { pointer.x = x; pointer.y = y; },
+    setActive: (on) => { active = on; },
     dispose: () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("resize", resize);
-      document.removeEventListener("visibilitychange", onVis);
+      ro.disconnect();
       scene.traverse((o) => {
-        const any = o as THREE.Mesh;
-        any.geometry?.dispose?.();
-        const mats = Array.isArray(any.material) ? any.material : any.material ? [any.material] : [];
-        mats.forEach((mm) => { (mm as THREE.MeshBasicMaterial).map?.dispose(); mm.dispose(); });
+        const m = o as THREE.Mesh;
+        if (!m.isMesh) return;
+        const mat = m.material as THREE.MeshPhysicalMaterial;
+        mat.map?.dispose(); mat.dispose();
       });
+      geo.dispose(); printGeo.dispose(); envTex.dispose(); pmrem.dispose();
       renderer.dispose();
     },
   };
