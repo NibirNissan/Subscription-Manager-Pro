@@ -110,7 +110,7 @@ const productSchema = new mongoose.Schema({
 
 // WhatsApp bot work orders made in the portal and run by the bot on the owner's PC.
 const botJobSchema = new mongoose.Schema({
-  kind: { type: String, required: true, enum: ["queue", "daily", "followup", "preview", "check"] },
+  kind: { type: String, required: true, enum: ["queue", "daily", "followup", "preview", "check", "promo"] },
   status: { type: String, default: "queued", enum: ["queued", "running", "done", "failed", "cancelled"] },
   createdBy: { type: String, default: "" },
   createdAt: { type: Date, default: Date.now },
@@ -124,6 +124,9 @@ const botJobSchema = new mongoose.Schema({
   items: { type: [{ name: String, phone: String, result: String, detail: String, at: Date }], default: [] },
   summary: { type: String, default: "" },
   error: { type: String, default: "" },
+  // Promo jobs only: the text (with {name}) and who gets it, picked on the Customers page.
+  message: { type: String, default: "" },
+  recipients: { type: [{ _id: false, name: String, phone: String }], default: undefined },
 });
 
 // What the bot did, one row per customer action (sent, follow-up, reply seen, payment sign, not on WhatsApp...).

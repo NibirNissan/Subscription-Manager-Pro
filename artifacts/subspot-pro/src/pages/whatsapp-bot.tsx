@@ -39,7 +39,7 @@ function api(path: string, init?: RequestInit) {
 }
 
 const KIND_LABEL: Record<string, string> = {
-  queue: "Picked in reminder list", daily: "Today's renewal list", followup: "Follow-ups", preview: "Making today's list", check: "WhatsApp check",
+  queue: "Picked in reminder list", daily: "Today's renewal list", followup: "Follow-ups", preview: "Making today's list", check: "WhatsApp check", promo: "Promo message (Customers page)",
 };
 const STATUS_CLS: Record<string, string> = {
   queued: "bg-amber-500/15 text-amber-300 border-amber-500/30",
@@ -56,6 +56,7 @@ const RESULT: Record<string, { text: string; cls: string }> = {
   "no-chat": { text: "Not on WhatsApp", cls: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
   skipped: { text: "Skipped", cls: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
   failed: { text: "Failed", cls: "bg-red-500/15 text-red-300 border-red-500/30" },
+  promo: { text: "Promo sent", cls: "bg-fuchsia-500/15 text-fuchsia-300 border-fuchsia-500/30" },
   marked: { text: "Marked in portal", cls: "bg-blue-500/15 text-blue-300 border-blue-500/30" },
 };
 const REPLY: Record<string, { text: string; cls: string }> = {
@@ -65,7 +66,7 @@ const REPLY: Record<string, { text: string; cls: string }> = {
   none: { text: "No reply", cls: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
   unseen: { text: "Old message not found", cls: "bg-slate-500/15 text-slate-300 border-slate-500/30" },
 };
-const DAY_COLS: [string, string][] = [["sent", "Renewal sent"], ["followup", "Follow-up sent"], ["reply", "Replies"], ["paid-sign", "Payment signs"], ["no-chat", "Not on WhatsApp"], ["failed", "Failed"]];
+const DAY_COLS: [string, string][] = [["sent", "Renewal sent"], ["followup", "Follow-up sent"], ["reply", "Replies"], ["promo", "Promo sent"], ["paid-sign", "Payment signs"], ["no-chat", "Not on WhatsApp"], ["failed", "Failed"]];
 
 const fmtDay = (d: string) => format(new Date(d + "T00:00:00"), "EEE, d MMM");
 const ago = (d: string | null) => (d ? formatDistanceToNow(new Date(d), { addSuffix: true }) : "never");

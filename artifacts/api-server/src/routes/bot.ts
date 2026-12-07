@@ -59,8 +59,21 @@ function jobView(j: any) {
     items: (j.items || []).slice(-200),
     summary: j.summary || "",
     error: j.error || "",
+    ...(j.kind === "promo" ? { message: j.message || "", recipients: j.recipients || [] } : {}),
   };
 }
+
+// Same rules as the bot's normalizePhone: BD numbers become 8801XXXXXXXXX, "+" numbers abroad are kept, anything else is null.
+export function promoPhone(v: unknown): string | null {
+  const raw = String(v ?? "").trim();
+  let p = raw.replace(/[০-৯]/g, (c) => String(c.charCodeAt(0) - 0x09e6)).replace(/\D/g, "");
+  if (p.startsWith("00")) p = p.slice(2);
+  if (/^01\d{9}$/.test(p)) p = "88" + p;
+  if (/^1[3-9]\d{8}$/.test(p)) p = "880" + p;
+  if (raw.startsWith("+") && !p.startsWith("880") && /^[1-9][0-9]{7,14}$/.test(p)) return p;
+  return /^8801[3-9]\d{8}$/.test(p) ? p : null;
+}
+export const PROMO_MAX = 300;
 
 async function dropStale(Job: mongoose.Model<any>) {
   await Job.updateMany(
@@ -137,6 +150,43 @@ router.post("/bot/jobs", async (req, res): Promise<void> => {
   }
   const { job, created } = await createBotJob((req as any).tenantDb, kind, (req as any).currentUser.username || "");
   res.status(created ? 201 : 200).json({ created, job: jobView(job) });
+});
+
+// Promotional message to customers picked on the Customers page (e.g. cancelled ones). The bot sends it one by one
+// with the same pace and daily limit as renewals, and skips anyone who got a promo in the last 7 days.
+router.post("/bot/promo", async (req, res): Promise<void> => {
+  const message = typeof req.body?.message === "string" ? req.body.message.replace(/\r/g, "").trim() : "";
+  if (!message || message.length > 2000) {
+    res.status(400).json({ error: message ? "Message is too long (2000 characters max)." : "Write a message first." });
+    return;
+  }
+  const list = Array.isArray(req.body?.recipients) ? req.body.recipients : [];
+  const seen = new Set<string>();
+  const recipients: { name: string; phone: string }[] = [];
+  const skipped: { name: string; phone: string; reason: string }[] = [];
+  for (const r of list.slice(0, 2000)) {
+    const name = str(r?.name, 120);
+    const rawPhone = str(r?.phone, 40);
+    const phone = promoPhone(rawPhone);
+    if (!phone) { skipped.push({ name, phone: rawPhone, reason: "No WhatsApp number" }); continue; }
+    if (seen.has(phone)) continue;
+    seen.add(phone);
+    if (recipients.length >= PROMO_MAX) { skipped.push({ name, phone: rawPhone, reason: `Over ${PROMO_MAX} in one go` }); continue; }
+    recipients.push({ name, phone });
+  }
+  if (!recipients.length) {
+    res.status(400).json({ error: "None of these customers has a WhatsApp number the bot can use.", skipped });
+    return;
+  }
+  const Job = getBotJobModel((req as any).tenantDb);
+  await dropStale(Job);
+  const busy = await Job.findOne({ kind: "promo", status: { $in: ["queued", "running"] } }).lean();
+  if (busy) {
+    res.status(409).json({ error: "A promo message is already waiting or being sent. Stop it on the WhatsApp Bot page or wait for it to finish.", skipped });
+    return;
+  }
+  const job = await Job.create({ kind: "promo", createdBy: (req as any).currentUser.username || "", message, recipients });
+  res.status(201).json({ job: jobView(job.toObject()), queued: recipients.length, skipped });
 });
 
 router.post("/bot/jobs/:id/cancel", async (req, res): Promise<void> => {
