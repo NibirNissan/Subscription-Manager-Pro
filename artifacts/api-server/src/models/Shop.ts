@@ -9,8 +9,9 @@ import mongoose from "mongoose";
 const { Schema } = mongoose;
 const ObjectId = Schema.Types.ObjectId;
 
-function model<T = any>(name: string, schema: mongoose.Schema, collection: string): mongoose.Model<T> {
-  return (mongoose.models[name] as mongoose.Model<T>) || mongoose.model<T>(name, schema, collection);
+// Plain `any` documents: keeps the type checker fast with mongoose's schema inference.
+function model(name: string, schema: any, collection: string): mongoose.Model<any> {
+  return (mongoose.models[name] as mongoose.Model<any>) || (mongoose.model as any)(name, schema, collection);
 }
 
 // Modules a role can see or edit. Keep in sync with subspot-pro src/shop/admin/modules.ts

@@ -92,13 +92,13 @@ const paintBack: Painter = (g, W) => {
   g.fillStyle = "rgba(255,244,240,.9)";
   g.font = `500 38px ${SANS}`;
   g.fillText("Pay the way Bangladesh pays", 110, 350);
-  const rows = ["bKash", "Nagad", "Visa / Mastercard", "Bank transfer"];
-  rows.forEach((r, i) => {
+  const rows: [string, string][] = [["bKash", "auto-verified"], ["Nagad", "auto-verified"], ["Order tracking", "live"], ["Support", "WhatsApp"]];
+  rows.forEach(([r, note], i) => {
     const y = 450 + i * 82;
     g.fillStyle = "rgba(255,230,230,.3)"; g.fillRect(110, y + 22, W - 220, 2);
     g.font = `500 44px ${SANS}`; g.fillStyle = "rgba(255,244,240,.92)"; g.fillText(r, 110, y);
     g.textAlign = "right"; g.fillStyle = "rgba(255,230,230,.65)"; g.font = `500 34px ${SANS}`;
-    g.fillText("verified instantly", W - 110, y);
+    g.fillText(note, W - 110, y);
     g.textAlign = "left";
   });
 };
