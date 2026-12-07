@@ -13,6 +13,8 @@ const STAGES = [
   { a: "Delivered in", b: "", em: "minutes.", sub: "অ্যাক্সেস আসে WhatsApp ও ইমেইলে। মেয়াদ শেষের আগেই রিমাইন্ডার।" },
 ];
 
+const STAGE_MS = 5200;
+
 const PRINCIPLES = [
   { n: "01", t: "Genuine access", b: "প্রতিটা অ্যাকাউন্ট আমরা নিজে সেটআপ করি, পুরো মেয়াদে দায়িত্ব নিই।" },
   { n: "02", t: "Priced in taka", b: "ডলার কার্ড লাগবে না। দাম টাকায়, পেমেন্ট আপনার পরিচিত মাধ্যমে।" },
@@ -45,6 +47,10 @@ const CSS = `
 .sx .seg button[data-on="true"]{background:var(--ink);color:var(--paper)}
 .sx .marq{display:flex;width:max-content;animation:sxm 60s linear infinite}
 @keyframes sxm{to{transform:translateX(-50%)}}
+@keyframes sxbar{from{width:0}to{width:100%}}
+@keyframes sxcue{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
+.sx .sxcue{display:inline-block;animation:sxcue 1.6s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.sx .sxcue{animation:none}}
 @media (prefers-reduced-motion: reduce){.sx .marq{animation:none}}
 `;
 
@@ -118,7 +124,7 @@ export default function ShopHome() {
   const catalogueRef = useRef<HTMLElement>(null);
   const previewRef = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState(0);
-  const [heroP, setHeroP] = useState(0);
+  const [paused, setPaused] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [onLight, setOnLight] = useState(false);
   const [cat, setCat] = useState<(typeof SHOP_CATEGORIES)[number]>("All");
@@ -153,12 +159,10 @@ export default function ShopHome() {
       ticking = false;
       const y = window.scrollY, vh = window.innerHeight;
       const h = heroRef.current;
-      const top = h?.offsetTop ?? 0, height = h?.offsetHeight ?? vh * 3;
-      const p = Math.min(1, Math.max(0, (y - top) / (height - vh)));
+      const height = h?.offsetHeight ?? vh;
+      const p = Math.min(1, Math.max(0, y / height));
       sceneRef.current?.setProgress(p);
-      sceneRef.current?.setActive(y < top + height);
-      setHeroP(p);
-      setStage(p < 0.3 ? 0 : p < 0.62 ? 1 : 2);
+      sceneRef.current?.setActive(y < height);
       setScrolled(y > 10);
       const cs = catalogueRef.current;
       setOnLight(!!cs && y + 32 >= cs.offsetTop && y + 32 < cs.offsetTop + cs.offsetHeight);
@@ -169,6 +173,14 @@ export default function ShopHome() {
     window.addEventListener("resize", onScroll);
     return () => { window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll); };
   }, []);
+
+  // the three hero lines take turns; the 3D card follows
+  useEffect(() => { sceneRef.current?.setStage(stage); }, [stage]);
+  useEffect(() => {
+    if (paused || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = window.setTimeout(() => setStage((n) => (n + 1) % STAGES.length), STAGE_MS);
+    return () => window.clearTimeout(id);
+  }, [stage, paused]);
 
   const shown = useMemo(() => SHOP_PRODUCTS.filter((p) => cat === "All" || p.category === cat), [cat]);
   const lines = cart.map((l) => {
@@ -210,42 +222,45 @@ export default function ShopHome() {
       </header>
 
       <main>
-        {/* hero: pinned scroll story around the 3D card */}
-        <section ref={heroRef} className="relative" style={{ height: "300vh" }}>
-          <div className="sticky top-0 h-[100svh] overflow-hidden">
-            <div aria-hidden="true" className="absolute inset-0" style={{ background: "radial-gradient(55% 65% at 72% 45%, rgba(197,3,55,.22), transparent 62%)" }} />
-            <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-            <div className="relative h-full mx-auto max-w-[1320px] px-5 sm:px-8 flex flex-col justify-end md:justify-center pb-10 md:pb-0 pointer-events-none">
-              <div className="max-w-[640px] pointer-events-auto">
-                <div className="eyebrow flex items-center gap-3">
-                  <span className="num">0{stage + 1} / 03</span>
-                  <span className="relative h-px w-16 bg-[var(--line)] overflow-hidden"><span className="absolute inset-y-0 left-0 bg-[var(--paper)]" style={{ width: `${heroP * 100}%` }} /></span>
-                  <span className="hidden sm:inline">Premium subscriptions · Bangladesh</span>
-                </div>
-                <div className="relative mt-6 h-[2.05em] text-[46px] sm:text-[68px] lg:text-[86px] leading-[0.98] tracking-[-0.04em] font-medium">
-                  <AnimatePresence mode="wait">
-                    <motion.h1 key={stage} initial="i" animate="a" exit="e" className="absolute inset-x-0 top-0">
-                      {[s.a, s.b].map((line, li) => (
-                        <span key={li} className="block overflow-hidden pb-[0.08em]">
-                          <motion.span className="block" variants={{ i: { y: "110%" }, a: { y: 0 }, e: { y: "-110%" } }} transition={{ duration: 0.7, delay: li * 0.07, ease: EASE }}>
-                            {line}{li === 1 && <>{line ? " " : ""}<span className="serif text-[#ff5b78]">{s.em}</span></>}
-                          </motion.span>
-                        </span>
-                      ))}
-                    </motion.h1>
-                  </AnimatePresence>
-                </div>
+        {/* hero: one screen. Lines rotate on their own; the ticker and the catalogue sit right below */}
+        <section ref={heroRef} className="relative h-[calc(100svh-124px)] min-h-[560px] max-h-[860px] overflow-hidden">
+          <div aria-hidden="true" className="absolute inset-0" style={{ background: "radial-gradient(55% 65% at 72% 45%, rgba(197,3,55,.22), transparent 62%)" }} />
+          <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+          <div className="relative h-full mx-auto max-w-[1320px] px-5 sm:px-8 flex flex-col justify-end md:justify-center pb-10 md:pb-0 pointer-events-none">
+            <div className="max-w-[640px] pointer-events-auto" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}>
+              <div className="eyebrow flex items-center gap-3">
+                {STAGES.map((_, i) => (
+                  <button key={i} onClick={() => setStage(i)} aria-label={`Line ${i + 1}`} className="relative h-[3px] w-9 bg-[var(--line)] overflow-hidden rounded-full">
+                    <span className="absolute inset-y-0 left-0 bg-[var(--paper)]" style={i < stage ? { width: "100%" } : i === stage ? { width: paused ? "100%" : undefined, animation: paused ? undefined : `sxbar ${STAGE_MS}ms linear forwards` } : { width: 0 }} key={i === stage ? `on-${stage}` : "off"} />
+                  </button>
+                ))}
+                <span className="hidden sm:inline pl-2">Premium subscriptions · Bangladesh</span>
+              </div>
+              <div className="relative mt-6 h-[2.05em] text-[46px] sm:text-[68px] lg:text-[86px] leading-[0.98] tracking-[-0.04em] font-medium">
                 <AnimatePresence mode="wait">
-                  <motion.p key={stage} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.4 }} className="bn mt-5 max-w-[460px] text-[17px] leading-relaxed text-[var(--mute)]">{s.sub}</motion.p>
+                  <motion.h1 key={stage} initial="i" animate="a" exit="e" className="absolute inset-x-0 top-0">
+                    {[s.a, s.b].map((line, li) => (
+                      <span key={li} className="block overflow-hidden pb-[0.08em]">
+                        <motion.span className="block" variants={{ i: { y: "110%" }, a: { y: 0 }, e: { y: "-110%" } }} transition={{ duration: 0.7, delay: li * 0.07, ease: EASE }}>
+                          {line}{li === 1 && <>{line ? " " : ""}<span className="serif text-[#ff5b78]">{s.em}</span></>}
+                        </motion.span>
+                      </span>
+                    ))}
+                  </motion.h1>
                 </AnimatePresence>
-                <div className="mt-9 flex items-center gap-6">
-                  <button onClick={() => go("catalogue")} className="btn">Browse plans <span aria-hidden>→</span></button>
-                  <button onClick={() => go("track")} className="link text-[15px] opacity-80">Track an order</button>
-                </div>
+              </div>
+              <AnimatePresence mode="wait">
+                <motion.p key={stage} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.4 }} className="bn mt-5 max-w-[460px] min-h-[3.3em] text-[17px] leading-relaxed text-[var(--mute)]">{s.sub}</motion.p>
+              </AnimatePresence>
+              <div className="mt-9 flex items-center gap-6">
+                <button onClick={() => go("catalogue")} className="btn">Browse plans <span aria-hidden>→</span></button>
+                <button onClick={() => go("track")} className="link text-[15px] opacity-80">Track an order</button>
               </div>
             </div>
-            <div className="absolute bottom-7 right-5 sm:right-8 hidden md:flex items-center gap-3 eyebrow"><span>Scroll</span><span className="h-px w-10 bg-[var(--line)]" /></div>
           </div>
+          <button onClick={() => go("catalogue")} className="absolute bottom-6 right-5 sm:right-8 hidden md:flex items-center gap-3 eyebrow hover:text-[var(--paper)] transition-colors">
+            <span>{SHOP_PRODUCTS.length} services below</span><span className="sxcue" aria-hidden>↓</span>
+          </button>
         </section>
 
         {/* service ticker */}
