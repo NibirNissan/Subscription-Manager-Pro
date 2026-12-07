@@ -1,6 +1,12 @@
 import { ErrorBoundary } from "@/components/error-boundary";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
-import { useEffect } from "react";
+import { useEffect, lazy, Suspense } from "react";
+
+// The shop is a separate site at /shop; its code (and three.js) loads only there.
+const ShopHome = lazy(() => import("@/shop/ShopHome"));
+function ShopRoute() {
+  return <Suspense fallback={<div style={{ minHeight: "100vh", background: "#02060e" }} />}><ShopHome /></Suspense>;
+}
 
 // Old /customer links (WhatsApp messages, bookmarks) move to /client, keeping ?theme= etc.
 function ToClientPortal() {
@@ -82,6 +88,8 @@ function Router() {
       <Route path="/customer-portal" component={CustomerHome} />
       <Route path="/portal" component={CustomerHome} />
       <Route path="/portal/:brandSlug" component={PortalBySlug} />
+      <Route path="/shop" component={ShopRoute} />
+      <Route path="/shop/" component={ShopRoute} />
       <Route path="/welcome" component={Landing} />
       <Route path="/" component={Home} />
       <Route path="/finance" component={Finance} />
