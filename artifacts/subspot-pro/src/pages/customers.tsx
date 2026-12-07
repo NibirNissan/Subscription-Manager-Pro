@@ -18,7 +18,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Copy, MessageCircle, Download, Ban, Search, CalendarDays, CheckCheck, Lock, Mail, Users, ShieldOff } from "lucide-react";
+import { Copy, MessageCircle, Download, Ban, Search, CalendarDays, CheckCheck, Lock, Mail, Users, ShieldOff, Megaphone, Loader2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useQueryClient } from "@tanstack/react-query";
 import { useBulkSelection } from "@/hooks/use-bulk-selection";
@@ -63,10 +64,17 @@ export default function Customers() {
   const [expiryDialogOpen, setExpiryDialogOpen] = useState(false);
   const [expiryMonths, setExpiryMonths] = useState("1");
   const [bulkLoading, setBulkLoading] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [promoOpen, setPromoOpen] = useState(false);
+  const [promoText, setPromoText] = useState(() => {
+    try { return localStorage.getItem("subspot.promoText") || ""; } catch { return ""; }
+  });
+  const [promoSending, setPromoSending] = useState(false);
 
   const { data: categories = [] } = useCategories();
 
   const isViewOnly = user?.role === "employee" && Boolean((user as any)?.isViewOnly);
+  const canUseBot = user?.role === "admin" || (user?.role === "employee" && !isViewOnly && (user?.permissions || []).includes("whatsapp_bot"));
   const hasCustomersAccess = user?.role === "admin" || (user?.role === "employee" && (isViewOnly || (user?.permissions || []).includes("customers")));
 
   useEffect(() => {
@@ -85,13 +93,25 @@ export default function Customers() {
       if (filterCategory !== "All") {
         if ((c.lastProduct || "").toLowerCase() !== filterCategory.toLowerCase()) return false;
       }
+      if (filterStatus !== "all" && c.status !== filterStatus) return false;
       // Search filter — name, phone, product
       if (searchQuery.trim()) {
         if (!recordMatches(searchQuery, { name: c.name, phone: c.whatsappNumber, other: [c.lastProduct, c.email] })) return false;
       }
       return true;
     });
-  }, [customers, filterCategory, searchQuery]);
+  }, [customers, filterCategory, filterStatus, searchQuery]);
+
+  // Status counts follow the category tab, so "Cancelled (12)" means 12 in the category being looked at.
+  const statusCounts = useMemo(() => {
+    const map: Record<string, number> = { all: 0, active: 0, expired: 0, cancelled: 0, historical: 0 };
+    for (const c of (customers || []) as any[]) {
+      if (filterCategory !== "All" && (c.lastProduct || "").toLowerCase() !== filterCategory.toLowerCase()) continue;
+      map.all += 1;
+      map[c.status] = (map[c.status] || 0) + 1;
+    }
+    return map;
+  }, [customers, filterCategory]);
 
   // How many customers belong to each category (for badge counts on filter tabs)
   const categoryCounts = useMemo(() => {
@@ -104,6 +124,40 @@ export default function Customers() {
   }, [customers]);
 
   const selection = useBulkSelection(filteredCustomers.map((c: any) => c.id));
+
+  // Promo goes to the ticked customers, or to everyone in the current filter when none is ticked.
+  const promoTargets = useMemo(
+    () => (selection.selectedIds.size ? filteredCustomers.filter((c: any) => selection.selectedIds.has(c.id)) : filteredCustomers),
+    [filteredCustomers, selection.selectedIds],
+  );
+  const firstName = (n: string) => String(n || "").replace(/^[~@\s]+/, "").trim().split(/\s+/)[0] || "";
+  const promoPreview = promoText.replace(/\{name\}/gi, firstName(promoTargets[0]?.name) || "Customer");
+
+  const handleSendPromo = async () => {
+    setPromoSending(true);
+    try {
+      try { localStorage.setItem("subspot.promoText", promoText); } catch {}
+      const res = await fetch(`${getApiBase()}/api/bot/promo`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ message: promoText, recipients: promoTargets.map((c: any) => ({ name: c.name, phone: c.whatsappNumber })) }),
+      });
+      const out = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(out.error || "Could not send to the bot");
+      const skipped = (out.skipped || []).length;
+      toast({
+        title: `Promo sent to the bot for ${out.queued} customer(s)`,
+        description: `${skipped ? `${skipped} left out (no WhatsApp number). ` : ""}The bot sends them one by one; see progress on the WhatsApp Bot page.`,
+      });
+      logActivity("Promo via Bot", `${out.queued} customers`);
+      setPromoOpen(false);
+      selection.clear();
+    } catch (e: any) {
+      toast({ title: "Promo not sent", description: e?.message, variant: "destructive" });
+    } finally {
+      setPromoSending(false);
+    }
+  };
 
   const handleDelete = async (id: string) => {
     if (!window.confirm("Cancel this customer's subscription? They will remain in the Master List with a 'Cancelled' status.")) return;
@@ -247,6 +301,42 @@ export default function Customers() {
           <Input placeholder="Search by name, phone number, or product…" value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)} className="pl-9" />
         </div>
 
+        {/* Status filter: Active / Expired / Cancelled, plus promo via the WhatsApp bot */}
+        {!isLoading && (customers || []).length > 0 && (
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex flex-wrap gap-2">
+              {([
+                ["all", "All statuses", "bg-indigo-600 text-white border-indigo-500"],
+                ["active", "Active", "bg-emerald-600 text-white border-emerald-500"],
+                ["expired", "Expired", "bg-amber-600 text-white border-amber-500"],
+                ["cancelled", "Cancelled", "bg-slate-600 text-white border-slate-500"],
+                ...(statusCounts.historical ? [["historical", "Historical", "bg-orange-600 text-white border-orange-500"]] : []),
+              ] as [string, string, string][]).map(([key, label, on]) => (
+                <button
+                  key={key}
+                  onClick={() => { setFilterStatus(key); selection.clear(); }}
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-all ${filterStatus === key ? on : "bg-slate-800/60 text-slate-400 border-slate-700 hover:text-white hover:border-slate-600"}`}
+                >
+                  {label} <span className="ml-1 opacity-70">({statusCounts[key] || 0})</span>
+                </button>
+              ))}
+            </div>
+            {canUseBot && (
+              <Button
+                size="sm"
+                variant="outline"
+                className="gap-2 border-fuchsia-500/40 text-fuchsia-300 hover:bg-fuchsia-500/10 hover:text-fuchsia-200 shrink-0"
+                disabled={!promoTargets.length}
+                onClick={() => setPromoOpen(true)}
+                title="Send a promotional WhatsApp message through your bot"
+              >
+                <Megaphone size={14} />
+                Promo via Bot ({promoTargets.length})
+              </Button>
+            )}
+          </div>
+        )}
+
         {/* Category filter tabs + customer counter */}
         {!isLoading && (customers || []).length > 0 && (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -275,9 +365,9 @@ export default function Customers() {
             </div>
             {/* Live counter */}
             <p className="text-slate-500 text-xs shrink-0">
-              {filterCategory === "All" && !searchQuery.trim()
+              {filterCategory === "All" && filterStatus === "all" && !searchQuery.trim()
                 ? <span>Total Customers: <span className="text-slate-300 font-semibold">{(customers || []).length}</span></span>
-                : <span>Showing <span className="text-indigo-400 font-semibold">{filteredCustomers.length}</span>{filterCategory !== "All" ? ` ${filterCategory}` : ""} customer{filteredCustomers.length !== 1 ? "s" : ""}</span>
+                : <span>Showing <span className="text-indigo-400 font-semibold">{filteredCustomers.length}</span>{filterStatus !== "all" ? ` ${filterStatus}` : ""}{filterCategory !== "All" ? ` ${filterCategory}` : ""} customer{filteredCustomers.length !== 1 ? "s" : ""}</span>
               }
             </p>
           </div>
@@ -404,6 +494,12 @@ export default function Customers() {
               confirmClassName: "bg-orange-600 hover:bg-orange-700 text-white",
             },
           }] : []),
+          ...(canUseBot ? [{
+            label: "Promo via Bot",
+            icon: <Megaphone size={14} />,
+            className: "text-fuchsia-300 hover:text-fuchsia-200 hover:bg-fuchsia-500/10",
+            onClick: () => setPromoOpen(true),
+          }] : []),
           {
             label: "Update Expiry",
             icon: <CalendarDays size={14} />,
@@ -412,6 +508,54 @@ export default function Customers() {
           },
         ]}
       />
+
+      <Dialog open={promoOpen} onOpenChange={(o) => !promoSending && setPromoOpen(o)}>
+        <DialogContent className="bg-slate-900 border-slate-700 max-w-lg">
+          <DialogHeader>
+            <DialogTitle className="text-white flex items-center gap-2"><Megaphone size={18} className="text-fuchsia-400" /> Promo message via Bot</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3 py-1">
+            <p className="text-slate-400 text-sm">
+              Goes to <span className="text-white font-semibold">{promoTargets.length}</span> customer(s)
+              {selection.count ? " you ticked" : filterStatus !== "all" ? ` in the ${filterStatus} list` : " in this list"}.
+              The bot on your PC sends them one by one with your sending speed and daily limit, and skips anyone who got a promo in the last 7 days.
+            </p>
+            <div className="space-y-1.5">
+              <Label className="text-slate-300">Message <span className="text-slate-500 font-normal">({"{name}"} = customer's first name)</span></Label>
+              <Textarea
+                rows={6}
+                maxLength={2000}
+                value={promoText}
+                onChange={(e) => setPromoText(e.target.value)}
+                placeholder={"Hi {name}! We have a special offer for you: Netflix 1 month at 250 tk. Reply YES to get it."}
+                className="bg-slate-800 border-slate-700 text-white"
+              />
+            </div>
+            {promoText.trim() && (
+              <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3">
+                <p className="text-[11px] uppercase tracking-wide text-emerald-400/80 mb-1">Preview for {promoTargets[0]?.name || "customer"}</p>
+                <p className="text-sm text-slate-200 whitespace-pre-wrap break-words">{promoPreview}</p>
+              </div>
+            )}
+            <p className="text-xs text-amber-300/80">
+              Promotional messages to people who left raise the chance of WhatsApp blocking your number. Keep the list short and the daily limit low.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" className="border-slate-700 text-slate-300" disabled={promoSending} onClick={() => setPromoOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={handleSendPromo}
+              disabled={promoSending || !promoText.trim() || !promoTargets.length}
+              className="bg-fuchsia-600 hover:bg-fuchsia-700 text-white"
+            >
+              {promoSending ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : <Megaphone size={14} className="mr-1.5" />}
+              Send to {promoTargets.length} via Bot
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={expiryDialogOpen} onOpenChange={setExpiryDialogOpen}>
         <DialogContent className="bg-slate-900 border-slate-700 max-w-sm">
