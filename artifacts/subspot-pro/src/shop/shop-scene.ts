@@ -1,14 +1,17 @@
 // three.js scene for the /shop hero.
 // One physical membership card (crimson metal, clear-coated, real reflections)
-// with a fan of service passes tucked behind it. Scroll progress p (0..1) drives:
-//   0.00-0.30  card front, floating
-//   0.30-0.62  card turns over to its back (how you pay)
-//   0.62-1.00  passes fan out of the card (what you get)
+// inside a slowly turning ring of service passes, like a carousel of every
+// subscription it opens. The hero text rotates through three stages:
+//   0  card front, ring turning
+//   1  card turns over to its back (how you pay)
+//   2  card faces front again, ring opens wider and spins up (what you get)
+// Scroll progress p (0..1 while leaving the hero) only adds a little parallax.
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { ShopProduct } from "./products";
 
 export type ShopScene = {
+  setStage: (n: number) => void;
   setProgress: (p: number) => void;
   setPointer: (x: number, y: number) => void;
   setActive: (on: boolean) => void;
@@ -198,42 +201,55 @@ export function createShopScene(canvas: HTMLCanvasElement, passes: ShopProduct[]
   ro.observe(canvas);
 
   const N = passGroups.length;
+  let stage = 0;
+  const st = { flip: 0, open: 0 }; // eased toward the stage targets
+  let spin = 0, last = performance.now();
   let raf = 0;
   const t0 = performance.now();
   const frame = (now: number) => {
     raf = requestAnimationFrame(frame);
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
     if (!active || document.hidden) return;
     const t = opts.reducedMotion ? 0 : (now - t0) / 1000;
-    cur = opts.reducedMotion ? target : lerp(cur, target, 0.08);
+    const k = opts.reducedMotion ? 1 : 0.045;
+    cur = opts.reducedMotion ? target : lerp(cur, target, 0.1);
+    st.flip = lerp(st.flip, stage === 1 ? 1 : 0, k);
+    st.open = lerp(st.open, stage === 2 ? 1 : 0, k);
     pc.x = lerp(pc.x, pointer.x, 0.06); pc.y = lerp(pc.y, pointer.y, 0.06);
+    if (!opts.reducedMotion) spin += dt * (0.16 + st.open * 0.22);
 
-    const flip = ease((cur - 0.3) / 0.32);
-    const fan = ease((cur - 0.62) / 0.33);
     const wide = aspect > 1.05;
+    const flip = ease(st.flip), open = ease(st.open);
 
-    // right of the copy on desktop, above it on phones
-    rig.position.x = wide ? lerp(2.0, 2.3, fan) : 0;
-    rig.position.y = wide ? lerp(0.05, 0.1, fan) : lerp(1.2, 1.05, fan);
-    rig.scale.setScalar(wide ? 1 : 0.7);
+    // right of the copy on desktop, above it on phones; drifts up as you leave
+    rig.position.x = wide ? 2.75 : 0;
+    rig.position.y = (wide ? 0.05 : 1.25) + cur * 1.2;
+    rig.scale.setScalar((wide ? 0.86 : 0.48) * (1 - cur * 0.12));
+    rig.rotation.x = 0.06 + pc.y * 0.08 - cur * 0.25;
+    rig.rotation.y = pc.x * 0.18;
 
     const bob = Math.sin(t * 0.9) * 0.05;
-    main.position.set(0, bob + fan * 0.75, fan * 0.6);
+    main.position.set(0, bob, 0.15 + open * 0.35);
     main.rotation.set(
-      -0.22 + pc.y * 0.12 + Math.sin(t * 0.7) * 0.03 + fan * 0.12,
-      -0.5 + pc.x * 0.25 + Math.sin(t * 0.5) * 0.05 + flip * Math.PI - fan * (Math.PI - 0.15),
-      0.06 - fan * 0.08,
+      -0.12 + Math.sin(t * 0.7) * 0.03,
+      -0.32 + Math.sin(t * 0.5) * 0.08 + flip * Math.PI,
+      0.05,
     );
 
-    // passes: tucked behind the card, then fanned out below it like a hand of cards
+    // passes ride a tilted ring around the card, facing outward
+    const radius = 2.55 + open * 0.75;
+    const tiltX = 0.42 - open * 0.16, tiltZ = -0.16;
+    const cx = Math.cos(tiltZ), sz = Math.sin(tiltZ), ctx = Math.cos(tiltX), stx = Math.sin(tiltX);
     passGroups.forEach((g, i) => {
-      const k = i - (N - 1) / 2;
-      const d = ease((fan - i * 0.035) / 0.8);
-      const ang = k * 0.115 * d;
-      const radius = 4.0;
-      g.scale.setScalar(0.84);
-      g.position.set(Math.sin(ang) * radius, (Math.cos(ang) - 1) * radius - 0.75 * d + bob * 0.5, -0.06 - i * 0.012 + d * (0.02 * i));
-      g.rotation.set(-0.18 * d + pc.y * 0.06, -0.5 * (1 - d) + pc.x * 0.12 * d, -ang);
-      g.visible = d > 0.001;
+      const a = spin + (i / N) * Math.PI * 2;
+      // ring point in its own plane, then tilt about x and z
+      let x = Math.sin(a) * radius, y = 0, z = Math.cos(a) * radius * 0.9;
+      const y1 = y * ctx - z * stx, z1 = y * stx + z * ctx; y = y1; z = z1;
+      const x2 = x * cx - y * sz, y2 = x * sz + y * cx; x = x2; y = y2;
+      g.scale.setScalar(0.5);
+      g.position.set(x, y + Math.sin(t * 0.8 + i) * 0.04, z);
+      g.rotation.set(-0.1, a, tiltZ * 0.6);
+      g.visible = true;
     });
 
     camera.position.x = pc.x * 0.25;
@@ -244,6 +260,7 @@ export function createShopScene(canvas: HTMLCanvasElement, passes: ShopProduct[]
   raf = requestAnimationFrame(frame);
 
   return {
+    setStage: (n) => { stage = n; },
     setProgress: (p) => { target = clamp01(p); },
     setPointer: (x, y) => { pointer.x = x; pointer.y = y; },
     setActive: (on) => { active = on; },
