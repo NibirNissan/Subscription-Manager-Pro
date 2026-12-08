@@ -1,15 +1,17 @@
-// /shop front page (design preview). A separate site from the subscription portal:
-// no auth, no portal API calls. Products are demo data until the shop CMS lands.
+// /shop front page. A separate site from the subscription portal: products,
+// checkout and tracking come from the shop API (/api/shop/*).
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { SHOP_PRODUCTS, SHOP_CATEGORIES, taka, type ShopProduct } from "./products";
+import { useLocation } from "wouter";
+import { taka, type ShopProduct, type ShopPlan } from "./products";
 import { createShopScene, type ShopScene } from "./shop-scene";
+import { CSS, EASE, Wordmark, useFonts } from "./ui";
+import { ApiError, readCart, rememberUtm, shopApi, useCatalogue, writeCart, type CartLine } from "./api";
 
-type CartLine = { id: string; months: number; qty: number };
 
 const STAGES = [
   { a: "One membership.", b: "Every", em: "screen.", sub: "Netflix, Prime, Spotify, ChatGPT — বাংলাদেশি টাকায়, এক জায়গা থেকে।" },
-  { a: "Pay the way", b: "Bangladesh", em: "pays.", sub: "bKash, Nagad, কার্ড বা ব্যাংক। পেমেন্ট সাথে সাথে ভেরিফাই হয়।" },
+  { a: "Pay the way", b: "Bangladesh", em: "pays.", sub: "bKash বা Nagad-এ Send Money করুন। পেমেন্ট নিজে থেকেই ভেরিফাই হয়।" },
   { a: "Delivered in", b: "", em: "minutes.", sub: "অ্যাক্সেস আসে WhatsApp ও ইমেইলে। মেয়াদ শেষের আগেই রিমাইন্ডার।" },
 ];
 
@@ -22,48 +24,12 @@ const PRINCIPLES = [
 ];
 
 const FAQ = [
-  { q: "অর্ডারের কতক্ষণ পর অ্যাক্সেস পাব?", a: "পেমেন্ট ভেরিফাই হওয়ার পর সাধারণত কয়েক মিনিটের মধ্যে WhatsApp ও ইমেইলে অ্যাক্সেস পাঠানো হয়।" },
-  { q: "কোন কোন পেমেন্ট মেথড আছে?", a: "bKash, Nagad, কার্ড ও ব্যাংক ট্রান্সফার।" },
+  { q: "অর্ডারের কতক্ষণ পর অ্যাক্সেস পাব?", a: "পেমেন্ট ভেরিফাই হলেই অর্ডার পেজে অ্যাক্সেস চলে আসে। স্টকে থাকা প্রোডাক্ট সাথে সাথে, বাকিগুলো সাধারণত কয়েক মিনিটে।" },
+  { q: "কোন কোন পেমেন্ট মেথড আছে?", a: "bKash ও Nagad (Send Money)। চেকআউটে যে অ্যামাউন্ট দেখাবে ঠিক সেটাই পাঠাবেন, তাহলে পেমেন্ট নিজে থেকে মিলে যায়।" },
   { q: "মাঝপথে সমস্যা হলে?", a: "পুরো মেয়াদে সাপোর্ট পাবেন। WhatsApp-এ মেসেজ দিলেই টিম দেখে নেবে।" },
   { q: "রিনিউ কীভাবে করব?", a: "মেয়াদ শেষের আগে রিমাইন্ডার যাবে। একই অ্যাকাউন্টে এক ক্লিকে রিনিউ করা যাবে।" },
 ];
 
-const CSS = `
-.sx{--ink:#0c0b0d;--paper:#f3efe8;--red:#c50337;--red2:#e0103f;--mute:rgba(243,239,232,.58);--line:rgba(243,239,232,.12);background:var(--ink);color:var(--paper);font-family:'Inter Tight',Inter,system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
-.sx .bn{font-family:'Hind Siliguri','Inter Tight',sans-serif}
-.sx .serif{font-family:'Instrument Serif',Georgia,serif;font-style:italic;font-weight:400;letter-spacing:-.01em}
-.sx .num{font-variant-numeric:tabular-nums}
-.sx .eyebrow{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--mute);font-weight:500}
-.sx .btn{display:inline-flex;align-items:center;gap:.6rem;height:48px;padding:0 22px;border-radius:999px;background:var(--paper);color:var(--ink);font-weight:600;font-size:15px;transition:background .25s,transform .25s}
-.sx .btn:hover{background:#fff;transform:translateY(-1px)}
-.sx .btn-red{background:var(--red);color:#fff}
-.sx .btn-red:hover{background:var(--red2)}
-.sx .link{position:relative;font-weight:500}
-.sx .link::after{content:"";position:absolute;left:0;right:0;bottom:-3px;height:1px;background:currentColor;transform:scaleX(0);transform-origin:right;transition:transform .35s cubic-bezier(.2,.7,.2,1)}
-.sx .link:hover::after,.sx .link[data-on="true"]::after{transform:scaleX(1);transform-origin:left}
-.sx .row{transition:background .3s}
-.sx .row:hover{background:rgba(12,11,13,.035)}
-.sx .seg button{transition:color .2s,background .2s}
-.sx .seg button[data-on="true"]{background:var(--ink);color:var(--paper)}
-.sx .marq{display:flex;width:max-content;animation:sxm 60s linear infinite}
-@keyframes sxm{to{transform:translateX(-50%)}}
-@keyframes sxbar{from{width:0}to{width:100%}}
-@keyframes sxcue{0%,100%{transform:translateY(0)}50%{transform:translateY(4px)}}
-.sx .sxcue{display:inline-block;animation:sxcue 1.6s ease-in-out infinite}
-@media (prefers-reduced-motion:reduce){.sx .sxcue{animation:none}}
-@media (prefers-reduced-motion: reduce){.sx .marq{animation:none}}
-`;
-
-function useFonts() {
-  useEffect(() => {
-    const id = "sx-fonts";
-    if (document.getElementById(id)) return;
-    const l = document.createElement("link");
-    l.id = id; l.rel = "stylesheet";
-    l.href = "https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500;600;700&family=Instrument+Serif:ital@0;1&display=swap";
-    document.head.appendChild(l);
-  }, []);
-}
 
 function useCountdownToDhakaMidnight() {
   const calc = () => {
@@ -77,20 +43,15 @@ function useCountdownToDhakaMidnight() {
   return [Math.floor(s / 3600), Math.floor((s % 3600) / 60), s % 60].map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-function Wordmark() {
-  return <span className="tracking-[-0.02em]"><span className="serif">The</span> <span className="font-semibold">Subspot</span></span>;
-}
-
-const EASE = [0.2, 0.7, 0.2, 1] as const;
 const reveal = { initial: { opacity: 0, y: 24 }, whileInView: { opacity: 1, y: 0 }, viewport: { once: true, margin: "-80px" }, transition: { duration: 0.8, ease: EASE } };
 
-function CatalogueRow({ p, i, onAdd, onHover }: { p: ShopProduct; i: number; onAdd: (p: ShopProduct, months: number) => void; onHover: (p: ShopProduct | null) => void }) {
+function CatalogueRow({ p, i, onAdd, onHover }: { p: ShopProduct; i: number; onAdd: (p: ShopProduct, plan: ShopPlan) => void; onHover: (p: ShopProduct | null) => void }) {
   const [plan, setPlan] = useState(0);
   const pl = p.plans[plan];
   return (
     <motion.li layout initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.3 }}
       onPointerEnter={() => onHover(p)} onPointerLeave={() => onHover(null)}
-      className="row border-t border-[rgba(12,11,13,.12)] grid grid-cols-[1fr_auto_auto] md:grid-cols-[48px_1.3fr_1fr_auto_100px_auto] items-center gap-x-4 md:gap-x-6 gap-y-3 py-5 md:py-6 px-1">
+      className="row border-t border-[rgba(12,11,13,.12)] grid grid-cols-[1fr_auto_auto] md:grid-cols-[48px_1.3fr_1fr_auto_110px_92px] items-center gap-x-4 md:gap-x-6 gap-y-3 py-5 md:py-6 px-1">
       <span className="num text-sm text-[rgba(12,11,13,.4)] hidden md:block">{String(i + 1).padStart(2, "0")}</span>
       <div className="min-w-0 col-span-3 md:col-span-1">
         <div className="flex items-center gap-3">
@@ -103,15 +64,16 @@ function CatalogueRow({ p, i, onAdd, onHover }: { p: ShopProduct; i: number; onA
       <div className="bn text-[15px] text-[rgba(12,11,13,.6)] hidden md:block">{p.tagline}</div>
       <div className="seg flex rounded-full border border-[rgba(12,11,13,.15)] p-0.5 text-[13px] justify-self-start">
         {p.plans.map((x, j) => (
-          <button key={x.months} data-on={j === plan} onClick={() => setPlan(j)} className="rounded-full px-3 h-8 font-medium num">{x.months}M</button>
+          <button key={x.id} data-on={j === plan} onClick={() => setPlan(j)} title={x.label} className="rounded-full px-3 h-8 font-medium num">{x.months ? `${x.months}M` : x.label}</button>
         ))}
       </div>
       <div className="text-right">
+        {!!pl.comparePrice && pl.comparePrice > pl.price && <div className="text-xs line-through text-[rgba(12,11,13,.4)] num">{taka(pl.comparePrice)}</div>}
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div key={pl.price} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} transition={{ duration: 0.25 }} className="serif text-[28px] leading-none num">{taka(pl.price)}</motion.div>
         </AnimatePresence>
       </div>
-      <button onClick={() => onAdd(p, pl.months)} className="h-10 px-4 rounded-full border border-[rgba(12,11,13,.2)] text-sm font-medium hover:bg-[var(--ink)] hover:text-[var(--paper)] hover:border-[var(--ink)] transition-colors">Add</button>
+      <button disabled={p.inStock === false} onClick={() => onAdd(p, pl)} className="disabled:opacity-40 disabled:pointer-events-none md:w-full whitespace-nowrap h-10 px-4 rounded-full border border-[rgba(12,11,13,.2)] text-sm font-medium hover:bg-[var(--ink)] hover:text-[var(--paper)] hover:border-[var(--ink)] transition-colors">{p.inStock === false ? "Sold out" : "Add"}</button>
     </motion.li>
   );
 }
@@ -127,31 +89,39 @@ export default function ShopHome() {
   const [paused, setPaused] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [onLight, setOnLight] = useState(false);
-  const [cat, setCat] = useState<(typeof SHOP_CATEGORIES)[number]>("All");
-  const [cart, setCart] = useState<CartLine[]>(() => { try { return JSON.parse(localStorage.getItem("subspot-shop-cart") || "[]"); } catch { return []; } });
+  const [, navigate] = useLocation();
+  const cat0 = useCatalogue();
+  const { products, categories, store, demo } = cat0;
+  const [cat, setCat] = useState("All");
+  const [cart, setCart] = useState<CartLine[]>(readCart);
   const [cartOpen, setCartOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [hover, setHover] = useState<ShopProduct | null>(null);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [trackMsg, setTrackMsg] = useState("");
+  const [trackBusy, setTrackBusy] = useState(false);
   const countdown = useCountdownToDhakaMidnight();
 
   useEffect(() => { document.title = "The Subspot — Premium subscriptions, priced in taka"; }, []);
-  useEffect(() => { localStorage.setItem("subspot-shop-cart", JSON.stringify(cart)); }, [cart]);
+  useEffect(() => { writeCart(cart); }, [cart]);
+  useEffect(() => { rememberUtm(); }, []);
 
   useEffect(() => {
     const c = canvasRef.current; if (!c) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     let scene: ShopScene | null = null;
-    try { scene = createShopScene(c, SHOP_PRODUCTS.slice(0, 7), { reducedMotion: reduced }); } catch { scene = null; } // no WebGL: page still works
+    try { scene = createShopScene(c, products.slice(0, 8), { reducedMotion: reduced }); } catch { scene = null; } // no WebGL: page still works
     sceneRef.current = scene;
     const onMove = (e: PointerEvent) => {
       scene?.setPointer((e.clientX / window.innerWidth) * 2 - 1, -((e.clientY / window.innerHeight) * 2 - 1));
       if (previewRef.current) previewRef.current.style.transform = `translate(${e.clientX + 28}px, ${e.clientY - 70}px)`;
     };
     window.addEventListener("pointermove", onMove, { passive: true });
+    scene?.setStage(stage);
     return () => { window.removeEventListener("pointermove", onMove); scene?.dispose(); sceneRef.current = null; };
-  }, []);
+    // rebuild the 3D passes once the real catalogue arrives
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products]);
 
   useEffect(() => {
     let ticking = false;
@@ -182,25 +152,35 @@ export default function ShopHome() {
     return () => window.clearTimeout(id);
   }, [stage, paused]);
 
-  const shown = useMemo(() => SHOP_PRODUCTS.filter((p) => cat === "All" || p.category === cat), [cat]);
+  const shown = useMemo(() => products.filter((p) => cat === "All" || p.category === cat), [cat, products]);
   const lines = cart.map((l) => {
-    const p = SHOP_PRODUCTS.find((x) => x.id === l.id);
-    const plan = p?.plans.find((x) => x.months === l.months);
+    const p = products.find((x) => x.id === l.productId);
+    const plan = p?.plans.find((x) => x.id === l.planId);
     return p && plan ? { ...l, p, plan, total: plan.price * l.qty } : null;
-  }).filter(Boolean) as (CartLine & { p: ShopProduct; plan: ShopProduct["plans"][number]; total: number })[];
+  }).filter(Boolean) as (CartLine & { p: ShopProduct; plan: ShopPlan; total: number })[];
   const count = lines.reduce((s, l) => s + l.qty, 0);
   const subtotal = lines.reduce((s, l) => s + l.total, 0);
 
-  const addToCart = (p: ShopProduct, months: number) => {
+  const addToCart = (p: ShopProduct, plan: ShopPlan) => {
     setCart((c) => {
-      const i = c.findIndex((l) => l.id === p.id && l.months === months);
-      return i >= 0 ? c.map((l, j) => (j === i ? { ...l, qty: l.qty + 1 } : l)) : [...c, { id: p.id, months, qty: 1 }];
+      const i = c.findIndex((l) => l.productId === p.id && l.planId === plan.id);
+      return i >= 0 ? c.map((l, j) => (j === i ? { ...l, qty: Math.min(10, l.qty + 1) } : l)) : [...c, { productId: p.id, planId: plan.id, qty: 1 }];
     });
-    setToast(`${p.name} · ${months} month${months > 1 ? "s" : ""} added`);
+    setToast(`${p.name} · ${plan.label} added`);
     window.setTimeout(() => setToast(null), 2400);
   };
-  const changeQty = (id: string, months: number, d: number) =>
-    setCart((c) => c.map((l) => (l.id === id && l.months === months ? { ...l, qty: l.qty + d } : l)).filter((l) => l.qty > 0));
+  const changeQty = (productId: string, planId: string, d: number) =>
+    setCart((c) => c.map((l) => (l.productId === productId && l.planId === planId ? { ...l, qty: Math.min(10, l.qty + d) } : l)).filter((l) => l.qty > 0));
+  const track = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    setTrackBusy(true); setTrackMsg("");
+    try {
+      const r = await shopApi.post<{ orderNo: string; token: string }>("/shop/track", { phone: f.get("phone"), orderNo: f.get("orderNo") });
+      navigate(`/shop/order/${r.orderNo}?t=${r.token}`);
+    } catch (err) { setTrackMsg(err instanceof ApiError ? err.message : "নেটওয়ার্ক সমস্যা। আবার চেষ্টা করুন।"); }
+    setTrackBusy(false);
+  };
   const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   const s = STAGES[stage];
 
@@ -259,7 +239,7 @@ export default function ShopHome() {
             </div>
           </div>
           <button onClick={() => go("catalogue")} className="absolute bottom-6 right-5 sm:right-8 hidden md:flex items-center gap-3 eyebrow hover:text-[var(--paper)] transition-colors">
-            <span>{SHOP_PRODUCTS.length} services below</span><span className="sxcue" aria-hidden>↓</span>
+            <span>{products.length} services below</span><span className="sxcue" aria-hidden>↓</span>
           </button>
         </section>
 
@@ -268,7 +248,7 @@ export default function ShopHome() {
           <div className="marq">
             {[0, 1].map((k) => (
               <div key={k} className="flex shrink-0">
-                {SHOP_PRODUCTS.map((p) => (
+                {products.map((p) => (
                   <span key={p.id + k} className="px-7 text-[22px] tracking-[-0.02em] text-[var(--mute)] whitespace-nowrap">{p.name}<span className="serif text-[var(--red2)] pl-7">/</span></span>
                 ))}
               </div>
@@ -281,35 +261,36 @@ export default function ShopHome() {
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
             <motion.div {...reveal} className="flex flex-col md:flex-row md:items-end md:justify-between gap-8">
               <div>
-                <div className="text-[12px] tracking-[.16em] uppercase text-[rgba(12,11,13,.5)] font-medium">The catalogue · <span className="num">{SHOP_PRODUCTS.length}</span> services</div>
+                <div className="text-[12px] tracking-[.16em] uppercase text-[rgba(12,11,13,.5)] font-medium">The catalogue · <span className="num">{products.length}</span> services</div>
                 <h2 className="mt-4 text-[44px] sm:text-[64px] leading-[1] tracking-[-0.04em] font-medium">Choose a plan.<br /><span className="serif">Keep it simple.</span></h2>
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-[15px]">
-                {SHOP_CATEGORIES.map((c) => (
+                {categories.map((c) => (
                   <button key={c} data-on={cat === c} onClick={() => setCat(c)} className={`link ${cat === c ? "" : "text-[rgba(12,11,13,.5)]"}`}>{c}</button>
                 ))}
               </div>
             </motion.div>
+            {store.notice && <p className="bn mt-10 border-l-2 border-[var(--red)] pl-4 text-[15px] text-[rgba(12,11,13,.7)]">{store.notice}</p>}
             <ul className="mt-14 border-b border-[rgba(12,11,13,.12)]">
               <AnimatePresence initial={false}>
                 {shown.map((p, i) => <CatalogueRow key={p.id} p={p} i={i} onAdd={addToCart} onHover={setHover} />)}
               </AnimatePresence>
             </ul>
-            <p className="bn mt-6 text-sm text-[rgba(12,11,13,.5)]">দাম পুরো মেয়াদের। 3M ও 6M প্ল্যানে মাসে খরচ কম পড়ে।</p>
+            <p className="bn mt-6 text-sm text-[rgba(12,11,13,.5)]">দাম পুরো মেয়াদের। 3M ও 6M প্ল্যানে মাসে খরচ কম পড়ে।{demo && " (নমুনা ক্যাটালগ, শপ চালু হলে আসল প্রোডাক্ট দেখাবে।)"}</p>
           </div>
         </section>
 
-        {/* tonight's offer */}
-        <section className="bg-[var(--red)] text-white">
+        {/* tonight's offer (sample: shown only with the sample catalogue until offers come from the CMS) */}
+        {demo && <section className="bg-[var(--red)] text-white">
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8 py-10 md:py-12 grid md:grid-cols-[1fr_auto_auto] gap-6 md:gap-12 items-center">
             <div>
               <div className="text-[12px] tracking-[.16em] uppercase opacity-75 font-medium">Tonight only · ends 12:00 AM Dhaka</div>
               <p className="mt-2 text-[28px] sm:text-[40px] leading-[1.05] tracking-[-0.03em] font-medium">Netflix Premium, six months — <span className="serif">15% off.</span></p>
             </div>
             <div className="num text-[44px] sm:text-[56px] font-medium tracking-[-0.03em]">{countdown}</div>
-            <button onClick={() => addToCart(SHOP_PRODUCTS[0], 6)} className="btn">Claim offer <span aria-hidden>→</span></button>
+            <button onClick={() => addToCart(products[0], products[0].plans[products[0].plans.length - 1])} className="btn">Claim offer <span aria-hidden>→</span></button>
           </div>
-        </section>
+        </section>}
 
         {/* why us */}
         <section id="why" className="py-24 md:py-32">
@@ -327,7 +308,7 @@ export default function ShopHome() {
               ))}
             </div>
             <div className="mt-20 grid grid-cols-2 md:grid-cols-4 gap-y-10 border-t border-[var(--line)] pt-10">
-              {[["150+", "active members"], ["10", "services"], ["24/7", "WhatsApp support"], ["4", "ways to pay"]].map(([n, l]) => (
+              {[["150+", "active members"], [String(products.length), "services"], ["24/7", "WhatsApp support"], ["Minutes", "to delivery"]].map(([n, l]) => (
                 <motion.div key={l} {...reveal}>
                   <div className="text-[48px] sm:text-[64px] leading-none tracking-[-0.04em] font-medium num">{n}</div>
                   <div className="mt-2 text-sm text-[var(--mute)]">{l}</div>
@@ -344,10 +325,10 @@ export default function ShopHome() {
               <h2 className="text-[40px] sm:text-[56px] leading-[1] tracking-[-0.04em] font-medium">Questions,<br /><span className="serif">answered.</span></h2>
               <div id="track" className="mt-14 max-w-[420px] scroll-mt-24">
                 <div className="eyebrow">Track an order</div>
-                <form className="mt-4 flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); setTrackMsg("অর্ডার ট্র্যাকিং শপ চালু হলে কাজ করবে।"); }}>
-                  <input required inputMode="tel" placeholder="Phone (01XXXXXXXXX)" className="h-12 bg-transparent border-b border-[var(--line)] outline-none focus:border-[var(--paper)] transition-colors placeholder:text-[rgba(243,239,232,.35)]" />
-                  <input required placeholder="Order number" className="h-12 bg-transparent border-b border-[var(--line)] outline-none focus:border-[var(--paper)] transition-colors placeholder:text-[rgba(243,239,232,.35)]" />
-                  <button className="btn mt-4 self-start">Track <span aria-hidden>→</span></button>
+                <form className="mt-4 flex flex-col gap-3" onSubmit={track}>
+                  <input required name="phone" inputMode="tel" autoComplete="tel" placeholder="Phone (01XXXXXXXXX)" className="h-12 bg-transparent border-b border-[var(--line)] outline-none focus:border-[var(--paper)] transition-colors placeholder:text-[rgba(243,239,232,.35)]" />
+                  <input required name="orderNo" placeholder="Order number (SS-XXXXXX)" autoCapitalize="characters" className="h-12 bg-transparent border-b border-[var(--line)] outline-none focus:border-[var(--paper)] transition-colors placeholder:text-[rgba(243,239,232,.35)]" />
+                  <button disabled={trackBusy} className="btn mt-4 self-start disabled:opacity-50">{trackBusy ? "Finding…" : "Track"} <span aria-hidden>→</span></button>
                   {trackMsg && <p className="bn text-sm text-[#ff8da1]">{trackMsg}</p>}
                 </form>
               </div>
@@ -376,7 +357,7 @@ export default function ShopHome() {
           <div className="mx-auto max-w-[1320px] px-5 sm:px-8">
             <div className="flex flex-col md:flex-row justify-between gap-8 text-sm text-[var(--mute)]">
               <div className="bn max-w-[320px]">প্রিমিয়াম সাবস্ক্রিপশন, বাংলাদেশি টাকায়। ঢাকা থেকে পরিচালিত।</div>
-              <div className="flex flex-wrap gap-x-8 gap-y-2"><span>bKash</span><span>Nagad</span><span>Visa</span><span>Mastercard</span><span>Bank</span></div>
+              <div className="flex flex-wrap gap-x-8 gap-y-2"><span>bKash</span><span>Nagad</span>{store.whatsapp && <a className="link" href={`https://wa.me/${store.whatsapp}`} target="_blank" rel="noreferrer">WhatsApp</a>}</div>
               <div className="flex items-center gap-6">
                 <a href="/client" className="link">Customer portal</a>
                 <button onClick={() => go("track")} className="link">Track order</button>
@@ -425,24 +406,24 @@ export default function ShopHome() {
               <div className="flex-1 overflow-y-auto px-6">
                 {lines.length === 0 && <p className="bn py-16 text-[rgba(12,11,13,.5)]">কার্ট খালি। ক্যাটালগ থেকে একটা প্ল্যান বেছে নিন।</p>}
                 {lines.map((l) => (
-                  <div key={l.id + l.months} className="py-5 border-b border-[rgba(12,11,13,.1)] flex items-center gap-4">
+                  <div key={l.productId + l.planId} className="py-5 border-b border-[rgba(12,11,13,.1)] flex items-center gap-4">
                     <span className="h-2 w-2 rounded-full" style={{ background: l.p.accent }} />
                     <div className="flex-1 min-w-0">
                       <div className="font-medium truncate">{l.p.name}</div>
-                      <div className="text-sm text-[rgba(12,11,13,.5)] num">{l.months} month{l.months > 1 ? "s" : ""} · {taka(l.plan.price)}</div>
+                      <div className="bn text-sm text-[rgba(12,11,13,.5)] num">{l.plan.label} · {taka(l.plan.price)}</div>
                     </div>
                     <div className="flex items-center gap-3 text-sm num">
-                      <button onClick={() => changeQty(l.id, l.months, -1)} aria-label="Less" className="h-8 w-8 rounded-full border border-[rgba(12,11,13,.2)]">−</button>
+                      <button onClick={() => changeQty(l.productId, l.planId, -1)} aria-label="Less" className="h-8 w-8 rounded-full border border-[rgba(12,11,13,.2)]">−</button>
                       {l.qty}
-                      <button onClick={() => changeQty(l.id, l.months, 1)} aria-label="More" className="h-8 w-8 rounded-full border border-[rgba(12,11,13,.2)]">+</button>
+                      <button onClick={() => changeQty(l.productId, l.planId, 1)} aria-label="More" className="h-8 w-8 rounded-full border border-[rgba(12,11,13,.2)]">+</button>
                     </div>
                   </div>
                 ))}
               </div>
               <div className="p-6 border-t border-[rgba(12,11,13,.1)]">
                 <div className="flex items-baseline justify-between"><span className="text-sm text-[rgba(12,11,13,.55)]">Subtotal</span><span className="serif text-[32px] num">{taka(subtotal)}</span></div>
-                <button disabled={!lines.length} className="btn btn-red w-full justify-center mt-5 disabled:opacity-40">Checkout <span aria-hidden>→</span></button>
-                <p className="bn mt-3 text-xs text-center text-[rgba(12,11,13,.45)]">চেকআউট শপ চালু হলে কাজ করবে (ডিজাইন প্রিভিউ)।</p>
+                <button disabled={!lines.length || demo || !store.open} onClick={() => navigate("/shop/checkout")} className="btn btn-red w-full justify-center mt-5 disabled:opacity-40">Checkout <span aria-hidden>→</span></button>
+                {(demo || !store.open) && <p className="bn mt-3 text-xs text-center text-[rgba(12,11,13,.45)]">{demo ? "শপ খুব শীঘ্রই চালু হচ্ছে। এটা নমুনা ক্যাটালগ।" : "শপ এখন বন্ধ। একটু পরে আবার চেষ্টা করুন।"}</p>}
               </div>
             </motion.aside>
           </>

@@ -4,8 +4,21 @@ import { useEffect, lazy, Suspense } from "react";
 
 // The shop is a separate site at /shop; its code (and three.js) loads only there.
 const ShopHome = lazy(() => import("@/shop/ShopHome"));
+const ShopCheckout = lazy(() => import("@/shop/ShopCheckout"));
+const ShopOrder = lazy(() => import("@/shop/ShopOrder"));
+const ShopAdmin = lazy(() => import("@/shop/admin/ShopAdmin"));
+const shopFallback = <div style={{ minHeight: "100vh", background: "#0c0b0d" }} />;
 function ShopRoute() {
-  return <Suspense fallback={<div style={{ minHeight: "100vh", background: "#02060e" }} />}><ShopHome /></Suspense>;
+  return <Suspense fallback={shopFallback}><ShopHome /></Suspense>;
+}
+function ShopCheckoutRoute() {
+  return <Suspense fallback={shopFallback}><ShopCheckout /></Suspense>;
+}
+function ShopOrderRoute({ params }: { params: { orderNo: string } }) {
+  return <Suspense fallback={shopFallback}><ShopOrder params={params} /></Suspense>;
+}
+function ShopAdminRoute({ params }: { params: { section?: string } }) {
+  return <Suspense fallback={<div style={{ minHeight: "100vh", background: "#f3efe8" }} />}><ShopAdmin params={params} /></Suspense>;
 }
 
 // Old /customer links (WhatsApp messages, bookmarks) move to /client, keeping ?theme= etc.
@@ -90,6 +103,10 @@ function Router() {
       <Route path="/portal/:brandSlug" component={PortalBySlug} />
       <Route path="/shop" component={ShopRoute} />
       <Route path="/shop/" component={ShopRoute} />
+      <Route path="/shop/checkout" component={ShopCheckoutRoute} />
+      <Route path="/shop/order/:orderNo" component={ShopOrderRoute} />
+      <Route path="/shop/admin" component={ShopAdminRoute} />
+      <Route path="/shop/admin/:section" component={ShopAdminRoute} />
       <Route path="/welcome" component={Landing} />
       <Route path="/" component={Home} />
       <Route path="/finance" component={Finance} />

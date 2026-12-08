@@ -25,6 +25,8 @@ import householdCodeRouter from "./household-code";
 import customerPaymentsRouter from "./customer-payments";
 import customerAccountRouter from "./customer-account";
 import botRouter from "./bot";
+import shopRouter from "./shop";
+import shopAdminRouter from "./shop-admin";
 import { requireAuth, requireActivePlan } from "../middlewares/requireAuth";
 
 const router: IRouter = Router();
@@ -64,5 +66,9 @@ router.use(householdCodeRouter);
 router.use(customerPaymentsRouter);
 router.use(customerAccountRouter);
 router.use(botRouter);
+
+// The Subspot shop (/shop) and its CMS (/shop/admin): own staff accounts.
+router.use(shopRouter);
+router.use(shopAdminRouter);
 
 export default router;
