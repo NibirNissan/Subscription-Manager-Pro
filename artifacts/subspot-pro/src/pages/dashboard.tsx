@@ -25,6 +25,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { DeviceTypeBadge, deviceKind } from "@/components/device-type-badge";
 import { FollowUpDropdown, FollowUpBadge, STATUS_CONFIG, patchFollowUpStatus, type FollowUpStatus } from "@/components/follow-up-dropdown";
 import { ReminderNote } from "@/components/reminder-note";
+import { SwapAccountPanel } from "@/components/swap-account-panel";
 import { useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -94,6 +95,7 @@ export default function Dashboard() {
   const [shiftSub, setShiftSub] = useState<any | null>(null);
   const [shiftGmail, setShiftGmail] = useState("");
   const [shiftProfile, setShiftProfile] = useState("");
+  const [shiftMode, setShiftMode] = useState<"move" | "swap">("move");
   const [portalLinkCopied, setPortalLinkCopied] = useState(false);
   const [generalPage, setGeneralPage]           = useState(1);
   const [sharedPage, setSharedPage]             = useState(1);
@@ -953,8 +955,8 @@ export default function Dashboard() {
                       </DropdownMenuItem>
                     )}
                     {canShift && (
-                      <DropdownMenuItem onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); }} className="gap-2">
-                        <ArrowRightLeft size={14} className="text-amber-400" /> Shift account
+                      <DropdownMenuItem onClick={() => { setShiftSub(sub); setShiftGmail(""); setShiftProfile(""); setShiftMode("move"); }} className="gap-2">
+                        <ArrowRightLeft size={14} className="text-amber-400" /> Shift / swap account
                       </DropdownMenuItem>
                     )}
                     <DropdownMenuSeparator />
@@ -1888,8 +1890,31 @@ export default function Dashboard() {
 
       <Dialog open={!!shiftSub} onOpenChange={(open) => { if (!open) setShiftSub(null); }}>
         <DialogContent className="max-w-sm">
-          <DialogHeader><DialogTitle>Shift Account</DialogTitle></DialogHeader>
+          <DialogHeader><DialogTitle>Shift or Swap Account</DialogTitle></DialogHeader>
           {shiftSub && (
+            <div className="inline-flex w-full rounded-lg border border-border p-0.5 text-xs font-medium">
+              {([["move", "Move to free slot"], ["swap", "Swap with a customer"]] as const).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setShiftMode(k)}
+                  className={`flex-1 rounded-md px-2 py-1.5 transition-colors ${shiftMode === k ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          {shiftSub && shiftMode === "swap" && (
+            <SwapAccountPanel
+              key={`${shiftSub.id}-${shiftGmail}`}
+              sub={shiftSub}
+              sharedAccounts={sharedAccounts}
+              initialGmail={shiftGmail}
+              onDone={() => { invalidateAll(); setShiftSub(null); setShiftGmail(""); setShiftProfile(""); }}
+            />
+          )}
+          {shiftSub && shiftMode === "move" && (
             <div className="space-y-4">
               <p className="text-sm text-muted-foreground">
                 Moving <span className="font-semibold text-foreground">{shiftSub.customerName}</span> ({shiftSub.daysLeft > 0 ? `${shiftSub.daysLeft} days left` : 'expired'}) to a new Gmail account.
@@ -1915,6 +1940,18 @@ export default function Dashboard() {
                 <Label>New Profile Name (optional)</Label>
                 <Input placeholder="e.g. Profile 3" value={shiftProfile} onChange={(e) => setShiftProfile(e.target.value)} />
               </div>
+              {(() => {
+                const t = sharedAccounts.find((a: any) => a.product === shiftSub.product && (a.gmail || "").trim().toLowerCase() === shiftGmail.trim().toLowerCase());
+                if (!t || t.usedSlots < t.totalSlots) return null;
+                return (
+                  <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-xs space-y-2">
+                    <p>This account is full ({t.usedSlots}/{t.totalSlots}). Swap {shiftSub.customerName} with someone on it instead.</p>
+                    <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setShiftMode("swap")}>
+                      <ArrowRightLeft size={13} /> Swap with a customer there
+                    </Button>
+                  </div>
+                );
+              })()}
               <Button onClick={handleShiftSubmit} className="w-full" disabled={shiftMutation.isPending || !shiftGmail}>
                 {shiftMutation.isPending ? "Shifting..." : "Shift Account"}
               </Button>
