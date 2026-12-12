@@ -1102,12 +1102,12 @@ export default function Finance() {
                   {isFilterActive ? "Period Revenue" : "Monthly Revenue"}
                 </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold">{isFilterActive ? formatPrice(filteredRevenue) : formatPrice(data?.monthlyRevenue ?? 0)}</h2>
+              <h2 className="text-lg min-[400px]:text-xl sm:text-3xl font-bold tabular-nums break-all">{isFilterActive ? formatPrice(filteredRevenue) : formatPrice(data?.monthlyRevenue ?? 0)}</h2>
               {isFilterActive ? (
                 <p className="text-[10px] text-primary-foreground/60 mt-1">{periodRecords.length} records in selected period</p>
               ) : monthlyRevenueByProduct.length > 0 && (
                 <div className="mt-2.5 border-t border-white/10 pt-2">
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "color-mix(in oklab, var(--color-indigo-500) 40%, transparent) transparent" }}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "color-mix(in oklab, var(--color-indigo-500) 40%, transparent) transparent" }}>
                     {monthlyRevenueByProduct.map(([product, amount]) => (
                       <div key={product} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-primary-foreground/65 truncate leading-tight">{product}</span>
@@ -1129,10 +1129,10 @@ export default function Finance() {
                   {isFilterActive ? "Period Expenses" : "Monthly Expenses"}
                 </p>
               </div>
-              <h2 className="text-xl sm:text-3xl font-bold text-destructive">{isFilterActive ? formatPrice(filteredExpensesTotal) : formatPrice(data?.monthlyExpenses ?? 0)}</h2>
+              <h2 className="text-lg min-[400px]:text-xl sm:text-3xl font-bold tabular-nums break-all text-destructive">{isFilterActive ? formatPrice(filteredExpensesTotal) : formatPrice(data?.monthlyExpenses ?? 0)}</h2>
               {!isFilterActive && monthlyExpensesByCategory.length > 0 && (
                 <div className="mt-2.5 border-t border-border pt-2">
-                  <div className="grid grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(239,68,68,0.35) transparent" }}>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-2 gap-y-1 overflow-y-auto" style={{ maxHeight: 160, scrollbarWidth: "thin", scrollbarColor: "rgba(239,68,68,0.35) transparent" }}>
                     {monthlyExpensesByCategory.map(([cat, amount]) => (
                       <div key={cat} className="flex items-center justify-between gap-1 min-w-0">
                         <span className="text-[10px] text-muted-foreground truncate leading-tight">{CATEGORY_LABELS[cat] || cat}</span>
@@ -1155,7 +1155,7 @@ export default function Finance() {
                     <DollarSign size={14} className={`shrink-0 ${displayProfit >= 0 ? 'text-emerald-600' : 'text-destructive'}`} />
                     <p className="text-muted-foreground font-medium text-xs sm:text-sm">{isFilterActive ? "Period Net Profit" : "Monthly Net Profit"}</p>
                   </div>
-                  <h2 className={`text-xl sm:text-3xl font-bold ${displayProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>{formatPrice(displayProfit)}</h2>
+                  <h2 className={`text-lg min-[400px]:text-xl sm:text-3xl font-bold tabular-nums break-all ${displayProfit >= 0 ? 'text-emerald-700' : 'text-destructive'}`}>{formatPrice(displayProfit)}</h2>
                 </CardContent>
               </Card>
             );
@@ -1168,7 +1168,7 @@ export default function Finance() {
                 <DollarSign size={14} className="text-muted-foreground shrink-0" />
                 <p className="text-muted-foreground font-medium text-xs sm:text-sm">All-Time Net Profit</p>
               </div>
-              <h2 className={`text-xl sm:text-3xl font-bold ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>{formatPrice(totalNetProfit)}</h2>
+              <h2 className={`text-lg min-[400px]:text-xl sm:text-3xl font-bold tabular-nums break-all ${totalNetProfit >= 0 ? 'text-foreground' : 'text-destructive'}`}>{formatPrice(totalNetProfit)}</h2>
               <p className="text-[10px] sm:text-xs text-muted-foreground mt-1">Rev: {formatPrice(data?.totalRevenue ?? 0)} − Exp: {formatPrice(data?.totalExpenses ?? 0)}</p>
             </CardContent>
           </Card>
@@ -2154,15 +2154,15 @@ export default function Finance() {
       <Sheet open={isPayoutsOpen} onOpenChange={setIsPayoutsOpen}>
         <SheetContent className="w-full sm:max-w-xl overflow-y-auto">
           <SheetHeader className="mb-5">
-            <SheetTitle className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2">
-                <Banknote size={16} className="text-indigo-400" />
-                Partner Payout Center
+            <SheetTitle className="flex items-center justify-between gap-2 pr-8 text-base sm:text-lg">
+              <span className="flex items-center gap-2 min-w-0">
+                <Banknote size={16} className="text-indigo-400 shrink-0" />
+                <span className="truncate">Partner Payout Center</span>
               </span>
               <Button size="sm" variant="outline" className="h-7 px-2.5 text-xs gap-1 text-slate-400 hover:text-white border-slate-700"
                 onClick={fetchPayoutsSummary} disabled={payoutsLoading}>
                 <RefreshCcw size={11} className={payoutsLoading ? "animate-spin" : ""} />
-                Refresh
+                <span className="hidden sm:inline">Refresh</span>
               </Button>
             </SheetTitle>
           </SheetHeader>
@@ -2229,7 +2229,7 @@ export default function Finance() {
                     const hasThisMonth = (partner.earnedThisMonth ?? 0) > 0;
                     const extraCols = (hasSettled ? 1 : 0) + (hasPending ? 1 : 0) + (hasThisMonth ? 1 : 0);
                     return (
-                    <div className="grid gap-2 text-center" style={{ gridTemplateColumns: `repeat(${3 + extraCols}, minmax(0, 1fr))` }}>
+                    <div className={`grid gap-2 text-center grid-cols-2 min-[420px]:grid-cols-3 ${3 + extraCols >= 6 ? "sm:grid-cols-6" : 3 + extraCols === 5 ? "sm:grid-cols-5" : 3 + extraCols === 4 ? "sm:grid-cols-4" : "sm:grid-cols-3"}`}>
                       {hasThisMonth && (
                         <div className="rounded-xl py-2.5 px-2" style={{ background: "rgba(16,185,129,0.1)", border: "1px solid rgba(16,185,129,0.25)" }}>
                           <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">This Month</p>
@@ -2256,7 +2256,7 @@ export default function Finance() {
                         <p className="text-[10px] text-emerald-400/70 font-medium uppercase tracking-wider">Paid</p>
                         <p className="text-sm font-bold text-emerald-300 mt-0.5 tabular-nums">{formatPrice(partner.paidAllTime, 0)}</p>
                       </div>
-                      <div className="rounded-xl py-2.5 px-2" style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
+                      <div className={`rounded-xl py-2.5 px-2 ${(3 + extraCols) % 2 === 1 ? "col-span-2 min-[420px]:col-span-1" : ""}`} style={{ background: partner.balance > 0 ? "rgba(239,68,68,0.08)" : "rgba(255,255,255,0.03)", border: partner.balance > 0 ? "1px solid rgba(239,68,68,0.22)" : "1px solid rgba(255,255,255,0.06)" }}>
                         <p className={`text-[10px] font-medium uppercase tracking-wider ${partner.balance > 0 ? "text-red-400/70" : "text-muted-foreground"}`}>Balance</p>
                         <p className={`text-sm font-bold mt-0.5 tabular-nums ${partner.balance > 0 ? "text-red-300" : "text-muted-foreground"}`}>{formatPrice(partner.balance, 0)}</p>
                       </div>

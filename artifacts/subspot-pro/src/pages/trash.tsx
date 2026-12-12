@@ -208,14 +208,14 @@ export default function Trash() {
           <TabsList className="bg-muted/30 border border-border">
             <TabsTrigger value="customers" className="gap-2">
               <Users size={15} />
-              Deleted Customers
+              <span><span className="hidden sm:inline">Deleted </span>Customers</span>
               {deletedSubs.length > 0 && (
                 <Badge variant="secondary" className="ml-1 bg-red-500/20 text-red-400 border-red-500/30 text-[10px] px-1.5 py-0">{deletedSubs.length}</Badge>
               )}
             </TabsTrigger>
             <TabsTrigger value="finance" className="gap-2">
               <CircleDollarSign size={15} />
-              Deleted Transactions
+              <span><span className="hidden sm:inline">Deleted </span>Transactions</span>
               {deletedFinance.length > 0 && (
                 <Badge variant="secondary" className="ml-1 bg-red-500/20 text-red-400 border-red-500/30 text-[10px] px-1.5 py-0">{deletedFinance.length}</Badge>
               )}

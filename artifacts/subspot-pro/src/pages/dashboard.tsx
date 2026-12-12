@@ -1093,7 +1093,7 @@ export default function Dashboard() {
             <Card className="border-emerald-500/30 bg-gradient-to-br from-emerald-600/10 to-green-600/5 shadow-lg shadow-emerald-500/10">
               <CardContent className="p-4 sm:p-6">
                 <p className="text-xs sm:text-sm font-medium text-emerald-300/80">Collected Revenue</p>
-                <h3 className="text-2xl sm:text-3xl font-bold mt-1 text-emerald-300">{formatPrice(summary?.collectedMonthlyRevenue ?? 0)}</h3>
+                <h3 className="text-[clamp(1.05rem,6vw,1.5rem)] sm:text-3xl font-bold mt-1 text-emerald-300 tabular-nums break-words">{formatPrice(summary?.collectedMonthlyRevenue ?? 0, 0)}</h3>
                 <p className="text-[10px] text-emerald-400/50 mt-1 leading-tight">Paid this month</p>
               </CardContent>
             </Card>
