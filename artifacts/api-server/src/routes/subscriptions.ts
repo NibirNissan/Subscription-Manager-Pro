@@ -616,7 +616,7 @@ router.post("/subscriptions/:id/shift", requireAuth, requirePermission("subscrip
 
     if (slotsOccupied >= maxSlots) {
       res.status(400).json({
-        error: `Target account is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account or free up a slot first.`,
+        error: `Target account is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account, free up a slot, or use Swap to exchange places with a customer there.`,
       });
       return;
     }
@@ -631,6 +631,86 @@ router.post("/subscriptions/:id/shift", requireAuth, requirePermission("subscrip
   } catch (err: any) {
     console.error("[Shift] Unexpected error:", err?.message, err?.stack);
     res.status(500).json({ error: `Server error during shift: ${err?.message || "Unknown error"}` });
+  }
+});
+
+// Swap two customers between two accounts of the same shared product.
+// Used when the target account is full (e.g. 5/5) so a plain shift is impossible:
+// customer A takes B's place on B's account and B takes A's place on A's account.
+// Slot counts on both accounts stay the same. By default each customer keeps their
+// own profile name and PIN; with swapProfiles=true the profile name and PIN stay with
+// the slot (A gets B's old profile name/PIN and vice versa).
+router.post("/subscriptions/:id/swap", requireAuth, requirePermission("subscriptions"), async (req, res): Promise<void> => {
+  try {
+    const db = (req as any).tenantDb;
+    const Sub = getSubscriptionModel(db);
+    const id = req.params.id;
+    const { targetId, swapProfiles } = req.body || {};
+    if (!isValidId(id) || !isValidId(targetId)) { res.status(400).json({ error: "Invalid subscription id" }); return; }
+    if (id === targetId) { res.status(400).json({ error: "Pick a different customer to swap with." }); return; }
+
+    const [a, b]: any[] = await Promise.all([Sub.findById(id), Sub.findById(targetId)]);
+    if (!a || !b || a.isDeleted || b.isDeleted) { res.status(404).json({ error: "Subscription not found" }); return; }
+    if (a.isCancelled || b.isCancelled) { res.status(400).json({ error: "Cancelled subscriptions can't be swapped." }); return; }
+
+    const product = a.product as string;
+    if ((b.product || "") !== product) {
+      res.status(400).json({ error: `Both customers must be on the same product (${product} vs ${b.product}).` });
+      return;
+    }
+    const sellerId = (req as any).currentUser?.sellerId;
+    const categories = await getSellerCategories(sellerId);
+    if (!isSharedProduct(categories, product)) {
+      res.status(400).json({ error: `Swap is only available for shared-account products. "${product}" is not configured as a shared product.` });
+      return;
+    }
+
+    const gmailA = (a.gmail || "").trim();
+    const gmailB = (b.gmail || "").trim();
+    if (!gmailA || !gmailB) { res.status(400).json({ error: "Both customers must be on an account (Gmail) to swap." }); return; }
+    if (gmailA.toLowerCase() === gmailB.toLowerCase()) {
+      res.status(400).json({ error: "Both customers are already on the same account." });
+      return;
+    }
+
+    // Each customer takes the other account's login. Password comes from inventory when known,
+    // otherwise from the other subscription row.
+    const Inv = getAccountInventoryModel(db);
+    const esc = (s: string) => s.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const [invA, invB]: any[] = await Promise.all([
+      Inv.findOne({ product, loginEmail: { $regex: new RegExp(`^${esc(gmailA)}$`, "i") } }).lean(),
+      Inv.findOne({ product, loginEmail: { $regex: new RegExp(`^${esc(gmailB)}$`, "i") } }).lean(),
+    ]);
+    const passA = invA?.password ?? a.accountPassword ?? "";
+    const passB = invB?.password ?? b.accountPassword ?? "";
+
+    const now = new Date();
+    const setA: any = { gmail: gmailB, accountPassword: passB, updatedAt: now };
+    const setB: any = { gmail: gmailA, accountPassword: passA, updatedAt: now };
+    if (swapProfiles) {
+      setA.profileName = b.profileName || "";
+      setA.pin = b.pin || "";
+      setB.profileName = a.profileName || "";
+      setB.pin = a.pin || "";
+    }
+
+    const prevA = { gmail: a.gmail, accountPassword: a.accountPassword, profileName: a.profileName, pin: a.pin, updatedAt: a.updatedAt };
+    const updatedA = await Sub.findByIdAndUpdate(id, { $set: setA }, { new: true });
+    let updatedB;
+    try {
+      updatedB = await Sub.findByIdAndUpdate(targetId, { $set: setB }, { new: true });
+      if (!updatedB) throw new Error("second customer disappeared");
+    } catch (e) {
+      // Roll back the first half so nobody ends up on both or neither account.
+      await Sub.findByIdAndUpdate(id, { $set: prevA });
+      throw e;
+    }
+
+    console.log(`[Swap] ${product} — "${a.customerName}" ${gmailA} → ${gmailB}, "${b.customerName}" ${gmailB} → ${gmailA}${swapProfiles ? " (profiles swapped)" : ""}`);
+    res.json({ swapped: [formatSubscription(updatedA), formatSubscription(updatedB)] });
+  } catch (err: any) {
+    console.error("[Swap] Unexpected error:", err?.message, err?.stack);
+    res.status(500).json({ error: `Server error during swap: ${err?.message || "Unknown error"}` });
   }
 });
 
@@ -678,7 +758,7 @@ router.post("/subscriptions/:id/change-category", requireAuth, requirePermission
       const slotsOccupied = existingInTarget.filter((s: any) => s._id.toString() !== id).length;
       if (slotsOccupied >= maxSlots) {
         res.status(400).json({
-          error: `Target account "${newGmail.trim()}" is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account or free up a slot first.`,
+          error: `Target account "${newGmail.trim()}" is already full (${slotsOccupied}/${maxSlots} profiles). Choose a different account, free up a slot, or use Swap to exchange places with a customer there.`,
         });
         return;
       }
