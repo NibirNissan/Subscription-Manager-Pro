@@ -216,7 +216,7 @@ export default function ShopHome() {
                 ))}
                 <span className="hidden sm:inline pl-2">Premium subscriptions · Bangladesh</span>
               </div>
-              <div className="relative mt-6 h-[2.05em] text-[46px] sm:text-[68px] lg:text-[86px] leading-[0.98] tracking-[-0.04em] font-medium">
+              <div className="relative mt-6 h-[2.05em] text-[clamp(30px,10.4vw,46px)] sm:text-[68px] lg:text-[86px] leading-[0.98] tracking-[-0.04em] font-medium">
                 <AnimatePresence mode="wait">
                   <motion.h1 key={stage} initial="i" animate="a" exit="e" className="absolute inset-x-0 top-0">
                     {[s.a, s.b].map((line, li) => (
@@ -310,7 +310,7 @@ export default function ShopHome() {
             <div className="mt-20 grid grid-cols-2 md:grid-cols-4 gap-y-10 border-t border-[var(--line)] pt-10">
               {[["150+", "active members"], [String(products.length), "services"], ["24/7", "WhatsApp support"], ["Minutes", "to delivery"]].map(([n, l]) => (
                 <motion.div key={l} {...reveal}>
-                  <div className="text-[48px] sm:text-[64px] leading-none tracking-[-0.04em] font-medium num">{n}</div>
+                  <div className="text-[clamp(36px,12.5vw,48px)] sm:text-[64px] leading-none tracking-[-0.04em] font-medium num">{n}</div>
                   <div className="mt-2 text-sm text-[var(--mute)]">{l}</div>
                 </motion.div>
               ))}
