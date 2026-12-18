@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { Seller } from "../models/Seller";
-import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel } from "../lib/tenantDb";
+import { getTenantConnection, getSubscriptionModel, getPriceListModel, getProductModel, getKnowledgeBaseModel, inventoryPasswordsFor, accountKey } from "../lib/tenantDb";
 import { lookupHit, corePhoneDigits, phoneEndRegex, createLimiter, clientIp } from "../lib/rateLimit";
 import { getCodeSettings, HouseholdCodeLog, TvHouseholdUpdate } from "../models/HouseholdCode";
 import { tvUpdateWarnings, updateLink, expireOldPending, PENDING_MINUTES } from "../lib/tvHousehold";
@@ -84,9 +84,12 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
     return;
   }
 
-  const [history, extra] = await Promise.all([
+  const [history, extra, accountPasswords] = await Promise.all([
     customerPaymentHistory(result.db, subs),
     portalPaymentData(result.db, subs, digits),
+    // The shared account's current password (same one admin shows). A
+    // subscription's own accountPassword can be stale after a password change.
+    inventoryPasswordsFor(result.db, subs as any[]),
   ]);
 
   const subscriptions = subs.map((sub: any) => {
@@ -110,7 +113,7 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
       profileName: sub.profileName || "",
       customerName: sub.customerName,
       gmail: sub.gmail || "",
-      accountPassword: locked ? "" : sub.accountPassword || "",
+      accountPassword: locked ? "" : accountPasswords.get(accountKey(sub.product, sub.gmail)) || sub.accountPassword || "",
       pin: locked ? "" : sub.pin || "",
       locked,
       deviceName,

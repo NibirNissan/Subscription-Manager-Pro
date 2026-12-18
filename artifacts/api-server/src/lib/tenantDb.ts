@@ -190,6 +190,37 @@ export function getAccountInventoryModel(conn: mongoose.Connection) {
   return conn.models["AccountInventory"] || conn.model("AccountInventory", accountInventorySchema);
 }
 
+/** Key used to match a subscription to its shared account: product + login email, case and spaces ignored. */
+export function accountKey(product: string | undefined, email: string | undefined): string {
+  return `${(product || "").trim().toLowerCase()}::${(email || "").trim().toLowerCase()}`;
+}
+
+/**
+ * Current account passwords from AccountInventory for the given subscriptions,
+ * keyed by accountKey(product, gmail). This is the same password the admin
+ * Shared Accounts list shows, so the client portal and admin always agree.
+ * Accounts with an empty inventory password are left out (caller falls back
+ * to the subscription's own accountPassword).
+ */
+export async function inventoryPasswordsFor(
+  conn: mongoose.Connection,
+  subs: Array<{ product?: string; gmail?: string }>,
+): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const emails = [...new Set(subs.map((s) => (s.gmail || "").trim().toLowerCase()).filter(Boolean))];
+  if (emails.length === 0) return out;
+  const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const Inv = getAccountInventoryModel(conn);
+  const rows = await Inv.find(
+    { loginEmail: { $in: emails.map((e) => new RegExp(`^\\s*${escape(e)}\\s*$`, "i")) } },
+    { product: 1, loginEmail: 1, password: 1 },
+  ).lean();
+  for (const r of rows as any[]) {
+    if (r.password) out.set(accountKey(r.product, r.loginEmail), r.password);
+  }
+  return out;
+}
+
 const partnerSchema = new mongoose.Schema({
   name: { type: String, required: true },
   contact: { type: String, default: "" },
