@@ -364,8 +364,15 @@ router.put("/subscriptions/update-account", requireAuth, requirePermission("subs
 
   if (Object.keys(updateData).length === 0) { res.status(400).json({ error: "Nothing to update" }); return; }
 
+  // Match every subscription on this account even if its email or product was
+  // saved with different capitals or stray spaces; otherwise some customers
+  // keep an old password while the account list shows the new one.
+  const esc = (v: string) => String(v).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const result = await Sub.updateMany(
-    { product, gmail: oldGmail },
+    {
+      product: { $regex: new RegExp(`^\\s*${esc(product)}\\s*$`, "i") },
+      gmail: { $regex: new RegExp(`^\\s*${esc(oldGmail)}\\s*$`, "i") },
+    },
     { $set: updateData }
   );
 
@@ -434,8 +441,15 @@ router.put("/subscriptions/:id", requireAuth, requirePermission("subscriptions")
     const gmailForLookup = ((gmail !== undefined ? gmail : (existing as any).gmail) || "").trim().toLowerCase();
     if (gmailForLookup) {
       const escaped = gmailForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      // Only the account of THIS product: the same email can be used for
+      // Netflix and Prime Video with different passwords.
+      const productForLookup = ((product !== undefined ? product : (existing as any).product) || "").trim();
+      const escapedProduct = productForLookup.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       await Inv.updateOne(
-        { loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") } },
+        {
+          loginEmail: { $regex: new RegExp(`^${escaped}$`, "i") },
+          product: { $regex: new RegExp(`^\\s*${escapedProduct}\\s*$`, "i") },
+        },
         { $set: { password: accountPassword.trim() } }
       );
     }
