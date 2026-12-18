@@ -1153,7 +1153,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
       const res = await fetch(`${API}/api/portal/${slug}/otp`, {
         method: "POST",
         headers: { "Content-Type": "application/json", ...pinHeaders(slug) },
-        body: JSON.stringify({ phone, product: sub.product, type: kind }),
+        body: JSON.stringify({ phone, product: sub.product, type: kind, choice }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.type === "links") { setCode({ stage: "links", links: data.links || [], code: data.code || null }); return; }
@@ -1164,6 +1164,7 @@ function SubscriptionCard({ sub, slug, phone, wa, shop, onPay, paymentPending, i
       if (res.ok && data.type === "get_code_link") { setCode({ stage: "get_code_link", links: data.links || [] }); return; }
       if (res.ok && data.code) { setCode({ stage: "code", code: data.code, secondsLeft: 15 * 60, temporary: data.mailKind === "temporary_access" }); return; }
       if (data.error === "TV_UPDATE_HOUSEHOLD") { setCode({ stage: "error", message: "আপনার TV তে \"Update Household\" এসেছে। একই একাউন্টে অন্য TV থাকলে এটা তাদের সমস্যা করে, তাই এটা আমরা দেখে ঠিক করে দিই। WhatsApp এ একটা মেসেজ দিন। তাড়া থাকলে TV তে \"I'm travelling\" / \"Watch temporarily\" চেপে টেম্পোরারি কোড নিন।" }); return; }
+      if (data.error === "HOUSEHOLD_NO_CODE") { setCode({ stage: "error", message: "Netflix শুধু হাউসহোল্ড আপডেটের মেইল পাঠিয়েছে, এতে কোনো কোড নেই। মোবাইল/ল্যাপটপে \"Watch temporarily\" চেপে \"Send Email\" দিন, অথবা লগইন স্ক্রিনে \"Send sign-in code\" চাপুন। ৩০ সেকেন্ড পর \"আবার চেষ্টা করুন\" চাপুন, কোড এখানেই দেখাবে।" }); return; }
       if (data.error === "HOUSEHOLD_VIA_WHATSAPP") { setCode({ stage: "error", message: "হাউসহোল্ড আপডেটের মেইল পেয়েছি। আমরা আপনার জন্য আপডেট করে দিচ্ছি, WhatsApp এ একটা মেসেজ দিন।" }); return; }
       if (data.error === "CODE_SERVICE_NOT_READY") { setCode({ stage: "not_ready" }); return; }
       if (PIN_ERRORS[data.error]) { setCode({ stage: "error", message: PIN_ERRORS[data.error] }); return; }

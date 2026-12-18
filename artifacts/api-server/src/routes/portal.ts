@@ -214,7 +214,7 @@ const otpIpLimiter = createLimiter(15, 60 * 60 * 1000);
 router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   const sellerUsername = String(req.params.sellerUsername);
   const ip = clientIp(req);
-  const { phone: rawPhone, product, type } = req.body as { phone?: string; product?: string; type?: string };
+  const { phone: rawPhone, product, type, choice } = req.body as { phone?: string; product?: string; type?: string; choice?: string };
   const kind: CodeKind = type === "household" ? "household" : "sign_in";
 
   const settings = await getCodeSettings();
@@ -305,7 +305,11 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
   }
 
   try {
-    const r = await findLatest(base.accountEmail, settings.lookbackMinutes, kind);
+    // A household mail does not stop us giving a code: phone/laptop customers
+    // always get the code if one came in; TV customers too, unless they asked
+    // for "Update Household" itself (that flow needs the mail's button).
+    const preferCode = !isTv || choice !== "update";
+    const r = await findLatest(base.accountEmail, settings.lookbackMinutes, kind, { preferCode });
     if (r.kind === "code") {
       await log("success", { ...base, code: r.code, detail: `${r.subject}${r.source === "page" ? " (read from Get Code page)" : ""}` });
       res.json({ type: "code", code: r.code, receivedAt: r.receivedAt, mailKind: r.mailKind, source: r.source });
@@ -367,8 +371,10 @@ router.post("/portal/:sellerUsername/otp", async (req, res): Promise<void> => {
         await log("link_shared", { ...base, code: r.code || "", detail: r.subject });
         res.json({ type: "links", links: r.links, code: r.code, receivedAt: r.receivedAt });
       } else {
+        // Only an "Update household" mail, no code mail in the window. Tell
+        // the customer how to get a code instead of sending them to WhatsApp.
         await log("link_only", { ...base, detail: r.subject });
-        res.status(404).json({ error: "HOUSEHOLD_VIA_WHATSAPP" });
+        res.status(404).json({ error: "HOUSEHOLD_NO_CODE" });
       }
       return;
     }
