@@ -72,11 +72,13 @@ router.get("/portal/:sellerUsername/check-status", async (req, res): Promise<voi
 
   const regex = phoneEndRegex(digits);
 
-  // Cancelled subscriptions are listed too (locked, with a "cancelled" note),
-  // so the client knows why their account stopped.
+  // Cancelled subscriptions are not shown: the account was removed from the
+  // customer, so it should not appear in the portal at all (nor count toward
+  // "next expiry" or "pay all"). Nothing is deleted; admin still sees them.
   const subs = await Sub.find({
     whatsappNumber: { $regex: regex },
     isDeleted: { $ne: true },
+    isCancelled: { $ne: true },
   });
 
   if (subs.length === 0) {
