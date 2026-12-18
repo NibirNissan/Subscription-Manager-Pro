@@ -393,9 +393,33 @@ export type CodeLookup =
   | { kind: "links"; links: MailLink[]; code: string | null; receivedAt: string; subject: string; mailKind: NetflixMail["kind"]; pageError?: string }
   | { kind: "no_mail" };
 
-export async function findLatest(accountEmail: string, lookbackMinutes: number, kind: CodeKind): Promise<CodeLookup> {
+/** A mail the customer can get a code from: a code in the mail, or the
+ *  temporary access mail whose "Get Code" page shows one. */
+function carriesCode(m: NetflixMail): boolean {
+  if (m.kind === "temporary_access") return Boolean(m.code || getCodeLink(m.links));
+  if (m.kind === "sign_in_code") return Boolean(m.code);
+  if (m.kind === "household") return false; // "Update household" mails have only a button
+  return m.kind === "other" && Boolean(m.code);
+}
+
+/**
+ * preferCode: for a household request, a plain "Update household" mail (only a
+ * button) does not hide a code mail. The newest mail that carries a code wins
+ * (temporary access or sign-in code); the household mail is used only when no
+ * code mail came in the lookback window. Sign-in codes are safe to give out.
+ */
+export async function findLatest(accountEmail: string, lookbackMinutes: number, kind: CodeKind, opts: { preferCode?: boolean } = {}): Promise<CodeLookup> {
   const mails = await searchNetflixMails({ accounts: [accountEmail], minutes: lookbackMinutes, limit: 20 });
-  const m = mails.find(x => mailMatchesKind(x, kind));
+  let m = mails.find(x => mailMatchesKind(x, kind));
+  if (kind === "household" && opts.preferCode && (!m || !carriesCode(m))) {
+    const withCode = mails.find(carriesCode);
+    if (withCode) {
+      m = withCode;
+      if (m.kind !== "temporary_access") {
+        return { kind: "code", code: m.code!, source: "mail", receivedAt: m.receivedAt, subject: m.subject, mailKind: m.kind };
+      }
+    }
+  }
   if (!m) return { kind: "no_mail" };
   const meta = { receivedAt: m.receivedAt, subject: m.subject, mailKind: m.kind };
   if (kind === "sign_in" && m.code) return { kind: "code", code: m.code, source: "mail", ...meta };
