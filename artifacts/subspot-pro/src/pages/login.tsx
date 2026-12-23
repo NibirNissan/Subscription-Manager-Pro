@@ -16,8 +16,8 @@ import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { setAuthToken } from "@/lib/auth";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
-import { PWAInstallBanner } from "@/components/pwa-install-banner";
-import { KeyRound, ArrowRight, ArrowLeft, ExternalLink } from "lucide-react";
+import { InstallLink } from "@/components/pwa-install";
+import { Smartphone, KeyRound, ArrowRight, ArrowLeft, ExternalLink } from "lucide-react";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -377,13 +377,15 @@ export default function Login() {
             </a>
           </div>
 
+          <InstallLink className="mt-3 mx-auto flex items-center justify-center gap-2 h-11 w-full max-w-xs rounded-2xl border border-slate-700/60 text-sm font-semibold text-slate-300 hover:bg-slate-800/50">
+            <Smartphone size={14} /> Install app
+          </InstallLink>
+
           <p className="text-center text-[10px] mt-6" style={{ color: "rgba(51,65,85,0.9)" }}>
             &copy; {new Date().getFullYear()} The Subspot Pro &middot; Powered by Nibir Nissan
           </p>
         </div>
       </div>
-
-      <PWAInstallBanner />
     </div>
   );
 }

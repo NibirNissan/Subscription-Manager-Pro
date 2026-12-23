@@ -1,5 +1,5 @@
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
+import { Switch, Route, Redirect, Router as WouterRouter, useLocation } from "wouter";
 import { useEffect, lazy, Suspense } from "react";
 
 // The shop is a separate site at /shop; its code (and three.js) loads only there.
@@ -33,6 +33,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, getAuthToken } from "@/lib/auth";
 import { SystemThemeSync } from "@/lib/theme";
+import { PwaRouteSync, isStandalone } from "@/lib/pwa";
 import { CurrencyProvider } from "@/contexts/currency-context";
 
 import Dashboard from "@/pages/dashboard";
@@ -79,8 +80,10 @@ function PortalBySlug({ params }: { params: { brandSlug: string } }) {
 }
 
 // Visitors who are not signed in see the public front page at "/".
+// The installed admin app goes straight to the login page instead.
 function Home() {
-  return getAuthToken() ? <Dashboard /> : <Landing />;
+  if (getAuthToken()) return <Dashboard />;
+  return isStandalone() ? <Redirect to="/login" replace /> : <Landing />;
 }
 
 function Router() {
@@ -140,6 +143,7 @@ function App() {
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <AuthProvider>
               <SystemThemeSync />
+              <PwaRouteSync />
               <ErrorBoundary>
                 <Router />
               </ErrorBoundary>
