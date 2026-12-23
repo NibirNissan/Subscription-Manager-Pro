@@ -1,3 +1,5 @@
+import { InstallLink } from "@/components/pwa-install";
+import { Smartphone } from "lucide-react";
 import { ReactNode, useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth, clearAuthToken, setAuthToken, getAuthToken } from "@/lib/auth";
@@ -316,6 +318,10 @@ export function Layout({ children }: LayoutProps) {
             </Button>
           </div>
         </div>
+
+        <InstallLink className="mx-3 mb-3 flex items-center justify-center gap-2 h-9 rounded-lg border border-slate-800 text-xs font-medium text-slate-300 hover:bg-slate-800/50">
+          <Smartphone size={14} /> Install app
+        </InstallLink>
 
         <div className="px-4 py-3 border-t border-slate-800/30 text-center">
           <p className="text-[10px] text-slate-600 leading-relaxed">&copy; {new Date().getFullYear()} {businessName}</p>

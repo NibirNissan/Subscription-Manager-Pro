@@ -9,6 +9,7 @@ import {
   Wallet, History, X, CheckCircle2, Clock, XCircle, UserRound, Mail, Save,
 } from "lucide-react";
 import { useCurrency } from "@/contexts/currency-context";
+import { InstallStrip } from "@/components/pwa-install";
 import { PortalChatWidget } from "@/components/portal-chat-widget";
 import { AvatarSvg, AVATARS } from "@/components/portal-avatars";
 import logoImg from "@assets/20250412_024227_1_(1)_1775001116576.png";
@@ -510,6 +511,7 @@ export default function CustomerHome() {
           ) : null}
           </div>
         </header>
+        <InstallStrip />
 
         <div className="relative max-w-5xl mx-auto px-4 pt-6 pb-24 sm:pt-12 sm:pb-28">
           {!subs ? (

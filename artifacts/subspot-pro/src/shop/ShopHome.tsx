@@ -1,5 +1,6 @@
 // /shop front page. A separate site from the subscription portal: products,
 // checkout and tracking come from the shop API (/api/shop/*).
+import { InstallLink } from "@/components/pwa-install";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
@@ -197,7 +198,10 @@ export default function ShopHome() {
             <button onClick={() => go("help")} className="link">Help</button>
             <button onClick={() => go("track")} className="link">Track order</button>
           </nav>
-          <button onClick={() => setCartOpen(true)} className="text-[14px] link">Cart (<span className="num">{count}</span>)</button>
+          <div className="flex items-center gap-5">
+            <InstallLink className="text-[14px] link">Install app</InstallLink>
+            <button onClick={() => setCartOpen(true)} className="text-[14px] link">Cart (<span className="num">{count}</span>)</button>
+          </div>
         </div>
       </header>
 
